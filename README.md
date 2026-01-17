@@ -12,7 +12,7 @@ Pieces:
 - Save from URL.
 - Link back to source.
 - Lightweight metadata.
-- Basic bookmarks
+- Basic bookmarks.
 
 2. Board
 - Boards are just ordered or arranged sets of tiles.
@@ -49,7 +49,7 @@ Pieces:
 - Export. Zip, PDF, or JSON.
 - Private boards for work in progress.
 
-What Not To Do
+## What Not To Do
 - No home feed of any kind.
 - No algorithmic ranking, recommendations, or "for you" surfaces.
 - No trending content or popularity-driven discovery.
