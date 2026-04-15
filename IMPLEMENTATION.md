@@ -1,5 +1,10 @@
 # Boardwalker Implementation Plan
 
+**Execution tracks**:
+- **Core Build Track (agent-first)**: Phases 1-7 plus Phase 8.1-8.3. Optimize for long autonomous runs with tight validation loops, local/dev infrastructure, and terminal-verifiable checkpoints.
+- **Endgame Track (manual / real-environment)**: Phase 8.4 and Phase 9. Reserve browser-only, provider-dependent, and deployment-dependent verification for the end, after the core build is stable.
+- **Rule**: If a capability can be proven via unit, integration, contract, curl smoke, or controlled local E2E, keep it in the Core Build Track. Only defer work that truly depends on real browsers, third-party providers, email delivery, or deployed infrastructure.
+
 ## Phase 1: Foundation
 
 **Dependencies**: None (start here)
@@ -7,6 +12,7 @@
 ### 1.1 Project Setup
 - [ ] Initialize Next.js project with TypeScript
 - [ ] Set up Tailwind CSS v4
+- [ ] Install `@chenglou/pretext` for text measurement / masonry tile layout
 - [ ] Configure ESLint and Prettier
 - [ ] Set up test framework (Vitest for unit/integration, Playwright for E2E)
 - [ ] Set up CI pipeline (GitHub Actions: lint, typecheck, test on PR)
@@ -49,6 +55,13 @@
 
 **Architecture**: Server-first auth with Supabase Auth SSR.
 
+**Authoritative backend layer**:
+- Business logic lives in application/domain service functions (for example: `createTileFromUrl`, `listBoards`, `createBoardShareLink`, `addBookmark`)
+- Server Actions are thin adapters for cookie/session-authenticated UI mutations
+- `/api/*` Route Handlers are thin adapters for API key or public HTTP access
+- MCP tools, cron jobs, and any future automation entrypoints should call the same service functions rather than re-implementing business rules
+- Keep service functions application-specific and lightweight; avoid generic repository/abstraction layers that add indirection without improving correctness or reuse
+
 **Session handling**:
 - Session is read from cookies server-side via `@supabase/ssr` in middleware and Server Components
 - Client components receive session as props or via React context (read-only, advisory)
@@ -56,14 +69,17 @@
 - **Middleware does no database queries**; it only establishes SSR auth client and handles route gating. All authorization checks happen in Route Handlers, Server Actions, or RSC data fetching.
 
 **Authorization enforcement**:
-- All data reads/writes are authorized **server-side only** (Route Handlers, Server Actions, RSC data fetching)
+- All data reads/writes are authorized **server-side only** (application services called from Route Handlers, Server Actions, and RSC data fetching)
 - UI may hide elements based on permissions, but this is cosmetic—server enforces truth
 - Every database query includes ownership/permission checks (no "fetch all, filter later")
 
 **API routes**:
-- Session-authenticated routes: validate session from cookies, reject if missing/invalid
-- API key routes: validate key from `Authorization: Bearer` header, reject if invalid
-- Never mix cookie auth and API key auth on the same endpoint
+- **UI mutations**: use Server Actions (cookie/session auth). No API key needed.
+- **Private `/api/*` routes**: API key auth via `Authorization: Bearer` header. No cookie auth.
+- **Public `/api/*` routes**: anonymous access allowed where explicitly documented (`/api/health`, `/api/oembed`, `/api/boards/by-token/:token`) plus conditionally public read routes (`GET /api/boards/:id` for `public` boards, `GET /api/tiles/:id` for tiles reachable from at least one `public` board). These routes may optionally accept API keys, but never cookies.
+- Never mix cookie auth and API key auth on the same private endpoint. The boundary is: Server Actions for the web UI, Route Handlers for the external/public API.
+- When the web UI needs a capability that also exists for external clients (for example, URL preview/extraction), expose it twice: a Server Action for the first-party UI and a private `/api/*` Route Handler for API-key clients. Both adapters must call the same service-layer function.
+- Server Actions and Route Handlers should validate/authenticate at the edge, then delegate to the same service-layer function for the actual operation.
 
 ### 1.5 Data Access Helpers
 
@@ -71,22 +87,27 @@ To enforce "server enforces truth" consistently, define reusable helpers:
 
 ```typescript
 // lib/auth/helpers.ts
-async function requireSessionUser(): Promise<User>
+async function requireSessionUser(context: { headers: Headers }): Promise<User>
 // Throws 401 if no valid session; returns authenticated user
+// Dev/test bypass, when enabled, may use request-aware header context as a supplemental localhost-only check,
+// but must never trust Host/Origin alone as the primary security boundary because those headers are user-controlled
 
 async function requireApiKeyUser(request: Request): Promise<User>
 // Parses Authorization header, validates key, throws 401 if invalid
 
-async function requireBoardAccess(boardId: string, userId?: string): Promise<Board>
-// Returns board if accessible (owner, public, or valid share_token in request)
-// Throws 404 if not accessible (never 403, to avoid leaking existence)
+async function requireBoardAccess(boardId: string, options?: { userId?: string, shareToken?: string }): Promise<Board>
+// Check order: (1) owner → always allowed, (2) public → read-only, (3) private + BoardViewer → read-only, (4) link_shared + valid shareToken → read-only
+// All other cases → 404 (never 403, to avoid leaking existence)
+// Note: authenticated non-owners accessing a link_shared board via /boards/[id] without a shareToken fall through all checks and get 404; this is intentional
 
 async function requireTileAccess(tileId: string, userId?: string): Promise<{ tile: Tile, accessibleBoards: Board[] }>
-// Returns tile + list of boards the requester can access that contain this tile
-// Throws 404 if no accessible boards contain the tile
+// Returns tile + list of boards the requester can access for standalone tile reads (owner, public, or invited-viewer access; no share-token context)
+// Owner can always access their own tiles, even if not on any board
+// Tiles that are reachable only via link_shared boards are not anonymously accessible via /tiles/[id] or GET /api/tiles/:id
+// Throws 404 if not owner AND no accessible boards contain the tile
 ```
 
-Use these in all Route Handlers, Server Actions, and RSC data fetching. Prevents permission drift across endpoints.
+Use these in service-layer functions and any edge adapters that need auth/bootstrap context. Prevents permission drift across endpoints.
 
 ### 1.6 Permissions Matrix
 
@@ -100,33 +121,29 @@ Use these in all Route Handlers, Server Actions, and RSC data fetching. Prevents
 **Board access rules**:
 - `private`: Only owner and invited viewers (via `BoardViewer`) can view. Truly private — no public access. Returns 404 to others.
 - `public`: Anyone can view via `/boards/[id]`. Fully public, indexed, discoverable.
-- `link_shared`: Anyone with the `/b/[share_token]` URL can view — **not private**. The link is unguessable but grants access to anyone who has it. Treat as "unlisted public."
+- `link_shared`: Anyone with an active `/b/[share_token]` URL can view — **not private**. The link is unguessable but grants access to anyone who has it. Treat as "unlisted public."
+- `BoardViewer` grants apply only to `private` boards; viewer invites are not used to bypass `public` or `link_shared` routing rules.
+- Boards may have multiple active share links. Each link is tracked separately and may have an optional owner-defined name for management.
+- Share links do **not** expire automatically. Each tokenized URL remains stable until that specific link is explicitly deleted/revoked by the owner.
+- Anonymous viewing requires the tokenized URL; the plain `/boards/[id]` URL is not sufficient unless the board is also `public`.
+- **Gating control**: See §1.3 for `INVITE_ONLY` rules.
 
-**Privacy clarification**:
-- Only `private` boards are truly private (restricted to owner + explicitly invited users)
-- `link_shared` is **not private** — anyone with the link can view, no login required
-- If privacy matters, use `private` + invite specific users via `BoardViewer`
-
-**View-only sharing** (for private boards):
-- Owner can invite specific users to view a private board
-- **Invite rules (MVP)**:
-  - Only existing users can be invited (no pre-invites for non-existent accounts)
-  - Search/invite by canonicalized email; username is optional convenience for UI
-  - `BoardViewer` stores `user_id` FK only (not email) to avoid stale references if email changes
-  - `BoardViewer.invited_by` is a user_id FK (not freeform)
-- Invited users must be logged in to access
-- No accept/decline flow needed — invite grants immediate view access
-- Owner can revoke access at any time
-- Invited viewers see the board at `/boards/[id]` (same as owner, but read-only)
-- **Terminology note**: "Invite to view" (board sharing) is distinct from "invite to register" (allowlist). UI copy must not conflate these.
+**Visibility change side-effects** (when `PATCH /api/boards/:id` changes `visibility`):
+- `link_shared` → `private`: All active `BoardShareLink` records for the board are auto-revoked (set `revoked_at`). Share tokens immediately stop working.
+- `link_shared` → `public`: Active `BoardShareLink` records are left as-is (share-token URLs continue to work as a convenience, and the board is also directly accessible).
+- `private` → `public`: Existing `BoardViewer` records are left as-is (they become redundant but harmless; owner can clean up manually).
+- `private` → `link_shared`: Existing `BoardViewer` records are left as-is (they become dormant; `BoardViewer` applies only to `private` boards).
+- `public` → `private`: No automatic side-effects; board becomes owner/viewer-only immediately.
+- `public` → `link_shared`: No automatic side-effects; board becomes token-only for non-owners immediately.
 
 **URL routing**:
-- `/boards/[id]`: returns 404 unless `public` OR owner OR in `BoardViewer`
+- `/boards/[id]`: returns 404 unless `public` OR owner OR in `BoardViewer` for a `private` board
 - `/b/[share_token]`: returns board for `link_shared` (and optionally `public`)
 - `/tiles/[id]`: stable, ID-based
 
-**Tile visibility** (derived from boards, no independent tile sharing):
-- A tile is viewable if the requester can view *any* board containing it
+**Tile visibility** (derived from ownership + boards, no independent tile sharing):
+- Owner can always view their own tiles (even if not on any board)
+- Non-owners: authenticated access is allowed when the requester can view at least one containing board; anonymous standalone access is limited to tiles reachable from at least one `public` board
 - If tile is only on private boards, non-owners get 404
 - **`/tiles/[id]` rendering rules**:
   - Page never requires a board param; always renders tile in "boardless" context
@@ -138,7 +155,7 @@ Use these in all Route Handlers, Server Actions, and RSC data fetching. Prevents
 
 **Bookmarks**: Always private to the bookmarking user. Not visible to others.
 
-**API key scope**: Keys grant access only to the key owner's resources. No cross-user access.
+**API key scope**: Keys authenticate as the key owner. They may access resources the owner is authorized to read or mutate through the normal permission model (for example: their own resources, invited-viewer access to shared private boards, and conditionally public resources), but they never bypass ownership/visibility rules or gain admin-style cross-user access.
 
 ### 1.7 Security & Trust Boundaries
 
@@ -148,58 +165,69 @@ All fetches:
 - **Scheme allowlist**: `http`, `https` only (reject `file://`, `ftp://`, `data:`, etc.)
 - **Port allowlist**: 80, 443 only (reject non-standard ports)
 - **Reject URLs with credentials**: no `user:pass@host` patterns
-- Block private IP ranges: `10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `127.x.x.x`, `169.254.x.x`, `::1`, `fc00::/7`
-- Block `localhost`, `*.local`, and other internal hostnames
-- Re-resolve DNS immediately before fetch (prevent DNS rebinding)
+- Resolve the hostname before connect and allow only **globally routable public IPs** for every returned A/AAAA record
+- Reject loopback, private, link-local, unique-local, carrier-grade NAT, multicast, unspecified, reserved/test/documentation ranges, and IPv4-mapped IPv6 forms that resolve to non-public targets
+- Block `localhost`, `*.local`, and other internal hostnames even before DNS resolution
+- Re-resolve DNS immediately before fetch and verify the final connection target is still public (prevent DNS rebinding)
 - Timeout: 10s connect, 30s total
 - Max redirects: 5
-- Store `source_url` but never render it as executable content
 
-*Phase 1: HTML page fetch* (to extract og:image):
+**Phase 1: HTML page fetch** (to extract metadata and image candidates):
 - Content-Type allowlist: `text/html`, `application/xhtml+xml`
-- Max size: 2MB — **enforce via streaming byte counter**, abort when exceeded (do not trust Content-Length header)
+- Max size: 2MB — **enforce via streaming byte counter**, abort when exceeded (do not trust `Content-Length`)
 - Parse only; do not execute scripts or follow iframes
 
-*Phase 2: Image fetch* (extracted URL or direct image URL):
+**Phase 2: Image fetch** (extracted image URL or direct image URL):
 - Content-Type allowlist: `image/*`
-- Max size: 20MB — **enforce via streaming byte counter**, abort when exceeded (do not trust Content-Length header)
+- Max size: 20MB — **enforce via streaming byte counter**, abort when exceeded (do not trust `Content-Length`)
 
 **Upload validation**:
+- **Reject SVGs**: SVG is an XSS vector (embedded scripts, external references); not supported. Only raster and animated formats accepted.
 - Max file size: 20MB
 - Max pixel dimensions: 16384 x 16384 (guard against decompression bombs)
 - **Fail-early strategy**: Read image headers/metadata first (via Sharp) to check dimensions *before* full decode; reject oversized images without buffering full file into memory
 - Stream uploads to temp storage with byte cap; do not buffer entire file in memory
 - Validate magic bytes match declared content-type
+- Strip EXIF, GPS, XMP, and IPTC metadata from all stored image variants; the "original" variant preserves original resolution, not original embedded metadata
 - For animated images: max 500 frames, max 30s duration
 - Reject files that fail Sharp decode (catches malformed/malicious files)
 
 **Storage bucket policy**:
 - Bucket is private; all access via signed URLs
 - Signed URLs expire after 1 hour (configurable)
+- Never serve a user-uploaded blob verbatim; all served variants should come from validated, metadata-stripped outputs
 - Upload paths are namespaced by user ID to prevent enumeration
 - Delete operations require ownership verification server-side
 
 **General**:
 - All secrets in environment variables, never in code
 - API keys hashed before storage (see 6.4)
-- Rate limiting enforced server-side (see 7.4)
+- Rate limiting enforced server-side (see 7.1)
+- **Content Security Policy**: Set `img-src 'self' <supabase-storage-domain>` to restrict image sources; `default-src 'self'`; `script-src 'self'`. Note: `InMemoryStorageAdapter` returns `data:` URLs in test/dev — if CSP is enforced in dev, add `data:` to `img-src` conditionally or skip CSP enforcement in test environments. Tune as needed for OAuth redirects and CDN.
+- **CORS**: Default `/api/*` routes to same-origin. Most MCP/external clients are server-side and do not need browser CORS. Only allow explicit browser origins when required, and never use `Access-Control-Allow-Origin: *` on authenticated routes.
 
 ### 1.8 Core Data Models
-- [ ] User: id, email, username, storage_used (default 0, max 100GB), created_at, updated_at
+- [ ] User: id, email, username (unique, optional, max 30 chars, alphanumeric + underscores only), storage_used (default 0, max 100GB), created_at, updated_at
 - [ ] AllowedEmail: id, email (unique, canonicalized), created_by (user_id FK, nullable), note (optional), created_at
-- [ ] Tile: id, owner_id, image_path (base path), image_sizes (JSON: {thumbnail, display, original}), bytes_original, bytes_thumbnail, bytes_display, source_url, title, caption, metadata, deleted_at, purge_pending (default false), created_at, updated_at
-- [ ] Board: id, owner_id, name, description, visibility, share_token, deleted_at, created_at, updated_at
-- [ ] BoardTile: board_id, tile_id, position (Decimal for fractional ordering), created_at
-- [ ] TileBookmark: user_id, tile_id, created_at
-- [ ] BoardBookmark: user_id, board_id, created_at
-- [ ] UserBookmark: user_id, bookmarked_user_id, created_at
+- [ ] Tile: id, owner_id, image_sizes (JSON storage paths: {thumbnail, display, original}), image_width (int, NOT NULL, extracted via Sharp), image_height (int, NOT NULL, extracted via Sharp), bytes_original, bytes_thumbnail, bytes_display, source_url, title, caption, notes (optional, max 2000 chars, user-editable), metadata (JSON, optional: {page_title, page_description, extracted_from} — auto-populated from URL ingest, not user-editable), deleted_at, purge_pending (default false), created_at, updated_at
+- [ ] Board: id, owner_id, name, description, visibility, deleted_at, created_at, updated_at
+- [ ] BoardShareLink: id, board_id, name (optional, max 100 chars), token_prefix, token_hash, created_at, revoked_at (nullable)
+- [ ] BoardTile: board_id, tile_id, created_at (**@@id([board_id, tile_id])** composite PK)
+- [ ] TileBookmark: id, user_id, tile_id, created_at (**UNIQUE(user_id, tile_id)**)
+- [ ] BoardBookmark: id, user_id, board_id, created_at (**UNIQUE(user_id, board_id)**)
+- [ ] UserBookmark: id, user_id, bookmarked_user_id, created_at (**UNIQUE(user_id, bookmarked_user_id)**)
 - [ ] ApiKey: id, user_id, key_prefix, key_hash, name, last_used_at, revoked_at, created_at
-- [ ] BoardViewer: board_id, user_id (FK), invited_by (user_id FK), invited_at (view-only access for specific users)
+- [ ] BoardViewer: board_id, user_id (FK), invited_by (user_id FK), invited_at (view-only access for specific users) (**@@id([board_id, user_id])** composite PK)
 
 **Design decisions**:
 - Tiles can exist on multiple boards (many-to-many via BoardTile). "Move" removes from source board; "Copy" creates new BoardTile entry.
-- BoardTile.position uses Decimal/fractional ordering to avoid cascading updates on reorder (insert between 1.0 and 2.0 → 1.5).
-- Soft-deleted records: Use Prisma middleware or DB views to filter `deleted_at IS NULL` by default.
+- Link-shared access is modeled as a one-to-many `Board` → `BoardShareLink` relationship rather than a single token on `Board`.
+- Each `BoardShareLink` has its own stable token, optional owner-defined name, and independent revocation/deletion lifecycle.
+- Tiles within a board are ordered by `BoardTile.created_at` DESC in MVP (newest first).
+- `GET /api/boards` supports server-side sorting for board lists: `updated_at_desc` (default), `created_at_desc`, `name_asc`, `name_desc`, plus `filter=owned|shared|all` for list scope.
+- `Board.updated_at` must be explicitly bumped (manual `updated_at = now()` in the same transaction) whenever tiles are added, removed, moved, or copied on the board. Prisma's `@updatedAt` only fires on direct `Board` row updates, not on `BoardTile` changes.
+- Manual drag reordering of tiles is deferred; treat it as a future enhancement rather than an MVP requirement.
+- Soft-deleted records: Use Prisma Client Extensions (query component) or DB views to filter `deleted_at IS NULL` by default.
 - Soft-deleted records are automatically purged after 30 days via scheduled cleanup job (minimizes manual maintenance).
 - API keys are stored as hashed values; the plaintext key is shown only once on creation.
 
@@ -210,10 +238,10 @@ All fetches:
 - Rationale: simpler implementation, avoids orphan join rows, and "restore" is rare enough that manual re-association is acceptable.
 - **UI note**: Restore confirmation should warn: "Restoring brings the item back, but not its previous board placements."
 
-**Decimal position rebalancing**:
-- When inserting between two positions with <0.001 gap, trigger a rebalance of the entire board.
-- Rebalance assigns positions 1.0, 2.0, 3.0... to all tiles in current order.
-- Rebalance is rare (requires ~10+ insertions in same gap) and fast (single UPDATE).
+**Ordering notes**:
+- Board tiles paginate in `BoardTile.created_at` DESC order.
+- Board lists paginate in the selected sort/filter view; board-list cursors must encode the active sort resume value plus `boardId`, and include both the chosen `sort` and `filter` in cursor validation to prevent replay across different list modes.
+- Manual drag reordering is intentionally deferred to a future enhancement pass.
 - Image sizes stored as JSON object with paths to each variant (e.g., `{thumbnail: "tiles/abc/thumb.webp", display: "tiles/abc/display.webp", original: "tiles/abc/original.jpg"}`).
 
 ### 1.9 Database Setup
@@ -221,17 +249,155 @@ All fetches:
 - [ ] Configure Prisma connection to Supabase Postgres
 - [ ] Run initial migration (`prisma migrate dev`)
 - [ ] Create seed script for development data
-- [ ] Set up Prisma middleware for soft-delete filtering
+- [ ] Set up Prisma Client Extension for soft-delete filtering
 - [ ] Define database indexes:
   - `Tile.owner_id`, `Board.owner_id` (foreign key lookups)
-  - `Tile.search_vector`, `Board.search_vector` (GIN index for full-text search)
-  - `Board.share_token` (unique, for link sharing lookups)
-  - `BoardTile(board_id, position)` (composite, for ordered tile queries)
+  - `BoardShareLink.token_prefix` (non-unique index, for candidate link lookups — collisions are resolved by hash comparison, same pattern as `ApiKey.key_prefix`)
+  - `BoardShareLink(board_id, revoked_at)` (active link management queries)
+  - `BoardTile(board_id, created_at, tile_id)` (composite, for board tile ordering and pagination)
+  - `BoardTile(board_id, tile_id)` — uniqueness enforced by composite PK
+  - `BoardViewer(board_id)`, `BoardViewer(user_id)` (viewer list and "Shared with me" queries)
+  - `BoardViewer(board_id, user_id)` — uniqueness enforced by composite PK
+  - `ApiKey(key_prefix)` (candidate lookup during API key auth)
+  - `TileBookmark(user_id)`, `BoardBookmark(user_id)`, `UserBookmark(user_id)` (bookmark list queries)
+  - `TileBookmark(user_id, tile_id)`, `BoardBookmark(user_id, board_id)`, `UserBookmark(user_id, bookmarked_user_id)` unique constraints (prevent duplicate bookmarks)
   - `deleted_at` partial indexes where `deleted_at IS NULL` (for soft-delete filtering)
+  - Note: `search_vector` GIN indexes are added in Phase 5.1 alongside the generated columns
 
-### 1.10 Validation Checkpoint
+### 1.10 Testing Infrastructure
 
-**Automated checks (run all, expect success):**
+**Purpose**: Enable an AI agent (or any developer) to fully test every product capability from the terminal, without needing a browser, OAuth provider, or manual UI interaction. Browser-only and real-auth flows are deferred to Phase 8. Every user-facing or externally consumed feature should have at least one automated test at the lowest stable layer.
+
+**Testing approach**:
+- Keep the main testing model simple: **unit**, **integration**, **smoke**, **Playwright E2E**, and **manual/ops**
+- Use **unit tests** for pure/domain logic and validation helpers
+- Use **integration tests** as the main backend proof surface for service functions, DB-backed helpers, Route Handlers, and Server Actions
+- Treat API/MCP compatibility checks as a focused subtype of integration when needed (`*.contract.test.ts`), not a separate planning track
+- Use **smoke tests** for seeded API and dev-server verification (`curl`, startup, headers, auth gates)
+- Use **Playwright E2E** for browser-only UX and real auth/provider behavior
+- Use **manual/ops** checklists for deployment- or provider-dependent tasks that are not meaningful product test cases
+- Phase checkpoints are implementation milestones only; test suites should be organized by capability so they remain stable as features move or expand
+
+**Test suite organization & naming**:
+- Organize tests by capability, not by implementation phase
+- File suffixes:
+  - `*.unit.test.ts` — pure logic and validation helpers
+  - `*.integration.test.ts` — DB-backed services, server actions, and route handlers
+  - `*.contract.test.ts` — optional integration subtype for public API/MCP schema, header, and protocol compatibility
+  - `*.e2e.spec.ts` — Playwright end-to-end tests
+- Use durable capability names in filenames, `describe()` titles, and tags. Examples:
+  - `auth.invite-only.unit.test.ts`
+  - `tiles.create-from-url.integration.test.ts`
+  - `boards.sort.integration.test.ts`
+  - `sharing.link-token.contract.test.ts`
+  - `bookmarks.privacy.integration.test.ts`
+  - `api-keys.revoke.contract.test.ts`
+  - `cleanup.cron.integration.test.ts`
+  - `help.page.e2e.spec.ts`
+- Never include phase numbers in test filenames, suite names, or grep tags
+- Prefer capability tags/selectors such as `@auth`, `@tiles`, `@boards`, `@sharing`, `@search`, `@bookmarks`, `@api`, `@cleanup`, `@a11y` instead of phase-oriented labels
+- Coverage rule:
+  - Every product capability must have at least one automated test
+  - If a behavior can be proven below the browser, prefer unit/integration/contract coverage there
+  - Add Playwright only for browser-only UX, real auth/session/provider flows, accessibility, responsive/mobile behavior, and critical end-to-end journeys
+  - Use config validation or deployment smoke checks for operational tasks that are not meaningful product test cases
+
+**Default agent execution loop**:
+- Work in small vertical slices (one capability or sub-capability at a time), not large multi-feature batches
+- Before implementing a slice, identify the exact validation commands that must pass for that slice
+- After each slice, run the narrowest relevant tests first (targeted unit/integration/contract tests), then run broader regression checks (`build`, `typecheck`, `lint`, and/or related integration smoke tests) before moving on
+- Do not begin the next slice while the current slice has failing targeted tests or unexplained regressions
+- If a capability cannot be fully validated yet because a dependency is missing, stop at the smallest safe checkpoint and record exactly what remains unverified
+- Prefer adding tests before or alongside implementation for high-risk logic (permissions, auth boundaries, deletion/recovery, sharing, quota/rate limiting, parsing/extraction)
+
+**Validation loop expectations**:
+- Every task or handoff should end with an explicit validation summary containing:
+  - `Implemented`
+  - `Tested`
+  - `Not tested yet`
+  - `Known risks / assumptions`
+  - `Next validation step`
+- `Tested` entries should name the exact layer used: unit, integration, smoke, Playwright, or manual (optionally note `contract` when that distinction matters)
+- `Not tested yet` should be treated as a first-class output, not omitted
+- Manual verification should be deferred as long as possible, then done intentionally at the end from a small, clearly enumerated checklist
+- No capability should be described as "done" if it lacks either automated coverage or an explicit note explaining why it is still awaiting verification
+- Prefer proving backend behavior at the service-layer test surface, then using Route Handlers and Server Actions mainly for adapter/integration coverage
+
+**Canonical test commands**:
+- `npm run check` — lint + typecheck + build
+- `npm run test:unit` — unit tests only
+- `npm run test:integration` — integration tests only
+- `npm run test:contract` — focused integration subtype for public API/MCP schema, header, and protocol compatibility
+- `npm run test:smoke` — local dev-server smoke tests (including curl-based checks)
+- `npm run test:coverage` — coverage report
+- `npm run test:e2e` — Playwright end-to-end tests
+- `npm run test:accessibility` — accessibility-focused Playwright checks
+- Use these canonical commands in CI, agent workflows, and handoff notes. When you need a narrow local run, prefer runner-native targeted filters (for Vitest: `npm run test:unit -- -t "..."` or `npm run test:integration -- -t "..."`) rather than making ad hoc commands the primary automation interface.
+
+**Tasks**:
+- [ ] Standardize package scripts for validation:
+  - `check`, `test:unit`, `test:integration`, `test:contract`, `test:smoke`, `test:coverage`, `test:e2e`, `test:accessibility`
+  - Prefer these scripts in CI, agent workflows, and handoff notes
+  - Reserve runner-native targeted filtering for local debugging and temporary narrowing only
+- [ ] Implement `InMemoryStorageAdapter` (`lib/adapters/storage-memory.ts`)
+  - Stores files in a `Map<string, Buffer>`
+  - `getSignedUrl` returns a deterministic `data:` URL for non-browser unit/integration tests
+  - Do not return raw local file paths; keep the adapter contract URL-shaped so tests match production call sites
+  - Used in all unit/integration tests; never in production
+- [ ] Implement `MockAuthAdapter` (`lib/adapters/auth-mock.ts`)
+  - Returns a configurable test user for `getSession()` / `getUser()`
+  - `signIn`/`signUp` are no-ops that succeed
+  - Used in unit tests; never in production
+- [ ] Dev auth bypass for `requireSessionUser()`:
+  - Allowed only when `ENABLE_TEST_AUTH_BYPASS=true` **and** `TEST_USER_ID` is set in an explicitly local/test runtime determined by trusted server-side configuration
+  - `requireSessionUser()` must receive request/header context for supplemental defense-in-depth checks, but the bypass decision must **not** rely on `Host` or `Origin` alone
+  - For dev-server use, prefer loopback-only/local-only runtimes; if a localhost host/origin check is added, treat it as an additional guard rather than proof that the request is truly local
+  - Allows curl testing of session-protected routes in local dev/test only
+  - **Hard-blocked outside local/test** when bypass is enabled or configured with a non-empty test user (for example: `ENABLE_TEST_AUTH_BYPASS=true` or `TEST_USER_ID` set in preview/staging/production)
+- [ ] Seed script (`prisma/seed.ts`):
+  - Creates test user: `{ id: "test-user-1", email: "test@boardwalker.dev", username: "testuser" }`
+  - Creates a second test user: `{ id: "test-user-2", email: "test2@boardwalker.dev", username: "testuser2" }`
+  - Creates API key for test-user-1 with known plaintext: `bwk_test_key_for_development_only_do_not_use_in_prod` (hashed in DB like real keys)
+  - Creates API key for test-user-2 with known plaintext: `bwk_test_key_2_for_development_only` (for cross-user permission testing)
+  - Creates sample boards (public, private, link-shared) for user-1, plus one public board for user-2
+  - Creates tiles with known searchable titles/captions (see seed data table below)
+  - Populates `AllowedEmail` table with test emails
+  - Idempotent: safe to run multiple times (`upsert` all records)
+  - **Safety guard**: hard-fail outside explicit local/test environments, and also refuse to run if the target database/branch is production-like; never allow known test credentials to be seeded into preview/staging/production
+- [ ] Set `CRON_SECRET` environment variable for cleanup job testing
+- [ ] `npm run seed` command in `package.json` (runs `prisma db seed` through the same local/test-only safety guard; must refuse non-local/test targets)
+- [ ] Test helper module (`lib/test/helpers.ts`):
+  - `getTestApiKey()` — returns the known test API key
+  - `getTestUserId()` — returns test-user-1 ID
+  - `callServerAction(fn, ...args)` — calls a Server Action function with test auth context injected
+  - `resetTestData()` — restores known state by clearing the isolated test schema (or truncating test tables), then re-running seed; an upsert-only seed alone is insufficient because it will not remove records created by prior tests
+- [ ] Vitest config (`vitest.config.ts`):
+  - Sets `ENABLE_TEST_AUTH_BYPASS=true` and `TEST_USER_ID=test-user-1` automatically
+  - Configures mock adapters as defaults
+  - Sets up test database (same Postgres, separate schema or test prefix)
+
+**Seeded test data summary** (for reference in all validation checkpoints):
+| Entity | ID / Key | Notes |
+|--------|----------|-------|
+| User 1 | `test-user-1` | Primary test user, owns most test data |
+| User 2 | `test-user-2` | Secondary user for permission/sharing tests |
+| API Key (user 1) | `bwk_test_key_for_development_only_do_not_use_in_prod` | For curl testing as user 1 |
+| API Key (user 2) | `bwk_test_key_2_for_development_only` | For curl testing as user 2 (cross-user tests) |
+| CRON_SECRET | `test-cron-secret-for-dev` | For cleanup job curl testing |
+| Public Board | `test-board-public` | Owned by user 1, visibility=public, has 3 tiles |
+| Private Board | `test-board-private` | Owned by user 1, visibility=private |
+| Link-shared Board | `test-board-shared` | Owned by user 1, visibility=`link_shared`, has active share links |
+| Share Link 1 | `test-share-link-1` | Belongs to `test-board-shared`, name: `Main Link`, raw token available in seed fixtures |
+| User 2 Board | `test-board-user2-public` | Owned by user 2, visibility=public (for browse-by-user tests) |
+| Tile 1 | `test-tile-1` | Owned by user 1, on `test-board-public`, title: "Architecture Photo", caption: "Modern building facade" |
+| Tile 2 | `test-tile-2` | Owned by user 1, on `test-board-public`, title: "Sunset Beach", caption: "Golden hour at the coast" |
+| Tile 3 | `test-tile-3` | Owned by user 1, on `test-board-public`, title: "Vintage Design", caption: "Retro typography poster" |
+| Tile 4 | `test-tile-4` | Owned by user 1, on `test-board-shared` |
+| Tile 5 | `test-tile-5` | Owned by user 1, **only** on `test-board-private` (for permission tests) |
+
+### 1.11 Validation Checkpoint
+
+**Terminal-verifiable:**
 ```bash
 # Project builds without errors
 npm run build
@@ -250,45 +416,112 @@ npx prisma db pull --print
 
 # Migrations are in sync
 npx prisma migrate status
+
+# Local/test seed data loads successfully
+# Command must refuse non-local/test databases because it creates known test users and API keys
+npm run seed
+
+# Adapter unit tests pass (mock implementations)
+npm run test:unit -- -t "StorageAdapter"
+npm run test:unit -- -t "AuthAdapter"
+npm run test:unit -- -t "InMemoryStorageAdapter"
+npm run test:unit -- -t "MockAuthAdapter"
+
+# Data access helper tests pass
+npm run test:integration -- -t "requireSessionUser"
+npm run test:integration -- -t "requireBoardAccess"
+npm run test:integration -- -t "requireApiKeyUser"
+
+# Security & SSRF protection unit tests (1.7)
+npm run test:unit -- -t "URL validation"
+npm run test:unit -- -t "SSRF"
+# Tests: scheme allowlist, port allowlist, private IP blocking, credential rejection,
+#        DNS rebinding, redirect limits, streaming byte counter
+
+# Invite-only gate logic unit tests (1.3)
+npm run test:unit -- -t "invite-only"
+npm run test:unit -- -t "email canonicalization"
+# Tests: allowlist check, case-insensitive matching, trim whitespace,
+#        INVITE_ONLY=true blocks non-listed, INVITE_ONLY=false allows all,
+#        empty allowlist + INVITE_ONLY=true blocks everyone
+
+# Upload validation unit tests (1.7)
+npm run test:unit -- -t "upload validation"
+# Tests: magic byte verification, SVG rejection, max file size, max dimensions
+
+# Dev auth bypass integration tests (exercise requireSessionUser directly)
+npm run test:integration -- -t "requireSessionUser"
+npm run test:integration -- -t "dev auth bypass"
+# Tests: bypass honored only in explicit local/test runtime with ENABLE_TEST_AUTH_BYPASS=true,
+#        TEST_USER_ID present, optional localhost request checks treated as defense-in-depth only,
+#        and hard-blocked elsewhere
+
+# Optional local dev smoke: start dev server with bypass env enabled, then hit a route/page
+# that is known to call requireSessionUser() from localhost
+ENABLE_TEST_AUTH_BYPASS=true TEST_USER_ID=test-user-1 npm run dev &
+DEV_PID=$!
+sleep 5
+
+# Public health check
+curl -s http://localhost:3000/api/health | jq
+
+# API key auth works independently of the session bypass
+curl -s -H "Authorization: Bearer bwk_test_key_for_development_only_do_not_use_in_prod" \
+  http://localhost:3000/api/me | jq
+# Should return test-user-1 profile
+
+# Unauthenticated request is rejected
+curl -s http://localhost:3000/api/me
+# Should return 401
+
+# Invalid API key is rejected
+curl -s -H "Authorization: Bearer invalid" http://localhost:3000/api/me
+# Should return 401
+
+# CSP headers present
+curl -s -D - http://localhost:3000 2>&1 | grep -i "content-security-policy"
+# Should include img-src, default-src, script-src
+
+# CORS headers on API routes
+curl -s -D - -H "Origin: https://evil.com" http://localhost:3000/api/health 2>&1 | grep -i "access-control"
+# Should NOT include evil.com in allow-origin
+
+kill $DEV_PID
 ```
 
-**Manual verification:**
-- [ ] Dev server starts: `npm run dev` → opens without errors
-- [ ] Can sign up a new user via UI
-- [ ] Can sign in with created user
-- [ ] Can sign out
-- [ ] Session persists on page refresh when logged in
-- [ ] Prisma Studio shows User record: `npx prisma studio`
-
-**Adapter verification:**
-```bash
-# Run adapter unit tests
-npm test -- --grep "StorageAdapter"
-npm test -- --grep "AuthAdapter"
-```
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `Auth flows` for the centralized browser/auth verification suite.
 
 ---
 
 ## Phase 2: Tile Management
 
-**Dependencies**: Phase 1 (1.1-1.2 minimum; 1.7-1.9 for storage/models)
+**Dependencies**: Phase 1 (1.1-1.2 minimum; 1.7-1.10 for storage/models/testing)
 
 ### 2.1 Tile Creation
 - [ ] Image upload via drag-and-drop
 - [ ] Image upload via file picker
 - [ ] Paste/enter URL to create tile:
-  - Fetch page and extract image (priority: `og:image` → `twitter:image` → largest image on page)
-  - If image found: create tile with extracted image + source URL
+  - Fetch page and extract images (priority: `og:image` → `twitter:image` → largest images on page)
+  - Default (UI): present top candidate; create tile with extracted image + source URL
   - If no image found: reject with clear error message
+- [ ] Multi-image extraction from URL:
+  - UI: a Server Action preview helper returns all candidate images; user picks which to save
+  - External/API clients: `POST /api/tiles/preview` returns the same candidate set via API key auth
+  - API: `POST /api/tiles` with `"multi": true` extracts and saves all qualifying images as separate tiles
+  - Qualifying images: filter out icons, tracking pixels, and images below minimum size threshold (e.g., 100x100px)
 - [ ] Direct image URL: fetch and store the image directly
 - [ ] Auto-populate source attribution from URL
 - [ ] Generate stable tile URLs
 
 ### 2.2 Image Processing Pipeline
 - [ ] Validate image format and size on upload
+- [ ] Record original image dimensions (`image_width`, `image_height`) via Sharp metadata at processing time — required for masonry layout aspect ratio calculations. Always server-extracted; never accepted from client input (API or UI).
 - [ ] Generate optimized versions via Sharp (thumbnail, display, original)
 - [ ] Store all sizes in storage adapter
 - [ ] Serve appropriate size based on context
+
+**Signed URL serving**: DB stores storage paths (not URLs). When returning tile data in any API response (`GET /api/tiles/:id`, `GET /api/boards/:id`, etc.), the server generates signed URLs on the fly via `StorageAdapter.getSignedUrl()`. Signed URLs expire after 1 hour. Clients should not cache image URLs beyond the response lifetime.
 
 **Supported formats**:
 
@@ -309,60 +542,134 @@ npm test -- --grep "AuthAdapter"
 ### 2.3 Tile Display
 - [ ] Single tile view page
 - [ ] Title and caption display
-- [ ] Source attribution with link back
+- [ ] Source attribution with link back (store `source_url` but never render it as executable content — validate scheme is `http`/`https` before rendering as a clickable link to prevent `javascript:` or `data:` XSS)
 - [ ] Metadata display
 
 ### 2.4 Tile Actions
-- [ ] Edit tile metadata
+- [ ] Edit tile fields (title, caption, notes — all via `PATCH /api/tiles/:id`; the `metadata` JSON column is auto-populated from URL ingest and is not user-editable)
 - [ ] Delete tile (with confirmation, removes from all boards)
-- [ ] Duplicate tile
+- [ ] Duplicate tile (creates new Tile record with copied image files; counts against storage quota)
 
 **Validation rules**:
 - Title: max 200 characters, optional
 - Caption: max 2000 characters, optional
+- Notes: max 2000 characters, optional (user-editable freeform text, included in tile detail view)
 - Trim whitespace; reject if over limit after trim
+
+**Response-shape rule**:
+- `POST /api/tiles` should return a stable envelope for both single-image and `multi: true` creation flows
+- Recommended contract: always return `data: Tile[]` (explicit exception to the single-resource `data: { ... }` convention); single-image creation returns an array of length 1, multi-image creation returns one element per saved tile
+- Optional metadata such as placement suggestions belongs in sibling fields (for example `suggestions`), not in a different top-level success shape
 
 ### 2.5 Validation Checkpoint
 
-**Automated checks:**
+**Terminal-verifiable:**
 ```bash
 # Build still passes
 npm run build
 
-# Image processing tests
-npm test -- --grep "image processing"
-npm test -- --grep "Sharp"
+# Image processing unit tests (Sharp resize, format detection, validation)
+npm run test:unit -- -t "image processing"
+npm run test:unit -- -t "Sharp"
 
-# Tile API route tests
-npm test -- --grep "tiles"
+# Format-specific processing tests
+npm run test:unit -- -t "SVG rejection"
+npm run test:unit -- -t "animated GIF"
+npm run test:unit -- -t "decompression bomb"
+npm run test:unit -- -t "magic bytes"
+npm run test:unit -- -t "AVIF"
+# Tests: SVG upload rejected, GIF first-frame thumbnail, oversized dimensions rejected,
+#        magic bytes vs content-type mismatch rejected, animated WebP detected
+
+# Tile CRUD unit/integration tests
+npm run test:integration -- -t "tiles"
+
+# --- curl integration tests (dev server must be running with TEST_USER_ID) ---
+API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
+BASE="http://localhost:3000"
+
+# Create tile from direct image URL
+CREATE_TILE_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://picsum.photos/id/237/400/300.jpg"}' \
+  "$BASE/api/tiles")
+echo "$CREATE_TILE_RESPONSE" | jq
+# Should return `data` with one created tile including id, image dimensions, and signed image URLs
+TILE_ID=$(echo "$CREATE_TILE_RESPONSE" | jq -r '.data[0].id')
+
+# Create tile from page URL (og:image extraction)
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://github.com"}' \
+  "$BASE/api/tiles" | jq
+# Should return `data` with one created tile using the extracted og:image
+
+# Preview candidates from URL without saving
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://github.com"}' \
+  "$BASE/api/tiles/preview" | jq
+# Should return { data: { images: [...], page_title, page_url } }
+
+# List user's tiles
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles" | jq
+
+# Get single tile
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles/$TILE_ID" | jq
+# Should return tile details with title, caption, source_url, image dimensions
+
+# Update tile metadata
+curl -s -X PATCH -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Updated Title", "caption": "Updated caption"}' \
+  "$BASE/api/tiles/$TILE_ID" | jq
+# Should return updated tile
+
+# Verify update persisted
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles/$TILE_ID" | jq '.data.title'
+# Should return "Updated Title"
+
+# Duplicate tile
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/tiles/$TILE_ID/duplicate" | jq
+# Should return new tile with different ID but same image
+
+# Delete tile (soft-delete)
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/tiles/$TILE_ID" | jq
+# Should return success
+
+# Verify tile is gone from list
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles" | jq '.data[] | select(.id == "'$TILE_ID'")'
+# Should return empty
+
+# Verify tile appears in trash
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/trash" | jq
+
+# Restore tile
+curl -s -X POST -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles/$TILE_ID/restore" | jq
+# Should return restored tile
+
+# Validation: reject URL with no image
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com"}' \
+  "$BASE/api/tiles" | jq
+# Should return error about no extractable image
+
+# Validation: reject oversized title
+curl -s -X PATCH -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"title\": \"$(python3 -c 'print("x"*201)')\"}" \
+  "$BASE/api/tiles/$TILE_ID" | jq
+# Should return validation error
+
+# Storage verification: check image sizes exist
+npm run test:integration -- -t "image sizes"
 ```
 
-**Manual verification (via UI):**
-- [ ] Upload image via drag-and-drop → tile created, visible in UI
-- [ ] Upload image via file picker → tile created
-- [ ] Paste a webpage URL with og:image → tile created with extracted image
-- [ ] Paste a direct image URL → tile created
-- [ ] Reject URL with no extractable image → clear error message shown
-- [ ] View single tile page → title, caption, source link displayed
-- [ ] Edit tile metadata → changes persist on refresh
-- [ ] Delete tile → removed from UI, soft-deleted in DB
-- [ ] Duplicate tile → new tile created with same image
-
-**Storage verification:**
-```bash
-# Check Supabase Storage bucket has uploaded files
-# (manual: open Supabase dashboard → Storage → verify files exist)
-
-# Verify multiple image sizes generated
-npx prisma studio
-# Check Tile record has image_path, verify thumbnail/display/original exist in storage
-```
-
-**Database verification:**
-```bash
-npx prisma studio
-# Verify: Tile records created with correct owner_id, image_path, source_url
-```
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `Tile UI` for the centralized browser verification suite.
 
 ---
 
@@ -372,67 +679,233 @@ npx prisma studio
 
 ### 3.1 Board Creation
 - [ ] Create new board (name, description)
-- [ ] Set visibility (private/public/link-shared)
+- [ ] Set visibility (private/public/link_shared)
 - [ ] Generate stable board URLs
-- [ ] Generate unguessable share_token for link-shared boards
+- [ ] Support multiple tracked share links for `link_shared` boards
+- [ ] Each share link has an optional owner-defined name and a high-entropy token stored only as `token_prefix` + `token_hash`
+- [ ] Show the raw share URL only at link creation time; if lost, create a new link rather than reading the raw token back from the database
+
+**Board validation rules**:
+- Name: max 100 characters, required (non-empty after trim)
+- Description: max 2000 characters, optional
+- Trim whitespace; reject if over limit after trim
 
 ### 3.2 Board Display
-- [ ] Grid layout view
-- [ ] Responsive tile sizing
+- [ ] Masonry grid layout powered by `@chenglou/pretext`
+- [ ] Responsive tile sizing (columns adapt to viewport width)
 - [ ] Board header (name, description, owner)
 - [ ] Paginated display (finite pages, no infinite scroll)
+- [ ] Board tiles display newest first in MVP (`BoardTile.created_at` DESC)
 - [ ] Clear "end of board" indicator
 
+**Masonry layout with pretext**:
+
+Tile layout uses a JavaScript-driven masonry algorithm. Each tile's height = image height (from known aspect ratio + column width) + text height (title + caption, predicted by pretext). No DOM measurement is needed to position tiles.
+
+*Setup (one-time per page of tiles):*
+1. On board data load, call `prepare(text, font)` for each tile's title and caption
+2. Store the `PreparedText` handles alongside tile data (client-side)
+3. `prepare()` costs ~17ms for 500 texts — run once per page load, not per resize
+
+*Layout (on every render and resize):*
+1. Determine column count from viewport width (e.g., 2–5 columns)
+2. For each tile, compute total height:
+   - Image height: `(imageHeight / imageWidth) * columnWidth` (simple ratio from stored dimensions)
+   - Title height: `layout(preparedTitle, columnWidth - padding, titleLineHeight).height`
+   - Caption height: `layout(preparedCaption, columnWidth - padding, captionLineHeight).height`
+   - Total = image + title + caption + padding/gaps
+3. Place tile in the shortest column (standard masonry algorithm)
+4. `layout()` costs ~0.1ms for 500 texts — resize is effectively free
+
+*Why pretext over DOM measurement or a masonry CSS/JS library:*
+- No layout thrashing: avoids `getBoundingClientRect()` interleaving that causes 30ms+ reflow per frame
+- Predictable: heights computed before any DOM rendering, enabling correct first-paint positioning
+- Fast resize: `layout()` is pure arithmetic over cached widths — sub-millisecond for hundreds of tiles
+- No hidden elements or off-screen measurement hacks
+
+```typescript
+// Pseudocode for board masonry layout
+import { prepare, layout } from '@chenglou/pretext'
+
+// Phase 1: prepare texts (on data load)
+const preparedTiles = tiles.map(tile => ({
+  ...tile,
+  preparedTitle: tile.title ? prepare(tile.title, titleFont) : null,
+  preparedCaption: tile.caption ? prepare(tile.caption, captionFont) : null,
+}))
+
+// Phase 2: compute layout (on render/resize)
+function computeMasonryLayout(tiles: PreparedTile[], columnWidth: number, columnCount: number) {
+  const columnHeights = new Array(columnCount).fill(0)
+  return tiles.map(tile => {
+    const imgH = (tile.imageHeight / tile.imageWidth) * columnWidth
+    const titleH = tile.preparedTitle
+      ? layout(tile.preparedTitle, columnWidth - PADDING, TITLE_LINE_HEIGHT).height
+      : 0
+    const captionH = tile.preparedCaption
+      ? layout(tile.preparedCaption, columnWidth - PADDING, CAPTION_LINE_HEIGHT).height
+      : 0
+    const totalH = imgH + titleH + captionH + CARD_PADDING
+
+    const shortestCol = columnHeights.indexOf(Math.min(...columnHeights))
+    const position = { x: shortestCol * (columnWidth + COL_GAP), y: columnHeights[shortestCol] }
+    columnHeights[shortestCol] += totalH + ROW_GAP
+
+    return { ...tile, position, width: columnWidth, height: totalH }
+  })
+}
+```
+
 **Pagination strategy**: Cursor-based (not page/limit).
-- Cursor payload: `{ boardId, position, tileId, direction, pageSize, issuedAt }`
+- Cursor payload: `{ boardId, createdAt, tileId, direction, pageSize, issuedAt }`
 - Cursor is HMAC-signed (SHA-256 with server secret) to prevent client forgery
+- Cursor TTL: 24 hours from `issuedAt`; expired cursors are rejected with 400
 - **Server-side validation**: Always verify that referenced `boardId` matches the endpoint being called; reject cursor replay across different boards
-- Handles deletions and reorderings gracefully (no skipped/duplicate items)
+- Handles insertions and deletions gracefully (no skipped/duplicate items)
 - Default page size: 50 tiles; max: 100
 
 ### 3.3 Board Organization
-- [ ] Drag to reorder tiles
 - [ ] Add tiles to board (creates BoardTile)
 - [ ] Remove tiles from board (deletes BoardTile, tile remains)
-- [ ] Move tile between boards (remove + add)
+- [ ] Move tile between boards (remove + add, or atomic `POST /api/boards/:id/tiles/:tileId/move` with `{destination_board_id}` to avoid partial-failure risk from two separate requests)
 - [ ] Copy tile to another board (add only)
 - [ ] Rename board
 - [ ] Delete board (with confirmation; tiles remain, BoardTile entries deleted)
+- [ ] Future enhancement: manual drag-to-reorder tiles within a board
 
 ### 3.4 Undo & Recovery
-- [ ] Undo last reorder action (client-side, session-scoped)
 - [ ] "Recently deleted" view for recovery (30-day retention, see 1.8)
 
 ### 3.5 Validation Checkpoint
 
-**Automated checks:**
+**Terminal-verifiable:**
 ```bash
 npm run build
-npm test -- --grep "boards"
-npm test -- --grep "BoardTile"
+npm run test:integration -- -t "boards"
+npm run test:integration -- -t "BoardTile"
+npm run test:unit -- -t "masonry"
+
+# Cursor pagination unit tests
+npm run test:unit -- -t "cursor"
+npm run test:unit -- -t "pagination"
+# Tests: HMAC signing/verification, expired cursor rejection,
+#        cross-board cursor replay rejected, correct page size enforcement
+
+# Board sorting integration tests
+npm run test:integration -- -t "board sort"
+# Tests: default updated_at_desc, created_at_desc, name_asc, name_desc
+
+# Soft-delete filtering extension
+npm run test:integration -- -t "soft-delete"
+# Tests: deleted_at IS NULL filtered by default, include-deleted flag works
+
+# --- curl integration tests ---
+API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
+BASE="http://localhost:3000"
+
+# Create board
+CREATE_BOARD_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Test Board", "description": "Created via curl", "visibility": "private"}' \
+  "$BASE/api/boards")
+echo "$CREATE_BOARD_RESPONSE" | jq
+BOARD_ID=$(echo "$CREATE_BOARD_RESPONSE" | jq -r '.data.id')
+
+# List boards
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards" | jq
+
+# List boards sorted alphabetically
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards?sort=name_asc" | jq
+
+# Get board
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD_ID" | jq
+
+# Add tile to board
+TILE_ID="test-tile-1"
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"tile_id\": \"$TILE_ID\"}" \
+  "$BASE/api/boards/$BOARD_ID/tiles" | jq
+
+# Verify tile is on board
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD_ID" | jq '.data.tiles'
+
+# Remove tile from board (tile still exists)
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/boards/$BOARD_ID/tiles/$TILE_ID" | jq
+# Verify tile still exists independently
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles/$TILE_ID" | jq
+
+# Rename board
+curl -s -X PATCH -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Renamed Board"}' \
+  "$BASE/api/boards/$BOARD_ID" | jq
+
+# Delete board (soft-delete)
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD_ID" | jq
+
+# Verify board in trash
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/trash" | jq
+
+# Restore board
+curl -s -X POST -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD_ID/restore" | jq
+
+# Move tile between boards (remove from source + add to destination)
+CREATE_BOARD_2_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Destination Board", "visibility": "private"}' \
+  "$BASE/api/boards")
+BOARD2_ID=$(echo "$CREATE_BOARD_2_RESPONSE" | jq -r '.data.id')
+# Add tile to first board
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"tile_id\": \"$TILE_ID\"}" \
+  "$BASE/api/boards/$BOARD_ID/tiles" | jq
+# Move (atomic endpoint)
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"destination_board_id\": \"$BOARD2_ID\"}" \
+  "$BASE/api/boards/$BOARD_ID/tiles/$TILE_ID/move" | jq
+# Verify tile is on destination, not source
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD2_ID" | jq '.data.tiles | length'
+# Should be 1
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD_ID" | jq '.data.tiles | length'
+# Should be 0
+
+# Copy tile to another board (tile on both)
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"tile_id\": \"$TILE_ID\"}" \
+  "$BASE/api/boards/$BOARD_ID/tiles" | jq
+# Now tile is on both boards
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD_ID" | jq '.data.tiles | length'
+# Should be 1
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/$BOARD2_ID" | jq '.data.tiles | length'
+# Should be 1
+
+# Pagination: verify cursor-based pagination works
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/test-board-public?pageSize=2" | jq '.next_cursor'
+# Should return a cursor string (if board has >2 tiles)
+
+# Validation: reject empty board name
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "", "visibility": "private"}' \
+  "$BASE/api/boards" | jq
+# Should return validation error
+
+# Board size limit (unit test)
+npm run test:unit -- -t "board size limit"
+# Tests: reject adding tile when board has 50,000 tiles
+
+# Masonry layout unit test (pure function, no DOM needed)
+npm run test:unit -- -t "computeMasonryLayout"
+# Tests: correct column assignment, column-height balancing, text height calculation
 ```
 
-**Manual verification (via UI):**
-- [ ] Create new board with name and description → appears in board list
-- [ ] Board URL is stable and accessible
-- [ ] Add tile to board → tile appears in board grid
-- [ ] Drag to reorder tiles → new order persists on refresh
-- [ ] Remove tile from board → tile gone from board, still exists in "All Tiles"
-- [ ] Move tile to another board → removed from source, added to destination
-- [ ] Copy tile to another board → exists in both boards
-- [ ] Rename board → name updates, URL unchanged
-- [ ] Delete board → board removed, tiles still exist
-- [ ] Undo reorder → previous order restored (within session)
-- [ ] "Recently deleted" shows deleted boards/tiles
-- [ ] Restore from "Recently deleted" → item reappears
-
-**Database verification:**
-```bash
-npx prisma studio
-# Verify: Board records, BoardTile join records with position values
-# Verify: deleted_at set on soft-deleted items
-# Verify: fractional positions (e.g., 1.0, 1.5, 2.0) after reordering
-```
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `Board UI` and `Recovery UI` for the centralized browser verification suite.
 
 ---
 
@@ -442,14 +915,26 @@ npx prisma studio
 
 ### 4.1 Link Sharing
 - [ ] Public board URLs (no login required to view)
-- [ ] Link-shared boards via unguessable token URL (`/b/[share_token]`)
-- [ ] Regenerate share token (invalidates old links)
+- [ ] Link-shared boards via unguessable token URLs (`/b/[share_token]`)
+- [ ] Create multiple share links per board, each with an optional name
+- [ ] List active share links for a board in settings/management UI
+  - [ ] Revoke an individual share link (sets `revoked_at`) without affecting other links on the same board
+  - [ ] Share links remain valid until individually revoked; no automatic expiration
 
 ### 4.2 View-Only Sharing (Private Boards)
-- [ ] Invite users by email or username to view a private board
-- [ ] Manage viewers list (add/remove) from board settings
-- [ ] Invited users see board in their "Shared with me" list
-- [ ] Revoke access removes from BoardViewer table
+- [ ] Invite existing users by email or username to view a private board
+  - [ ] Manage viewers list (add/remove) from board settings
+  - [ ] Invited users see board in their "Shared with me" list
+  - [ ] Revoke access removes from BoardViewer table
+
+**Viewer invite rule**:
+- Share-link management and viewer-management endpoints are **owner-only** even when a board is otherwise readable by invited viewers or the public
+- `BoardViewer` applies only to `private` boards
+- Invites resolve to an existing user before insert; there is no pending/pre-invite record keyed by email in MVP
+- Email invites are matched by canonicalized email, with username allowed as an optional lookup convenience
+- `POST /api/boards/:id/viewers` must reject `public` and `link_shared` boards
+- `POST /api/boards/:id/viewers` returns an explicit validation error when no existing user matches the submitted identifier; do not use a neutral success response that implies access was granted
+- `link_shared` access remains token-only on `/b/[share_token]`; inviting a viewer must not make `/boards/[id]` readable for a non-public `link_shared` board
 
 ### 4.3 Embedding
 - [ ] oEmbed support for tiles
@@ -457,44 +942,143 @@ npx prisma studio
 
 ### 4.4 Validation Checkpoint
 
-**Automated checks:**
+**Terminal-verifiable:**
 ```bash
 npm run build
-npm test -- --grep "sharing"
-npm test -- --grep "permissions"
+npm run test:integration -- -t "sharing"
+npm run test:integration -- -t "permissions"
+
+# --- curl integration tests ---
+API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
+BASE="http://localhost:3000"
+
+# --- Visibility tests ---
+# Use seeded boards or create new ones for each visibility mode
+
+# Public board: accessible without auth
+curl -s "$BASE/api/boards/test-board-public" | jq
+# Should return board data (no auth header needed)
+
+# Private board: 404 without auth
+curl -s "$BASE/api/boards/test-board-private" | jq
+# Should return 404
+
+# Private board: accessible by owner
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/test-board-private" | jq
+# Should return board data
+
+# Create a named share link
+SHARE_LINK_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Main Link"}' \
+  "$BASE/api/boards/test-board-shared/share-links")
+echo "$SHARE_LINK_RESPONSE" | jq
+SHARE_TOKEN=$(echo "$SHARE_LINK_RESPONSE" | jq -r '.data.share_token')
+LINK_ID=$(echo "$SHARE_LINK_RESPONSE" | jq -r '.data.id')
+curl -s "$BASE/api/boards/by-token/$SHARE_TOKEN" | jq
+# Should return board data
+
+# List share links for the board
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards/test-board-shared/share-links" | jq
+# Should include a link named "Main Link"
+
+# Link-shared board: NOT accessible via regular URL without auth
+curl -s "$BASE/api/boards/test-board-shared" | jq
+# Should return 404
+
+# Create a second share link; both should work independently
+SHARE_LINK_2_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Backup Link"}' \
+  "$BASE/api/boards/test-board-shared/share-links")
+SHARE_TOKEN_2=$(echo "$SHARE_LINK_2_RESPONSE" | jq -r '.data.share_token')
+curl -s "$BASE/api/boards/by-token/$SHARE_TOKEN_2" | jq
+# Should return board data
+
+# Delete the first link only
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/boards/test-board-shared/share-links/$LINK_ID" | jq
+# Deleted token no longer works
+curl -s "$BASE/api/boards/by-token/$SHARE_TOKEN" | jq
+# Should return 404
+# Second token still works
+curl -s "$BASE/api/boards/by-token/$SHARE_TOKEN_2" | jq
+# Should return board data
+
+# --- Tile visibility (derived from boards) ---
+# Tile on public board: accessible without auth
+TILE_ON_PUBLIC=$(curl -s "$BASE/api/boards/test-board-public" | jq -r '.data.tiles[0].id')
+curl -s "$BASE/api/tiles/$TILE_ON_PUBLIC" | jq
+# Should return tile data
+
+# Tile only on private board: 404 without auth
+# (seed data includes test-tile-5 which is only on test-board-private)
+curl -s "$BASE/api/tiles/test-tile-5" | jq
+# Should return 404
+
+# Tile only on private board: accessible by owner
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles/test-tile-5" | jq
+# Should return tile data
+
+# --- View-only sharing ---
+# Invite test-user-2 to view private board
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "test2@boardwalker.dev"}' \
+  "$BASE/api/boards/test-board-private/viewers" | jq
+
+# List viewers
+curl -s -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/boards/test-board-private/viewers" | jq
+# Should include test-user-2
+
+# test-user-2 can now access the private board (via their own API key)
+API_KEY_2="bwk_test_key_2_for_development_only"
+curl -s -H "Authorization: Bearer $API_KEY_2" "$BASE/api/boards/test-board-private" | jq
+# Should return board data (user-2 is an invited viewer)
+
+# Verify via unit test too:
+npm run test:integration -- -t "BoardViewer"
+npm run test:integration -- -t "requireBoardAccess"
+
+# Revoke viewer
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/boards/test-board-private/viewers/test-user-2" | jq
+
+# Verify revoked: test-user-2 no longer has access
+curl -s -H "Authorization: Bearer $API_KEY_2" "$BASE/api/boards/test-board-private" | jq
+# Should return 404
+
+# --- Cross-user permission tests ---
+# test-user-2 cannot edit test-user-1's board
+curl -s -X PATCH -H "Authorization: Bearer $API_KEY_2" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Hacked Name"}' \
+  "$BASE/api/boards/test-board-public" | jq
+# Should return 404 (not 403, to avoid leaking existence)
+
+# test-user-2 cannot delete test-user-1's tile
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY_2" \
+  "$BASE/api/tiles/test-tile-1" | jq
+# Should return 404
+
+# --- OG tags ---
+curl -s "$BASE/tiles/test-tile-1" | grep -E "og:|twitter:"
+curl -s "$BASE/boards/test-board-public" | grep -E "og:|twitter:"
+
+# --- oEmbed ---
+curl -s "$BASE/api/oembed?url=$BASE/tiles/test-tile-1" | jq
+# Should return valid oEmbed JSON with type, title, thumbnail_url
 ```
 
-**Manual verification:**
-- [ ] Set board to public → accessible without login (incognito window)
-- [ ] Set board to private → returns 404 or redirect when not logged in
-- [ ] Set board to link-shared → accessible via share token URL, not via regular URL
-- [ ] Regenerate share token → old link returns 404, new link works
-- [ ] Tile on public/link-shared board → tile page accessible without login
-- [ ] Tile only on private boards → tile page returns 404 for non-owners
-- [ ] Invite user to view private board → they can access at `/boards/[id]`
-- [ ] Revoke viewer access → they get 404
-- [ ] Invited viewer cannot edit board
-
-**Open Graph verification:**
-```bash
-# Test OG tags (use curl or online validator)
-curl -s "http://localhost:3000/tiles/[tile-id]" | grep -E "og:|twitter:"
-curl -s "http://localhost:3000/boards/[board-id]" | grep -E "og:|twitter:"
-
-# Or use: https://www.opengraph.xyz/ with your URLs
-```
-
-**oEmbed verification:**
-```bash
-curl "http://localhost:3000/api/oembed?url=http://localhost:3000/tiles/[tile-id]"
-# Should return valid oEmbed JSON
-```
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `Sharing UI` for the centralized browser verification suite.
 
 ---
 
 ## Phase 5: Discovery & Navigation
 
-**Dependencies**: Phase 3 (boards/tiles exist to search and browse)
+**Dependencies**: Phase 3-4 (core CRUD and sharing exist before discovery features build on them)
 
 ### 5.1 Search
 - [ ] Search tiles by keyword (title, caption)
@@ -503,11 +1087,20 @@ curl "http://localhost:3000/api/oembed?url=http://localhost:3000/tiles/[tile-id]
 
 **Implementation**: PostgreSQL full-text search using `tsvector` columns. Add `search_vector` column to Tile (title + caption) and Board (name + description). Create GIN indexes for performance. Use Prisma raw queries for full-text search until Prisma adds native support. No external search service needed for MVP scale.
 
+**Search visibility rule**: Search and discovery surfaces index only `public` boards and tiles reachable from `public` boards. `link_shared` boards are intentionally unlisted and excluded from discovery/search result sets unless the requester is querying a specific board they can access (owner, invited viewer, or a request presenting a valid share token for board-scoped search).
+
 **Write strategy**: Use PostgreSQL generated columns (not triggers or app-side writes).
 ```sql
+-- Tile search vector (notes intentionally excluded — notes are personal/private and not discovery-facing)
 search_vector tsvector GENERATED ALWAYS AS (
   setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
   setweight(to_tsvector('english', coalesce(caption, '')), 'B')
+) STORED
+
+-- Board search vector
+search_vector tsvector GENERATED ALWAYS AS (
+  setweight(to_tsvector('english', coalesce(name, '')), 'A') ||
+  setweight(to_tsvector('english', coalesce(description, '')), 'B')
 ) STORED
 ```
 - Vectors update automatically on INSERT/UPDATE
@@ -517,95 +1110,216 @@ search_vector tsvector GENERATED ALWAYS AS (
 **Language note**: Hardcoded to `'english'` for MVP. Future enhancement: support `'simple'` config for language-agnostic search or per-user language preference.
 
 ### 5.2 Browsing
+- [ ] "All Tiles" view: browse all of user's own tiles (including tiles not on any board), paginated
 - [ ] Browse user's own boards
-- [ ] Browse public boards by owner (if bookmarked)
+- [ ] Browse public boards by owner
 - [ ] Browse tiles within a board
 
+**Pagination**: "All Tiles" uses the same signed-cursor approach as board tile pagination (default 50 tiles, max 100, 24-hour TTL), but with its own payload: `{ ownerId, createdAt, tileId, direction, pageSize, issuedAt }`.
+
 ### 5.3 Bookmarks
-- [ ] Bookmark tiles, boards, and users (all private)
+- [ ] Bookmark tiles, boards, and users (all private; reject self-bookmarks for `UserBookmark` — `user_id` must differ from `bookmarked_user_id`)
 - [ ] Bookmarks list view (grouped by type)
 
 ### 5.4 Validation Checkpoint
 
-**Automated checks:**
+**Terminal-verifiable:**
 ```bash
 npm run build
-npm test -- --grep "search"
-npm test -- --grep "bookmarks"
+npm run test:integration -- -t "search"
+npm run test:integration -- -t "bookmarks"
+
+# --- curl integration tests ---
+API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
+BASE="http://localhost:3000"
+
+# --- Search ---
+# First ensure seed data has tiles/boards with known keywords
+# (seed script should create tiles with titles like "Architecture Photo", "Sunset Beach")
+
+# Search tiles by title keyword
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/search/tiles?q=architecture" | jq
+# Should return matching tiles
+
+# Search tiles by caption keyword
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/search/tiles?q=sunset" | jq
+
+# Search boards by name
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/search/boards?q=test" | jq
+
+# Search within specific board
+curl -s -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/search/boards/test-board-public/tiles?q=architecture" | jq
+# Should only return tiles from that board
+
+# No results case
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/search/tiles?q=zzzznonexistent" | jq
+# Should return empty results array (not an error)
+
+# Verify search_vector columns are populated
+npm run test:integration -- -t "search_vector"
+
+# --- Browsing ---
+# List own boards
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards" | jq
+
+# All Tiles view (including tiles not on any board)
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/tiles" | jq
+
+# Browse public boards by another user
+curl -s "$BASE/api/users/test-user-2/boards" | jq
+# Should return test-board-user2-public (no auth needed)
+# Should NOT include any private boards owned by test-user-2
+
+# --- Bookmarks ---
+# Bookmark a tile
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "tile", "target_id": "test-tile-1"}' \
+  "$BASE/api/bookmarks" | jq
+
+# Bookmark a board
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "board", "target_id": "test-board-public"}' \
+  "$BASE/api/bookmarks" | jq
+
+# Bookmark a user
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "user", "target_id": "test-user-2"}' \
+  "$BASE/api/bookmarks" | jq
+
+# List bookmarks (grouped by type)
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/bookmarks" | jq
+# Should show tiles, boards, users sections
+
+# Unbookmark (typed delete: /bookmarks/:type/:targetId)
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" "$BASE/api/bookmarks/tile/test-tile-1" | jq
+
+# Verify bookmark removed
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/bookmarks" | jq
+
+# Bookmarks are private: unauthenticated request gets 401
+curl -s "$BASE/api/bookmarks" | jq
+# Should return 401
+
+# Bookmarks are private: test-user-2 cannot see test-user-1's bookmarks
+npm run test:integration -- -t "bookmarks private"
 ```
 
-**Search verification:**
-```bash
-# Create test data with known keywords, then:
-curl "http://localhost:3000/api/search/tiles?q=testword"
-curl "http://localhost:3000/api/search/boards?q=testword"
-
-# Verify full-text search works:
-npx prisma studio
-# Check that search_vector columns are populated
-```
-
-**Manual verification (via UI):**
-- [ ] Search tiles by title → matching tiles returned
-- [ ] Search tiles by caption → matching tiles returned
-- [ ] Search boards by name → matching boards returned
-- [ ] Search within specific board → only tiles from that board returned
-- [ ] No results → clear "no results" message
-- [ ] Browse own boards → all user's boards listed
-- [ ] Browse public boards by bookmarked user → their public boards shown
-- [ ] Bookmark a tile → appears in bookmarks list
-- [ ] Bookmark a board → appears in bookmarks list
-- [ ] Bookmark a user → appears in bookmarks list, can navigate to their public boards
-- [ ] Unbookmark → removed from bookmarks list
-- [ ] Bookmarks are private → not visible to other users
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `Discovery UI` for the centralized browser verification suite.
 
 ---
 
 ## Phase 6: Public API
 
-**Dependencies**: Phase 3 (core CRUD exists to expose via API)
+**Dependencies**: Phase 3-5 (core CRUD, sharing, search, and bookmarks exist to expose via API)
 
 ### 6.1 API Design Principles
 - RESTful JSON API for all core operations
 - API key authentication (per-user, revocable)
 - Designed for LLM/bot consumption: clear error messages, discoverable resources
-- All endpoints return structured JSON with consistent schema
+- All endpoints return structured JSON with a consistent top-level `data` field for resource payloads
 
-### 6.2 Core API Endpoints
-- [ ] `GET /api/health` - Health check (returns status, version, db connectivity)
-- [ ] `GET /api/tiles` - List user's tiles (paginated)
-- [ ] `POST /api/tiles` - Create tile (accepts image URL or upload)
-- [ ] `GET /api/tiles/:id` - Get tile details
-- [ ] `DELETE /api/tiles/:id` - Delete tile
-- [ ] `GET /api/boards` - List user's boards (for discovery/auto-classification)
+### 6.2 API Endpoints
+
+User-facing resource operations are available as **Server Actions** (cookie auth, used by UI) and as **`/api/*` Route Handlers** (used by external consumers and terminal testing). System/public/operational endpoints such as `/api/health`, `/api/oembed`, and `/api/cron/cleanup` are Route Handlers only. Private resource `/api/*` routes use API key auth; public and operational exceptions follow their documented access rules.
+
+**System:**
+- [ ] `GET /api/health` - Public liveness check (returns only a minimal payload such as `{ status: "ok" }`; do not expose version or database connectivity details)
+
+**Tiles:**
+- [ ] `GET /api/tiles` - List user's tiles (paginated, cursor-based)
+- [ ] `POST /api/tiles` - Create tile (accepts image URL or upload; with `"multi": true`, extracts and saves all qualifying images from a page URL)
+- [ ] `POST /api/tiles/preview` - Extract candidate images from a page URL without saving (returns `{ images: [{ src, alt, width, height }], page_title, page_url }`)
+- [ ] `GET /api/tiles/:id` - Get tile details (anonymous access allowed only when the tile is reachable via at least one `public` board; `link_shared`-only tiles are excluded from anonymous access; otherwise API key auth required)
+- [ ] `PATCH /api/tiles/:id` - Update tile metadata (title, caption, notes)
+- [ ] `DELETE /api/tiles/:id` - Soft-delete tile
+- [ ] `POST /api/tiles/:id/duplicate` - Duplicate tile
+- [ ] `POST /api/tiles/:id/restore` - Restore soft-deleted tile
+
+**Boards:**
+- [ ] `GET /api/boards` - List user's boards (paginated, cursor-based, sortable via `sort=updated_at_desc|created_at_desc|name_asc|name_desc`, filterable via `filter=owned|shared|all`)
+- [ ] `GET /api/boards/:id` - Get board details (`public` boards are anonymous-readable; `link_shared` access remains token-only; otherwise owner/viewer auth required)
 - [ ] `POST /api/boards` - Create board
-- [ ] `GET /api/boards/:id` - Get board with tiles
+- [ ] `PATCH /api/boards/:id` - Update board metadata (name, description, visibility — see §1.6 visibility change side-effects for auto-revocation rules)
+- [ ] `DELETE /api/boards/:id` - Soft-delete board
+- [ ] `POST /api/boards/:id/restore` - Restore soft-deleted board
 - [ ] `POST /api/boards/:id/tiles` - Add tile to board
 - [ ] `DELETE /api/boards/:id/tiles/:tileId` - Remove tile from board
+- [ ] `POST /api/boards/:id/tiles/:tileId/move` - Atomically move tile to another board (body: `{ destination_board_id }`)
+
+**Sharing:**
+- [ ] `GET /api/boards/by-token/:token` - Get board by share token (public, no auth required; returns JSON for link-shared boards)
+- [ ] `GET /api/boards/:id/share-links` - Owner-only. List active share links for a board (returns metadata such as `id`, optional `name`, `created_at`; never returns raw tokens)
+- [ ] `POST /api/boards/:id/share-links` - Owner-only. Create a new share link (optional `name`; returns the raw share token once in `data.share_token`)
+- [ ] `DELETE /api/boards/:id/share-links/:linkId` - Owner-only. Revoke one share link (sets `revoked_at`; row is retained for audit) without affecting the board's other links
+- [ ] `GET /api/boards/:id/viewers` - Owner-only. List invited viewers
+- [ ] `POST /api/boards/:id/viewers` - Owner-only. Invite an existing user to view a `private` board only (resolve by canonicalized email or username, return a validation error if no user matches, and reject `public` and `link_shared` boards)
+- [ ] `DELETE /api/boards/:id/viewers/:userId` - Owner-only. Revoke viewer access
+- [ ] `GET /api/oembed` - oEmbed endpoint (public, no auth)
+
+**Share-token handling**:
+- `GET /api/boards/:id` and board list endpoints never return raw share tokens
+- `GET /api/boards/by-token/:token` verifies `token_hash` using a constant-time comparison after candidate lookup by `BoardShareLink.token_prefix`
+- Boards may have multiple active share links; revoking one link invalidates only that token
+- Raw share tokens are shown only on link creation; if lost, the owner creates a new link rather than retrieving the old raw token
+
+**Users:**
+- [ ] `GET /api/me` - Get current user profile (username, email, storage_used, storage_limit, created_at)
+- [ ] `PATCH /api/me` - Update profile (username)
+- [ ] `GET /api/users/:id/boards` - List a user's public boards (no auth required)
+
+**Search:**
+- [ ] `GET /api/search/tiles` - Search tiles by keyword (title, caption). Authenticated: searches the requester's accessible tiles. Unauthenticated: searches tiles reachable from `public` boards only. `link_shared`-only tiles are excluded from anonymous search.
+- [ ] `GET /api/search/boards` - Search boards by keyword (name, description). Authenticated: searches the requester's accessible boards. Unauthenticated: `public` boards only. `link_shared` boards are excluded from search/discovery.
+- [ ] `GET /api/search/boards/:id/tiles` - Search within a specific board. Anonymous access is allowed for `public` boards and for `link_shared` boards when a valid share token is presented in request context; authenticated owners/viewers may search boards they can access.
+
+**Bookmarks:**
+- [ ] `GET /api/bookmarks` - List user's bookmarks (returns grouped object: `data: { tiles: [...], boards: [...], users: [...] }`)
+- [ ] `POST /api/bookmarks` - Add bookmark (body: `{ type, target_id }`)
+- [ ] `DELETE /api/bookmarks/:type/:targetId` - Remove bookmark (type is `tile`, `board`, or `user`)
+
+**Trash:**
+- [ ] `GET /api/trash` - List soft-deleted tiles and boards (30-day retention; each item includes a `type` discriminator: `"tile"` or `"board"`)
+- [ ] `DELETE /api/trash/tiles/:id` - Permanently delete one soft-deleted tile (frees storage quota immediately; requires ownership)
+- [ ] `DELETE /api/trash/boards/:id` - Permanently delete one soft-deleted board (requires ownership)
+- [ ] `DELETE /api/trash` - Permanently delete all soft-deleted items for the requesting user
+
+**API Keys:**
+- [ ] `POST /api/keys` - Generate new API key (returns plaintext once in `data.key`)
+- [ ] `GET /api/keys` - List API keys (prefix, name, last_used_at, created_at — no secrets)
+- [ ] `DELETE /api/keys/:id` - Revoke API key
+
+**Export** *(nice-to-have)*:
+- [ ] `GET /api/boards/:id/export?format=json|zip|pdf` - Export board
 
 ### 6.3 LLM-Friendly Features
 - [ ] `GET /api/boards` returns board names + descriptions for LLM context
-- [ ] `POST /api/tiles` accepts optional `board_id`; if omitted, returns available boards for caller to choose
-- [ ] `POST /api/tiles` accepts optional `board_hint` (string); API attempts fuzzy match to existing board
-- [ ] Clear, actionable error responses (e.g., "board_id required, available boards: [...]")
+- [ ] `POST /api/tiles` accepts optional `board_id`; if omitted, tile is created without board placement and response includes `suggestions.boards` listing available boards
+- [ ] `POST /api/tiles` accepts optional `board_hint` (string); API attempts fuzzy match to existing board for placement
+- [ ] `POST /api/tiles` accepts optional `multi` (boolean); when `true` with a page URL, extracts and saves all qualifying images as separate tiles on the specified board
+- [ ] Clear, actionable error responses (e.g., "No image found at URL" or "board_hint matched no boards, available: [...]")
 - [ ] Rate limiting with clear headers (`X-RateLimit-Remaining`)
 
 ### 6.4 API Key Management
 - [ ] Generate API key from settings page
 - [ ] Revoke/regenerate API key
-- [ ] API key scoped to user's resources only
+- [ ] API key inherits the owner's normal permissions only (no admin bypass or cross-user override)
 
 **Implementation details**:
 - Key format: `bwk_` prefix + 32 random bytes (base64url encoded) → ~48 chars total
 - Store `key_prefix` (first 8 chars after prefix) for identification without full scan
 - Store `API_KEY_PEPPER` in env (prevents offline attacks if DB leaks)
-- Hash: `SHA-256(pepper || rawKeyBytes)` — fast, sufficient for high-entropy keys
+- Hash: `HMAC-SHA256(pepper, rawKeyBytes)` — fast, sufficient for high-entropy keys, avoids length-extension issues
 - Verification flow:
   1. Parse key, extract prefix
   2. Query DB by `key_prefix` (returns candidate rows)
-  3. For each candidate: compute `SHA-256(pepper || presentedKey)`, constant-time compare to stored `key_hash`
+  3. For each candidate: compute `HMAC-SHA256(pepper, presentedKey)`, constant-time compare to stored `key_hash`
   4. If match found and not revoked, authenticate
-- `last_used_at` updates batched async (queue writes, flush every 60s) to avoid write load on every request
+- `last_used_at` updated on each request (single UPDATE, acceptable at MVP scale; batch via Upstash Redis + cron if write volume becomes an issue)
 - Keys shown once on creation; user must regenerate if lost
 
 ### 6.5 MCP Server
@@ -620,94 +1334,132 @@ npx prisma studio
   - `search_tiles` - Search tiles by keyword
   - `search_boards` - Search boards by keyword
 - [ ] Authentication via API key (configured in MCP client)
-- [ ] Publish as npm package (`boardwalker-mcp-server` on personal npm account)
+- [ ] Publish as npm package (`@boardwalker/mcp-server` on personal npm account)
 - [ ] Documentation for Claude Desktop, Cursor, and other MCP clients
 
 ### 6.6 Validation Checkpoint
 
-**Automated checks:**
+**Terminal-verifiable:**
 ```bash
 npm run build
-npm test -- --grep "api"
-npm test -- --grep "API"
-```
+npm run test:integration -- -t "api"
+npm run test:contract
+npm run test:integration -- -t "api key"
+npm run test:integration -- -t "rate limit"
 
-**API endpoint verification (replace [API_KEY] with generated key):**
-```bash
+# --- curl integration tests ---
+API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
+BASE="http://localhost:3000"
+
+# --- Full API CRUD lifecycle ---
+# (Most CRUD is already tested in Phase 2-5 checkpoints; this focuses on API-specific features)
+
 # List boards
-curl -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/boards"
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/boards" | jq
 
-# Create board
-curl -X POST -H "Authorization: Bearer [API_KEY]" \
+# Create board via API
+CREATE_API_BOARD_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Test Board", "description": "API test"}' \
-  "http://localhost:3000/api/boards"
+  -d '{"name": "API Test Board", "description": "Created via API"}' \
+  "$BASE/api/boards")
+echo "$CREATE_API_BOARD_RESPONSE" | jq
+BOARD_ID=$(echo "$CREATE_API_BOARD_RESPONSE" | jq -r '.data.id')
 
-# Get board
-curl -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/boards/[board-id]"
-
-# Create tile from URL
-curl -X POST -H "Authorization: Bearer [API_KEY]" \
+# Create tile from URL with board placement
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com/image.jpg", "board_id": "[board-id]"}' \
-  "http://localhost:3000/api/tiles"
+  -d "{\"url\": \"https://picsum.photos/id/10/400/300.jpg\", \"board_id\": \"$BOARD_ID\"}" \
+  "$BASE/api/tiles" | jq
+# Should return tile AND it should be placed on the board
 
-# Get tile
-curl -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/tiles/[tile-id]"
+# --- Auth enforcement ---
+# Invalid API key → 401
+curl -s -H "Authorization: Bearer invalid-key" "$BASE/api/boards" | jq
+# Should return 401
 
-# Delete tile
-curl -X DELETE -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/tiles/[tile-id]"
+# No auth header → 401
+curl -s "$BASE/api/tiles" | jq
+# Should return 401 (for user-specific endpoints)
 
-# Test invalid API key
-curl -H "Authorization: Bearer invalid-key" \
-  "http://localhost:3000/api/boards"
-# Should return 401 Unauthorized
+# --- API key management (via API, not UI) ---
+# Generate new API key
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Test Key 2"}' \
+  "$BASE/api/keys" | jq
+# Should return key with plaintext shown once
 
-# Test rate limiting
-for i in {1..100}; do curl -s -o /dev/null -w "%{http_code}\n" \
-  -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/boards"; done
-# Should see 429 responses after limit exceeded
+# Capture the new key's ID from the creation response
+NEW_KEY_RESPONSE=$(curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Key To Revoke"}' \
+  "$BASE/api/keys")
+NEW_KEY=$(echo "$NEW_KEY_RESPONSE" | jq -r '.data.key')
+NEW_KEY_ID=$(echo "$NEW_KEY_RESPONSE" | jq -r '.data.id')
+
+# New key works
+curl -s -H "Authorization: Bearer $NEW_KEY" "$BASE/api/me" | jq
+# Should return test-user-1 profile
+
+# List keys (no secrets shown)
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/keys" | jq
+# Should show key_prefix, name, last_used_at — no key_hash or plaintext
+
+# Revoke key by its known ID
+curl -s -X DELETE -H "Authorization: Bearer $API_KEY" "$BASE/api/keys/$NEW_KEY_ID" | jq
+
+# Revoked key no longer works
+curl -s -H "Authorization: Bearer $NEW_KEY" "$BASE/api/me" | jq
+# Should return 401
+
+# --- LLM-friendly features ---
+# board_hint fuzzy matching
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://picsum.photos/id/20/400/300.jpg", "board_hint": "API Test"}' \
+  "$BASE/api/tiles" | jq
+# Should match "API Test Board" or return suggestions
+
+# No board_id → tile created without board placement, response includes board suggestions
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://picsum.photos/id/30/400/300.jpg"}' \
+  "$BASE/api/tiles" | jq
+# Should return created tile + suggestions.boards listing available boards
+
+# Multi-image extraction
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"url\": \"https://github.com\", \"multi\": true, \"board_id\": \"$BOARD_ID\"}" \
+  "$BASE/api/tiles" | jq
+# Should return multiple tiles
+
+# --- Rate limiting ---
+# (Only works when UPSTASH_REDIS_REST_URL is configured)
+npm run test:integration -- -t "rate limit"
+
+# Rate limit headers present
+curl -s -D - -H "Authorization: Bearer $API_KEY" "$BASE/api/boards" 2>&1 | grep -i "x-ratelimit"
+# Should show X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset
+
+# --- Health check ---
+curl -s "$BASE/api/health" | jq
+# Should return only a minimal liveness payload such as { status: "ok" }
+
+# --- MCP Server ---
+# Run MCP server and test with inspector
+npx @boardwalker/mcp-server --api-key $API_KEY &
+MCP_PID=$!
+sleep 3
+
+# Test MCP tools via the MCP inspector CLI (if available)
+npm run test:contract -- -t "mcp"
+
+kill $MCP_PID
 ```
 
-**API key management verification (via UI):**
-- [ ] Generate API key from settings → key displayed once
-- [ ] API key works for requests (test with curl above)
-- [ ] Revoke API key → old key returns 401
-- [ ] Generate new API key → new key works
-
-**MCP Server verification:**
-```bash
-# Run MCP server locally
-npx @boardwalker/mcp-server --api-key [API_KEY]
-
-# Test with MCP inspector or configure in Claude Desktop
-# Verify each tool works:
-# - list_boards returns user's boards
-# - create_tile creates tile from URL
-# - add_tile_to_board adds tile to specified board
-```
-
-**LLM-friendly response verification:**
-```bash
-# Test board_hint fuzzy matching
-curl -X POST -H "Authorization: Bearer [API_KEY]" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com/img.jpg", "board_hint": "my board name"}' \
-  "http://localhost:3000/api/tiles"
-# Should match existing board or return suggestions
-
-# Test missing board_id response
-curl -X POST -H "Authorization: Bearer [API_KEY]" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com/img.jpg"}' \
-  "http://localhost:3000/api/tiles"
-# Should return available boards in error response
-```
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `API key management UI` and `MCP client integration` for the centralized browser verification suite.
 
 ---
 
@@ -731,12 +1483,13 @@ curl -X POST -H "Authorization: Bearer [API_KEY]" \
 - **Do not decrement** on soft-delete (user still "owns" the bytes until purge)
 - **Decrement** only when purge job hard-deletes objects, using recorded byte sizes
 - **Drift mitigation**: Periodic reconciliation endpoint (admin-only) can recompute `storage_used` from actual Tile records if drift suspected; not automated for MVP
+- **Empty trash**: Users may permanently delete individual soft-deleted items (or all trash) before the 30-day auto-purge via `DELETE /api/trash/tiles/:id` or `DELETE /api/trash/boards/:id` (force-purge one item) or `DELETE /api/trash` (force-purge all). This immediately deletes storage files, decrements `storage_used`, and hard-deletes the DB row. Requires ownership verification.
 
 **Rate limiting strategy**:
 - Backend store: Upstash Redis (serverless-friendly, works with Vercel Edge)
 - Algorithm: sliding window (token bucket alternative; simpler, good enough)
 - Separate limits:
-  - Uploads: 20/hour per user
+  - Uploads: 20/hour per user (multi-image requests count each created tile as one upload toward this limit)
   - API reads: 1000/hour per API key
   - API writes: 100/hour per API key
   - **Per-user aggregate**: 2000 reads/hour, 200 writes/hour across all keys (prevents key multiplication abuse)
@@ -744,16 +1497,17 @@ curl -X POST -H "Authorization: Bearer [API_KEY]" \
 - Headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
 - Vercel Edge Middleware handles IP-based limits; API key limits enforced in route handlers
 
-**Deployment note**: Rate limiting code will be implemented but **disabled by default** until Upstash credentials are configured. When `UPSTASH_REDIS_REST_URL` is not set, rate limiting is bypassed (logged as warning in dev). This allows local development and initial deployment without Upstash, while keeping the code ready to enable.
+**Deployment note**: Missing Upstash config is allowed only in local dev/test, where rate limiting may be bypassed with a warning. In preview/staging/production, missing `UPSTASH_REDIS_REST_URL` / credentials is a misconfiguration and must fail closed (startup error or `503` on protected routes) rather than silently disabling throttling.
 
 ### 7.2 MVP-Critical: Scheduled Cleanup Job
 - [ ] Implement cleanup cron endpoint
 - [ ] Configure Vercel Cron to run daily
 
 **Implementation**:
-- Endpoint: `POST /api/cron/cleanup` (secured via `CRON_SECRET` header)
-- Use POST (not GET) for destructive action; Vercel Cron supports POST
-- **Security**: Ensure request logging excludes `CRON_SECRET` header to prevent secret leakage
+- Endpoint: `GET /api/cron/cleanup` (Vercel Cron sends GET requests)
+- Secured via `CRON_SECRET`: Vercel sends it as `Authorization: Bearer <CRON_SECRET>` header; reject requests without valid match
+- **Security**: Ensure request logging excludes `Authorization` header, compare the presented secret in constant time, return `Cache-Control: no-store`, and add `X-Robots-Tag: noindex`
+- **Operational hygiene**: Do not link to the cron endpoint from any UI or end-user-facing documentation
 - Vercel Cron config in `vercel.json`:
 ```json
 {
@@ -775,21 +1529,17 @@ curl -X POST -H "Authorization: Bearer [API_KEY]" \
 - Batch deletes in chunks (100 at a time) to avoid timeouts
 - **Retry mechanism**: `purge_pending` boolean on Tile ensures failed storage deletes are retried; prevents permanent orphaned files from bugs
 
-### 7.3 Nice-to-Have: Notes
-- [ ] Add short notes to tiles
-- [ ] Notes visible on tile detail view
-
-### 7.4 Nice-to-Have: Export
+### 7.3 Nice-to-Have: Export
 - [ ] Export board as ZIP (images + metadata)
 - [ ] Export board as JSON
 - [ ] Export board as PDF
 
-### 7.5 Nice-to-Have: Mobile Experience
-- [ ] Touch-friendly reordering
+### 7.4 Nice-to-Have: Mobile Experience
+- [ ] Touch-friendly browsing and board actions
 - [ ] Responsive layouts
 - [ ] Mobile-optimized upload flow
 
-### 7.6 Nice-to-Have: Help Page
+### 7.5 Nice-to-Have: Help Page
 - [ ] Static help/FAQ page covering:
   - How to create and organize boards
   - How to share boards (public vs link-shared vs private)
@@ -798,109 +1548,150 @@ curl -X POST -H "Authorization: Bearer [API_KEY]" \
   - How to use the API/MCP server
 - [ ] Link to help page in footer/nav
 
-### 7.7 MVP-Critical: Error Handling & Loading States
+### 7.6 MVP-Critical: Error Handling & Loading States
 - [ ] Global error boundary
 - [ ] Toast notifications for actions (success/error)
 - [ ] Skeleton loaders for boards and tiles
-- [ ] Optimistic UI updates for reordering
+- [ ] Optimistic UI updates for add/remove/move/copy board actions
 - [ ] Retry logic for failed uploads
 
-### 7.8 Nice-to-Have: Accessibility
+### 7.7 Nice-to-Have: Accessibility
 - [ ] Keyboard navigation for all interactions
 - [ ] Screen reader support (ARIA labels, roles)
 - [ ] Alt text field for tiles (optional but encouraged)
 - [ ] Focus management for modals and dialogs
 - [ ] Sufficient color contrast
 
-### 7.9 Nice-to-Have: Batch Operations
+### 7.8 Nice-to-Have: Batch Operations
 - [ ] Bulk select tiles
 - [ ] Bulk move/copy to another board
 - [ ] Bulk delete (with explicit confirmation)
 - [ ] All batch operations require user confirmation
 
-### 7.10 Validation Checkpoint
+### 7.9 Validation Checkpoint
 
-**Automated checks:**
+**Terminal-verifiable:**
 ```bash
 npm run build
 npm run lint
 npx tsc --noEmit
 
-# Run full test suite
-npm test
+# Run canonical regression suites
+npm run check
+npm run test:unit
+npm run test:integration
+npm run test:contract
+npm run test:smoke
+
+# --- curl integration tests ---
+API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
+BASE="http://localhost:3000"
+
+# --- Export ---
+BOARD_ID="test-board-public"
+
+# JSON export
+curl -s -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/boards/$BOARD_ID/export?format=json" > /tmp/bw-export.json
+cat /tmp/bw-export.json | jq '.tiles | length'
+# Should match tile count on board
+
+# ZIP export
+curl -s -H "Authorization: Bearer $API_KEY" \
+  "$BASE/api/boards/$BOARD_ID/export?format=zip" > /tmp/bw-export.zip
+unzip -l /tmp/bw-export.zip
+# Should list images + metadata.json
+
+# --- Storage quota ---
+# Check current usage
+curl -s -H "Authorization: Bearer $API_KEY" "$BASE/api/me" | jq '.data.storage_used'
+
+# Storage quota enforcement (unit test)
+npm run test:unit -- -t "storage quota"
+
+# --- Rate limiting ---
+npm run test:integration -- -t "rate limit"
+
+# --- Cleanup job ---
+npm run test:integration -- -t "cleanup"
+npm run test:integration -- -t "purge"
+
+# Test cleanup endpoint directly (with CRON_SECRET from seed data)
+CRON_SECRET="test-cron-secret-for-dev"
+curl -s -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/cron/cleanup" | jq
+# Should return success
+
+# Verify cleanup rejects invalid secret
+curl -s -H "Authorization: Bearer wrong-secret" "$BASE/api/cron/cleanup" | jq
+# Should return 401
+
+# --- Error handling ---
+npm run test:integration -- -t "error"
+npm run test:unit -- -t "validation"
+
+# Verify structured error responses
+curl -s -X POST -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}' \
+  "$BASE/api/boards" | jq
+# Should return structured error: { error: "...", details: [...] }
 ```
 
-**Export verification:**
-```bash
-# Download and inspect exports
-curl -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/boards/[board-id]/export?format=json" > export.json
-cat export.json | jq '.tiles | length'  # Should match tile count
-
-curl -H "Authorization: Bearer [API_KEY]" \
-  "http://localhost:3000/api/boards/[board-id]/export?format=zip" > export.zip
-unzip -l export.zip  # Should list images + metadata.json
-```
-
-**Accessibility verification:**
-```bash
-# Run axe accessibility audit
-npx playwright test --grep "accessibility"
-
-# Or use browser DevTools Lighthouse audit
-```
-
-**Manual verification:**
-- [ ] Add note to tile → visible on tile detail page
-- [ ] Export board as JSON → valid JSON with all tile data
-- [ ] Export board as ZIP → contains images and metadata
-- [ ] Mobile: touch reorder works on phone/tablet
-- [ ] Mobile: upload flow works
-- [ ] Rate limit exceeded → clear error message with retry-after
-- [ ] Storage quota exceeded → clear error message
-- [ ] Error boundary catches crashes → friendly error page shown
-- [ ] Toast notifications appear for actions
-- [ ] Skeleton loaders show during data fetch
-- [ ] Keyboard: can navigate entire app without mouse
-- [ ] Screen reader: all interactive elements have labels
-- [ ] Bulk select tiles → selection UI visible
-- [ ] Bulk move/copy → confirmation dialog, then action completes
-- [ ] Bulk delete → confirmation required, then items deleted
+**Browser-verifiable (deferred to Phase 8):**
+- See Phase 8 `Polish & UX` for the centralized browser verification suite.
 
 ---
 
-## Phase 8: Testing
+## Phase 8: Testing & Browser Verification
 
 **Dependencies**: Phase 6 (all features exist to test); can start unit tests earlier
 
-### 8.1 Unit Tests
-- [ ] Adapter implementations (storage, auth)
-- [ ] Data model utilities
-- [ ] Image processing functions
+**Purpose**: Two goals:
+1. Fill test coverage gaps not addressed by per-phase validation checkpoints (unit + integration, all terminal-based)
+2. Run all **browser-required and auth-required** tests that were deferred from earlier phases
 
-### 8.2 Integration Tests
-- [ ] API routes (CRUD for tiles, boards)
-- [ ] Auth flows
-- [ ] Sharing permissions
+### 8.1 Unit Tests (Terminal)
+- [ ] Adapter implementations (InMemoryStorageAdapter, MockAuthAdapter, SupabaseStorageAdapter, SupabaseAuthAdapter)
+- [ ] Data model utilities (soft-delete filtering, board sort parsing/validation)
+- [ ] Image processing functions (Sharp resize, format detection, validation, dimension extraction)
+- [ ] Masonry layout algorithm (pure function: column assignment, height calculation, text measurement)
+- [ ] URL image candidate ranking/extraction helpers (`og:image`, `twitter:image`, largest-image fallback, qualifying image filters)
+- [ ] URL validation and SSRF protection (scheme allowlist, IP blocking, redirect limits)
+- [ ] API key hashing and verification (HMAC-SHA256, constant-time compare)
+- [ ] Cursor pagination (signing, validation, cross-board replay rejection)
+- [ ] Search vector generation and querying
+- [ ] Invite-only gate logic (allowlist check, email canonicalization)
+- [ ] Validation schemas and canonicalizers (title/caption/name limits, whitespace trimming, username/email normalization)
 
-### 8.3 E2E Tests (Playwright)
-- [ ] User registration and login
-- [ ] Create board, add tiles, reorder
-- [ ] Share board via link, view as anonymous user
-- [ ] Delete and recover from soft delete
+### 8.2 Integration Tests (Terminal)
+- [ ] Tile and board API routes (CRUD, duplicate, restore, board placement, move/copy/remove semantics)
+- [ ] Search, browsing, bookmarks, trash, and public-user-board routes
+- [ ] Permission enforcement (cross-user access denied, board visibility modes, bookmark privacy, shared-with-me access)
+- [ ] Sharing routes and contracts (public, link-shared, share-link create/list/delete, viewer invite/revoke)
+- [ ] API key auth flow (create, use, revoke, verify rejection)
+- [ ] Export, oEmbed, and metadata responses (JSON/ZIP export contents, Open Graph/oEmbed contracts)
+- [ ] Storage quota accounting (increment on upload, no decrement on soft-delete, decrement on purge)
+- [ ] Cleanup job (soft-delete expiry, storage file deletion, purge_pending retry, cron auth)
+- [ ] Rate limiting logic (sliding window, per-user aggregate limits)
+- [ ] MCP server tool handlers and API-facing contracts
 
-### 8.4 Validation Checkpoint
+### 8.3 Validation Checkpoint (Terminal)
 
-**Run full test suite:**
 ```bash
+# Core regression gate
+npm run check
+
 # Unit tests
-npm test
+npm run test:unit
 
 # Integration tests
 npm run test:integration
 
-# E2E tests
-npx playwright test
+# Contract tests
+npm run test:contract
+
+# Smoke tests
+npm run test:smoke
 
 # Coverage report
 npm run test:coverage
@@ -909,14 +1700,112 @@ npm run test:coverage
 **Verify test coverage:**
 - [ ] Adapters: >90% coverage
 - [ ] API routes: >80% coverage
-- [ ] Critical paths (auth, sharing): 100% coverage
+- [ ] Critical paths (auth helpers, sharing permissions): 100% coverage
+- [ ] Image processing: >90% coverage
 
 **CI verification:**
 - [ ] All tests pass in CI pipeline
 - [ ] No flaky tests (run 3x to verify)
 
----
+### 8.4 Browser & Auth E2E Tests (Playwright)
 
+**Purpose**: This is where all browser-required and auth-required tests run. Everything above this point is terminal-testable. An AI agent without browser access stops at 8.3. Playwright should cover browser-only UX and real auth/session/provider flows, but should not duplicate backend coverage that is already stable at the unit/integration/contract layers.
+
+**Prerequisites**: Real Supabase project configured (Auth + Storage), dev server running with real auth (no test auth bypass enabled).
+
+**Auth flows:**
+- [ ] User registration via email/password
+- [ ] User login via email/password
+- [ ] User logout
+- [ ] Session persists on page refresh when logged in
+- [ ] OAuth sign-in (Google, GitHub) → user created, session established
+- [ ] Password reset: request → email → link → update → sign in with new password
+- [ ] Invite-only gate: `INVITE_ONLY=true` + allowlisted email → signup succeeds
+- [ ] Invite-only gate: non-allowlisted email → signup rejected with clear error
+- [ ] Invite-only gate: OAuth with non-allowlisted email → no app user created, clear error
+- [ ] CSRF: Server Actions work normally; direct fetch without CSRF token is rejected
+
+**Tile UI:**
+- [ ] Upload image via drag-and-drop → tile created, visible in UI
+- [ ] Upload image via file picker → tile created
+- [ ] Paste URL in UI → tile created with extracted image
+- [ ] Preview URL candidate images in UI and save selected image(s)
+- [ ] View single tile page renders correctly (title, caption, source link)
+- [ ] Edit tile metadata in UI → persists on refresh
+- [ ] Delete tile from UI with confirmation → tile removed from active views
+- [ ] Duplicate tile from UI → duplicate appears as a distinct tile
+- [ ] Animated GIF displays and plays correctly
+
+**Board UI:**
+- [ ] Create board from UI
+- [ ] Rename board from UI
+- [ ] Delete board from UI with confirmation
+- [ ] Change board list sort order from UI
+- [ ] Masonry layout renders visually (no overlaps, fills columns evenly)
+- [ ] Resize browser → masonry reflows instantly (no flicker or mispositioned tiles)
+- [ ] Tiles with long titles/captions get taller cards; tiles with no text are shorter
+- [ ] Add existing tile to board from UI
+- [ ] Remove tile from board without deleting the tile itself
+- [ ] Move tile between boards from UI
+- [ ] Copy tile to another board from UI
+- [ ] Paginated display with clear "end of board" indicator
+- [ ] Future enhancement only: drag-to-reorder tiles within a board
+
+**Recovery UI:**
+- [ ] "Recently deleted" view lists soft-deleted tiles and boards
+- [ ] Restore tile from trash → tile returns, but prior board placement is not restored
+- [ ] Restore board from trash → board returns and is accessible again
+
+**Sharing UI:**
+- [ ] Public board viewable in incognito browser window
+- [ ] Private board shows 404 page (not raw JSON) when not logged in
+- [ ] Invite/revoke viewer UI in board settings
+- [ ] Create named share links from UI and show the raw share URL once at creation time
+- [ ] Revoke one share link from UI without affecting other active links on the same board
+- [ ] "Shared with me" board list in UI
+
+**Discovery UI:**
+- [ ] "All Tiles" view renders and paginates correctly
+- [ ] Browse user's own boards in UI
+- [ ] Browse tiles within a board in UI
+- [ ] Search input field and results rendering
+- [ ] "No results" message displays correctly
+- [ ] Bookmarks list page renders with grouped sections
+- [ ] Browse public boards by bookmarked user
+
+**API key management UI:**
+- [ ] Generate API key from settings → key displayed once
+- [ ] Key list shows prefix, name, last_used — no secrets
+- [ ] Revoke key via UI
+
+**Polish & UX:**
+- [ ] Error boundary catches crashes → friendly error page
+- [ ] Toast notifications appear for actions (success/error)
+- [ ] Skeleton loaders show during data fetch
+- [ ] Keyboard navigation for all interactions
+- [ ] Screen reader support (ARIA labels, roles)
+- [ ] Bulk select, move/copy, delete UI with confirmation dialogs
+- [ ] Mobile: touch reorder and upload flow
+- [ ] Accessibility audit (axe / Lighthouse)
+
+**Help UI:**
+- [ ] Help/FAQ page renders expected sections
+- [ ] Footer/nav links to help page correctly
+
+**MCP client integration:**
+- [ ] MCP server works with Claude Desktop
+- [ ] MCP server works with Cursor
+
+```bash
+# Run E2E tests
+npm run test:e2e
+  
+# Run accessibility-specific E2E tests
+npm run test:accessibility
+```
+
+---
+ 
 ## Phase 9: Deployment
 
 **Dependencies**: Phase 8 (tests pass); Phase 7.1-7.2 (MVP-critical items complete)
@@ -989,7 +1878,7 @@ DATABASE_URL="[production-url]" npx prisma db execute --stdin <<< "
 ```
 
 **Monitoring verification:**
-- [ ] Trigger a test error → appears in Sentry/error tracker
+- [ ] ~~Trigger a test error → appears in Sentry/error tracker~~ (Sentry skipped for MVP)
 - [ ] Vercel Analytics shows page views (if enabled)
 - [ ] Uptime monitor pings successfully (if configured)
 
@@ -1010,6 +1899,7 @@ DATABASE_URL="[production-url]" npx prisma db execute --stdin <<< "
 - **UI Components**: shadcn/ui
 - **Database**: PostgreSQL via Prisma 7
 - **Image Processing**: Sharp for resizing/optimization
+- **Text Measurement / Tile Layout**: `@chenglou/pretext` (canvas-based text height prediction for masonry grid)
 - **Hosting**: Vercel
 
 ### Initial Providers (via Adapter Pattern)
@@ -1027,10 +1917,9 @@ DATABASE_URL="[production-url]" npx prisma db execute --stdin <<< "
 type UploadInput = Buffer | Blob | ReadableStream<Uint8Array>
 
 interface StorageAdapter {
-  upload(data: UploadInput, path: string, contentType: string): Promise<{ url: string }>
+  upload(data: UploadInput, path: string, contentType: string): Promise<{ path: string }>
   delete(path: string): Promise<void>
   getSignedUrl(path: string, expiresIn?: number): Promise<string>
-  getPublicUrl(path: string): string
 }
 
 // lib/adapters/auth.ts
@@ -1040,7 +1929,7 @@ interface AuthAdapter {
   signOut(): Promise<void>
   getSession(): Promise<Session | null>
   getUser(): Promise<User | null>
-  signInWithOAuth(provider: 'google' | 'github'): Promise<void>
+  signInWithOAuth(provider: 'google' | 'github'): Promise<{ url: string }>
   resetPassword(email: string): Promise<void>
 }
 ```

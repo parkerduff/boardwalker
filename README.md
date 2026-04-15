@@ -19,27 +19,26 @@ Pieces:
 - Boards have a name and optional description.
 - Boards can be public, private, or link-shared.
 - Simple creation.
-- Manual ordering or grid layout.
+- Grid or masonry-style layout.
 - Clear ownership.
 - Basic bookmarks.
 
 3. Sharing
-- Share a single tile via link.
 - Share an entire board via link.
+- Public boards can be viewed without login.
+- Tile pages have stable URLs, with visibility derived from ownership and board access.
 - Read-only by default.
-- Optional collaborative editing, but explicit.
 - Stable URLs.
-- View without login.
 - Embedding or preview.
 
 4. Discovery
 - Search by keyword.
 - Browse within a board.
-- Browse by owner.
+- Browse public boards by owner.
 - Bookmark users, boards, or tiles for private navigation only.
 
 5. Organization mechanics
-- Drag to reorder.
+- Move newest tiles to the top by default.
 - Move tiles between boards.
 - Duplicate tiles.
 - Rename boards.
