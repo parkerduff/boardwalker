@@ -9,6 +9,21 @@
 
 **Dependencies**: None (start here)
 
+**Recommended build order** (complete each sprint's gate before starting the next):
+
+| Sprint | Sections | What to build |
+|--------|----------|---------------|
+| **1A** | 1.1 → 1.8 → 1.9 → 1.2 | Project setup, Prisma schema + migrations, adapter interfaces + implementations |
+| **1B** | 1.3 → 1.4 → 1.5 → 1.7 | Auth flows, service-layer pattern, access helpers, security/SSRF |
+| **1C** | 1.10 | Mock adapters, seed data, test helpers, dev auth bypass |
+
+§1.6 is reference-only (authorization rules for §1.5 helpers). Read it during Sprint 1B but nothing to implement separately.
+
+**Sprint gates:**
+- **1A**: `npm run build && npx tsc --noEmit && npx prisma validate && npx prisma migrate status`
+- **1B**: `npm run build && npm run test:unit -- -t "auth" && npm run test:unit -- -t "SSRF" && npm run test:unit -- -t "upload validation"`
+- **1C**: Run the full §1.11 validation checkpoint
+
 ### 1.1 Project Setup
 - [ ] Initialize Next.js project with TypeScript
 - [ ] Set up Tailwind CSS v4
@@ -53,6 +68,8 @@
 
 ### 1.4 Auth + Data Access Policy
 
+> **Reference only** — no standalone implementation tasks. This section defines the service-layer architecture pattern applied throughout Phases 2–6 as each feature is built. Review it before starting Sprint 1B.
+
 **Architecture**: Server-first auth with Supabase Auth SSR.
 
 **Authoritative backend layer**:
@@ -83,6 +100,12 @@
 
 ### 1.5 Data Access Helpers
 
+**Tasks**:
+- [ ] Implement `requireSessionUser()` — throws 401 if no valid session; returns authenticated user
+- [ ] Implement `requireApiKeyUser()` — parses Authorization header, validates key, throws 401 if invalid
+- [ ] Implement `requireBoardAccess()` — check order: owner → public → BoardViewer → link_shared+token; else 404
+- [ ] Implement `requireTileAccess()` — returns tile + accessible boards; 404 if no access
+
 To enforce "server enforces truth" consistently, define reusable helpers:
 
 ```typescript
@@ -110,6 +133,8 @@ async function requireTileAccess(tileId: string, userId?: string): Promise<{ til
 Use these in service-layer functions and any edge adapters that need auth/bootstrap context. Prevents permission drift across endpoints.
 
 ### 1.6 Permissions Matrix
+
+> **Reference only** — no implementation tasks. This matrix defines the authorization rules enforced by the §1.5 helpers and tested in the §1.11 checkpoint.
 
 **Board visibility modes**:
 | Mode | Owner | Logged-in non-owner | Anonymous |
@@ -158,6 +183,15 @@ Use these in service-layer functions and any edge adapters that need auth/bootst
 **API key scope**: Keys authenticate as the key owner. They may access resources the owner is authorized to read or mutate through the normal permission model (for example: their own resources, invited-viewer access to shared private boards, and conditionally public resources), but they never bypass ownership/visibility rules or gain admin-style cross-user access.
 
 ### 1.7 Security & Trust Boundaries
+
+**Tasks**:
+- [ ] Implement URL validation module (scheme allowlist, port allowlist, credential rejection)
+- [ ] Implement SSRF protection (DNS resolution, private IP blocking, DNS rebinding prevention)
+- [ ] Implement streaming byte counter for HTML fetch (2MB) and image fetch (20MB) size limits
+- [ ] Implement upload validation pipeline (magic bytes, SVG rejection, max dimensions, EXIF stripping, animated image limits)
+- [ ] Configure storage bucket as private with signed URL access
+- [ ] Set Content-Security-Policy headers (`img-src`, `default-src`, `script-src`)
+- [ ] Configure CORS for `/api/*` routes (default same-origin, never `*` on authenticated routes)
 
 **URL ingest protections** (two-phase fetch):
 
@@ -584,7 +618,11 @@ npm run test:unit -- -t "AVIF"
 # Tile CRUD unit/integration tests
 npm run test:integration -- -t "tiles"
 
-# --- curl integration tests (dev server must be running with TEST_USER_ID) ---
+# --- curl integration tests ---
+# Prerequisites (if not already running from §1.11):
+#   npm run seed
+#   ENABLE_TEST_AUTH_BYPASS=true TEST_USER_ID=test-user-1 npm run dev &
+#   sleep 5
 API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
 BASE="http://localhost:3000"
 
@@ -1467,6 +1505,8 @@ kill $MCP_PID
 
 **Dependencies**: Phase 4 (sharing works); can parallelize with Phase 5-6
 
+**Build order**: Complete all MVP-critical sections (7.1, 7.2, 7.6) before starting any nice-to-have sections. Nice-to-have sections (7.3, 7.4, 7.5, 7.7, 7.8) can be done in any order after MVP-critical items pass, or deferred/skipped entirely for initial launch.
+
 ### 7.1 MVP-Critical: Safety & Limits
 - [ ] Rate limiting (see details below)
 
@@ -1647,8 +1687,10 @@ curl -s -X POST -H "Authorization: Bearer $API_KEY" \
 **Dependencies**: Phase 6 (all features exist to test); can start unit tests earlier
 
 **Purpose**: Two goals:
-1. Fill test coverage gaps not addressed by per-phase validation checkpoints (unit + integration, all terminal-based)
+1. **Audit and fill gaps** in test coverage not addressed by per-phase validation checkpoints (unit + integration, all terminal-based)
 2. Run all **browser-required and auth-required** tests that were deferred from earlier phases
+
+> **Important for agents**: Tests should be written *during* each phase alongside the implementation (per the §1.10 execution loop). Phases 8.1–8.2 are an **audit pass** to catch anything missed — not the place where tests are first written. If you followed the per-phase validation checkpoints, most items in 8.1–8.2 should already be covered.
 
 ### 8.1 Unit Tests (Terminal)
 - [ ] Adapter implementations (InMemoryStorageAdapter, MockAuthAdapter, SupabaseStorageAdapter, SupabaseAuthAdapter)
