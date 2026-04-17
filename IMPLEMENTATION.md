@@ -154,16 +154,17 @@ Use these in service-layer functions and any edge adapters that need auth/bootst
 - **Gating control**: See §1.3 for `INVITE_ONLY` rules.
 
 **Visibility change side-effects** (when `PATCH /api/boards/:id` changes `visibility`):
-- `link_shared` → `private`: All active `BoardShareLink` records for the board are auto-revoked (set `revoked_at`). Share tokens immediately stop working.
-- `link_shared` → `public`: Active `BoardShareLink` records are left as-is (share-token URLs continue to work as a convenience, and the board is also directly accessible).
+- **Any transition *→ `private` auto-revokes all active `BoardShareLink` records** (set `revoked_at = now()` in the same transaction). Applies to `link_shared → private` and `public → private` alike. This makes owner intent ("the board is now private") the single source of truth and prevents dormant share links from resurrecting if the access check logic ever changes.
+- `link_shared` → `public`: Active `BoardShareLink` records are left as-is, but share-token URLs no longer grant access while the board is `public` because visibility is the primary gate. If the board later returns to `link_shared`, any still-active links become usable again.
 - `private` → `public`: Existing `BoardViewer` records are left as-is (they become redundant but harmless; owner can clean up manually).
 - `private` → `link_shared`: Existing `BoardViewer` records are left as-is (they become dormant; `BoardViewer` applies only to `private` boards).
-- `public` → `private`: No automatic side-effects; board becomes owner/viewer-only immediately.
 - `public` → `link_shared`: No automatic side-effects; board becomes token-only for non-owners immediately.
+
+**Access-check invariant**: Regardless of side-effects above, a presented share token grants board access **only when** `Board.visibility = 'link_shared'` AND the matching `BoardShareLink.revoked_at IS NULL` AND `Board.deleted_at IS NULL`. Visibility is the primary gate; revocation is belt-and-suspenders.
 
 **URL routing**:
 - `/boards/[id]`: returns 404 unless `public` OR owner OR in `BoardViewer` for a `private` board
-- `/b/[share_token]`: returns board for `link_shared` (and optionally `public`)
+- `/b/[share_token]`: returns board only when `Board.visibility = 'link_shared'` and the link is not revoked; otherwise 404
 - `/tiles/[id]`: stable, ID-based
 
 **Tile visibility** (derived from ownership + boards, no independent tile sharing):
@@ -241,9 +242,9 @@ All fetches:
 - **CORS**: Default `/api/*` routes to same-origin. Most MCP/external clients are server-side and do not need browser CORS. Only allow explicit browser origins when required, and never use `Access-Control-Allow-Origin: *` on authenticated routes.
 
 ### 1.8 Core Data Models
-- [ ] User: id, email, username (unique, optional, max 30 chars, alphanumeric + underscores only), storage_used (default 0, max 100GB), created_at, updated_at
+- [ ] User: id, email, username (optional; stored **canonicalized to lowercase ASCII**; allowed characters `[a-z0-9_]` only, 3–30 chars; unique on the canonical form via a case-insensitive unique index such as `CREATE UNIQUE INDEX user_username_lower_idx ON "User" (LOWER(username))` or a `CITEXT` column; `NULL` allowed and excluded from the uniqueness check), storage_used (default 0, max 100GB), created_at, updated_at
 - [ ] AllowedEmail: id, email (unique, canonicalized), created_by (user_id FK, nullable), note (optional), created_at
-- [ ] Tile: id, owner_id, image_sizes (JSON storage paths: {thumbnail, display, original}), image_width (int, NOT NULL, extracted via Sharp), image_height (int, NOT NULL, extracted via Sharp), bytes_original, bytes_thumbnail, bytes_display, source_url, title, caption, notes (optional, max 2000 chars, user-editable), metadata (JSON, optional: {page_title, page_description, extracted_from} — auto-populated from URL ingest, not user-editable), deleted_at, purge_pending (default false), created_at, updated_at
+- [ ] Tile: id, owner_id, image_sizes (JSON storage paths: {thumbnail, display, original}), image_width (int, NOT NULL, extracted via Sharp), image_height (int, NOT NULL, extracted via Sharp), bytes_original, bytes_thumbnail, bytes_display, source_url, title, caption, notes (optional, max 2000 chars, user-editable, **owner-only** — excluded from all non-owner response serializers and search indexing), metadata (JSON, optional: {page_title, page_description, extracted_from} — auto-populated from URL ingest, not user-editable), deleted_at, purge_pending (default false), created_at, updated_at
 - [ ] Board: id, owner_id, name, description, visibility, deleted_at, created_at, updated_at
 - [ ] BoardShareLink: id, board_id, name (optional, max 100 chars), token_prefix, token_hash, created_at, revoked_at (nullable)
 - [ ] BoardTile: board_id, tile_id, created_at (**@@id([board_id, tile_id])** composite PK)
@@ -383,11 +384,14 @@ All fetches:
   - `signIn`/`signUp` are no-ops that succeed
   - Used in unit tests; never in production
 - [ ] Dev auth bypass for `requireSessionUser()`:
-  - Allowed only when `ENABLE_TEST_AUTH_BYPASS=true` **and** `TEST_USER_ID` is set in an explicitly local/test runtime determined by trusted server-side configuration
-  - `requireSessionUser()` must receive request/header context for supplemental defense-in-depth checks, but the bypass decision must **not** rely on `Host` or `Origin` alone
-  - For dev-server use, prefer loopback-only/local-only runtimes; if a localhost host/origin check is added, treat it as an additional guard rather than proof that the request is truly local
-  - Allows curl testing of session-protected routes in local dev/test only
-  - **Hard-blocked outside local/test** when bypass is enabled or configured with a non-empty test user (for example: `ENABLE_TEST_AUTH_BYPASS=true` or `TEST_USER_ID` set in preview/staging/production)
+  - Gate the bypass on an **explicit positive environment classification**, not on the absence of `NODE_ENV=production`. Use a dedicated `APP_ENV` variable with allowed values `local`, `test`, `preview`, `staging`, `production`. The bypass is **only** honored when all of the following are true:
+    1. `APP_ENV === 'local' || APP_ENV === 'test'` (fail closed if `APP_ENV` is unset or any other value).
+    2. `ENABLE_TEST_AUTH_BYPASS === 'true'`.
+    3. `TEST_USER_ID` is set to a non-empty string.
+  - `NODE_ENV` alone is insufficient because Vercel preview/staging deployments run with `NODE_ENV=production` but are not local/test.
+  - `requireSessionUser()` must receive request/header context for supplemental defense-in-depth checks (for example, a loopback-only request filter), but those checks must **not** replace the `APP_ENV` gate. `Host` and `Origin` are user-controlled and can only augment the decision, never drive it.
+  - Allows curl testing of session-protected routes in `APP_ENV=local` or `APP_ENV=test` runtimes only.
+  - **Startup check**: if `APP_ENV` is anything other than `local` or `test` and either `ENABLE_TEST_AUTH_BYPASS=true` or `TEST_USER_ID` is set to a non-empty value, the server must **refuse to start** (throw during bootstrap) rather than boot with the bypass disabled-but-configured.
 - [ ] Seed script (`prisma/seed.ts`):
   - Creates test user: `{ id: "test-user-1", email: "test@boardwalker.dev", username: "testuser" }`
   - Creates a second test user: `{ id: "test-user-2", email: "test2@boardwalker.dev", username: "testuser2" }`
@@ -397,7 +401,7 @@ All fetches:
   - Creates tiles with known searchable titles/captions (see seed data table below)
   - Populates `AllowedEmail` table with test emails
   - Idempotent: safe to run multiple times (`upsert` all records)
-  - **Safety guard**: hard-fail outside explicit local/test environments, and also refuse to run if the target database/branch is production-like; never allow known test credentials to be seeded into preview/staging/production
+  - **Safety guard**: refuse to run unless `APP_ENV === 'local' || APP_ENV === 'test'` (same classification used for the auth bypass). Additionally verify `DATABASE_URL` host is a loopback/Docker-service hostname (`localhost`, `127.0.0.1`, `host.docker.internal`, or a known local Docker service name) before writing any rows. Known test credentials must never reach preview/staging/production databases.
 - [ ] Set `CRON_SECRET` environment variable for cleanup job testing
 - [ ] `npm run seed` command in `package.json` (runs `prisma db seed` through the same local/test-only safety guard; must refuse non-local/test targets)
 - [ ] Test helper module (`lib/test/helpers.ts`):
@@ -406,7 +410,7 @@ All fetches:
   - `callServerAction(fn, ...args)` — calls a Server Action function with test auth context injected
   - `resetTestData()` — restores known state by clearing the isolated test schema (or truncating test tables), then re-running seed; an upsert-only seed alone is insufficient because it will not remove records created by prior tests
 - [ ] Vitest config (`vitest.config.ts`):
-  - Sets `ENABLE_TEST_AUTH_BYPASS=true` and `TEST_USER_ID=test-user-1` automatically
+  - Sets `APP_ENV=test`, `ENABLE_TEST_AUTH_BYPASS=true`, and `TEST_USER_ID=test-user-1` automatically
   - Configures mock adapters as defaults
   - Sets up test database (same Postgres, separate schema or test prefix)
 
@@ -492,7 +496,7 @@ npm run test:integration -- -t "dev auth bypass"
 
 # Optional local dev smoke: start dev server with bypass env enabled, then hit a route/page
 # that is known to call requireSessionUser() from localhost
-ENABLE_TEST_AUTH_BYPASS=true TEST_USER_ID=test-user-1 npm run dev &
+APP_ENV=local ENABLE_TEST_AUTH_BYPASS=true TEST_USER_ID=test-user-1 npm run dev &
 DEV_PID=$!
 sleep 5
 
@@ -587,7 +591,7 @@ kill $DEV_PID
 **Validation rules**:
 - Title: max 200 characters, optional
 - Caption: max 2000 characters, optional
-- Notes: max 2000 characters, optional (user-editable freeform text, included in tile detail view)
+- Notes: max 2000 characters, optional (user-editable freeform text; **owner-only** — rendered on tile detail view only when the requester is the tile owner, stripped from all non-owner responses including `GET /api/tiles/:id`, board tile lists, and OG/oEmbed previews; owner-initiated exports may include notes; excluded from search indexing)
 - Trim whitespace; reject if over limit after trim
 
 **Response-shape rule**:
@@ -621,7 +625,7 @@ npm run test:integration -- -t "tiles"
 # --- curl integration tests ---
 # Prerequisites (if not already running from §1.11):
 #   npm run seed
-#   ENABLE_TEST_AUTH_BYPASS=true TEST_USER_ID=test-user-1 npm run dev &
+#   APP_ENV=local ENABLE_TEST_AUTH_BYPASS=true TEST_USER_ID=test-user-1 npm run dev &
 #   sleep 5
 API_KEY="bwk_test_key_for_development_only_do_not_use_in_prod"
 BASE="http://localhost:3000"
@@ -747,12 +751,15 @@ Tile layout uses a JavaScript-driven masonry algorithm. Each tile's height = ima
 
 *Layout (on every render and resize):*
 1. Determine column count from viewport width (e.g., 2–5 columns)
-2. For each tile, compute total height:
+2. For each tile, compute total height as a sum of measured parts plus explicit gap constants:
    - Image height: `(imageHeight / imageWidth) * columnWidth` (simple ratio from stored dimensions)
-   - Title height: `layout(preparedTitle, columnWidth - padding, titleLineHeight).height`
-   - Caption height: `layout(preparedCaption, columnWidth - padding, captionLineHeight).height`
-   - Total = image + title + caption + padding/gaps
-3. Place tile in the shortest column (standard masonry algorithm)
+   - Title height: `layout(preparedTitle, columnWidth - CARD_PADDING_X * 2, TITLE_LINE_HEIGHT).height` (0 when no title)
+   - Caption height: `layout(preparedCaption, columnWidth - CARD_PADDING_X * 2, CAPTION_LINE_HEIGHT).height` (0 when no caption)
+   - `IMG_TEXT_GAP` added between the image and the first text block (title if present, else caption) when any text block exists
+   - `TITLE_CAPTION_GAP` added between title and caption only when both blocks are present
+   - `CARD_PADDING_Y * 2` for vertical card padding (top + bottom)
+   - **Total** = `imgH + (hasAnyText ? IMG_TEXT_GAP : 0) + titleH + (hasTitle && hasCaption ? TITLE_CAPTION_GAP : 0) + captionH + CARD_PADDING_Y * 2`
+3. Place tile in the shortest column (standard masonry algorithm), separating columns by `COL_GAP` and successive tiles in the same column by `ROW_GAP`
 4. `layout()` costs ~0.1ms for 500 texts — resize is effectively free
 
 *Why pretext over DOM measurement or a masonry CSS/JS library:*
@@ -773,17 +780,31 @@ const preparedTiles = tiles.map(tile => ({
 }))
 
 // Phase 2: compute layout (on render/resize)
+// Layout constants (pixels). Tune visually; tests should read them from the same module.
+const CARD_PADDING_X = 12
+const CARD_PADDING_Y = 12
+const IMG_TEXT_GAP = 8       // between image and first text block
+const TITLE_CAPTION_GAP = 4  // between title and caption (only when both present)
+const COL_GAP = 16
+const ROW_GAP = 16
+
 function computeMasonryLayout(tiles: PreparedTile[], columnWidth: number, columnCount: number) {
   const columnHeights = new Array(columnCount).fill(0)
+  const textWidth = columnWidth - CARD_PADDING_X * 2
   return tiles.map(tile => {
     const imgH = (tile.imageHeight / tile.imageWidth) * columnWidth
     const titleH = tile.preparedTitle
-      ? layout(tile.preparedTitle, columnWidth - PADDING, TITLE_LINE_HEIGHT).height
+      ? layout(tile.preparedTitle, textWidth, TITLE_LINE_HEIGHT).height
       : 0
     const captionH = tile.preparedCaption
-      ? layout(tile.preparedCaption, columnWidth - PADDING, CAPTION_LINE_HEIGHT).height
+      ? layout(tile.preparedCaption, textWidth, CAPTION_LINE_HEIGHT).height
       : 0
-    const totalH = imgH + titleH + captionH + CARD_PADDING
+    const hasTitle = titleH > 0
+    const hasCaption = captionH > 0
+    const hasAnyText = hasTitle || hasCaption
+    const imgToTextGap = hasAnyText ? IMG_TEXT_GAP : 0
+    const titleToCaptionGap = hasTitle && hasCaption ? TITLE_CAPTION_GAP : 0
+    const totalH = imgH + imgToTextGap + titleH + titleToCaptionGap + captionH + CARD_PADDING_Y * 2
 
     const shortestCol = columnHeights.indexOf(Math.min(...columnHeights))
     const position = { x: shortestCol * (columnWidth + COL_GAP), y: columnHeights[shortestCol] }
@@ -969,7 +990,7 @@ npm run test:unit -- -t "computeMasonryLayout"
 - Share-link management and viewer-management endpoints are **owner-only** even when a board is otherwise readable by invited viewers or the public
 - `BoardViewer` applies only to `private` boards
 - Invites resolve to an existing user before insert; there is no pending/pre-invite record keyed by email in MVP
-- Email invites are matched by canonicalized email, with username allowed as an optional lookup convenience
+- Email invites are matched by canonicalized email (lowercased + trimmed); username lookups are matched by the canonical lowercase form stored in `User.username`
 - `POST /api/boards/:id/viewers` must reject `public` and `link_shared` boards
 - `POST /api/boards/:id/viewers` returns an explicit validation error when no existing user matches the submitted identifier; do not use a neutral success response that implies access was granted
 - `link_shared` access remains token-only on `/b/[share_token]`; inviting a viewer must not make `/boards/[id]` readable for a non-public `link_shared` board
@@ -1123,13 +1144,13 @@ curl -s "$BASE/api/oembed?url=$BASE/tiles/test-tile-1" | jq
 - [ ] Search boards by name/description
 - [ ] Search within a specific board
 
-**Implementation**: PostgreSQL full-text search using `tsvector` columns. Add `search_vector` column to Tile (title + caption) and Board (name + description). Create GIN indexes for performance. Use Prisma raw queries for full-text search until Prisma adds native support. No external search service needed for MVP scale.
+**Implementation**: PostgreSQL full-text search using `tsvector` columns. Add `search_vector` column to Tile (title + caption — `notes` excluded because it is owner-only and never surfaced on discovery paths) and Board (name + description). Create GIN indexes for performance. Use Prisma raw queries for full-text search until Prisma adds native support. No external search service needed for MVP scale.
 
 **Search visibility rule**: Search and discovery surfaces index only `public` boards and tiles reachable from `public` boards. `link_shared` boards are intentionally unlisted and excluded from discovery/search result sets unless the requester is querying a specific board they can access (owner, invited viewer, or a request presenting a valid share token for board-scoped search).
 
 **Write strategy**: Use PostgreSQL generated columns (not triggers or app-side writes).
 ```sql
--- Tile search vector (notes intentionally excluded — notes are personal/private and not discovery-facing)
+-- Tile search vector (notes intentionally excluded — notes are owner-only and never surfaced in non-owner responses or discovery)
 search_vector tsvector GENERATED ALWAYS AS (
   setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
   setweight(to_tsvector('english', coalesce(caption, '')), 'B')
@@ -1270,7 +1291,7 @@ User-facing resource operations are available as **Server Actions** (cookie auth
 
 **Tiles:**
 - [ ] `GET /api/tiles` - List user's tiles (paginated, cursor-based)
-- [ ] `POST /api/tiles` - Create tile (accepts image URL or upload; with `"multi": true`, extracts and saves all qualifying images from a page URL)
+- [ ] `POST /api/tiles` - Create tile (accepts image URL or upload; with `"multi": true`, extracts and saves all qualifying images from a page URL). Multi-image requests are **atomic**: if saving all candidates would exceed the remaining upload quota (20/hour) or the user's storage quota, the server returns 429/413 without saving any tiles (see §7.1).
 - [ ] `POST /api/tiles/preview` - Extract candidate images from a page URL without saving (returns `{ images: [{ src, alt, width, height }], page_title, page_url }`)
 - [ ] `GET /api/tiles/:id` - Get tile details (anonymous access allowed only when the tile is reachable via at least one `public` board; `link_shared`-only tiles are excluded from anonymous access; otherwise API key auth required)
 - [ ] `PATCH /api/tiles/:id` - Update tile metadata (title, caption, notes)
@@ -1287,17 +1308,17 @@ User-facing resource operations are available as **Server Actions** (cookie auth
 - [ ] `POST /api/boards/:id/restore` - Restore soft-deleted board
 - [ ] `POST /api/boards/:id/tiles` - Add tile to board
 - [ ] `DELETE /api/boards/:id/tiles/:tileId` - Remove tile from board
-- [ ] `POST /api/boards/:id/tiles/:tileId/move` - Atomically move tile to another board (body: `{ destination_board_id }`)
+- [ ] `POST /api/boards/:id/tiles/:tileId/move` - Atomically move tile to another board (body: `{ destination_board_id }`). **Authorization**: requester must own both the source board `:id` and `destination_board_id`, the tile `:tileId` must currently be on the source board, and neither board may be soft-deleted; otherwise return 404.
 
 **Sharing:**
-- [ ] `GET /api/boards/by-token/:token` - Get board by share token (public, no auth required; returns JSON for link-shared boards)
+- [ ] `GET /api/boards/by-token/:token` - Get board by share token (public, no auth required; returns JSON for link-shared boards). Lookup must additionally filter `BoardShareLink.revoked_at IS NULL` AND `Board.deleted_at IS NULL` AND `Board.visibility = 'link_shared'`; any other state returns 404.
 - [ ] `GET /api/boards/:id/share-links` - Owner-only. List active share links for a board (returns metadata such as `id`, optional `name`, `created_at`; never returns raw tokens)
 - [ ] `POST /api/boards/:id/share-links` - Owner-only. Create a new share link (optional `name`; returns the raw share token once in `data.share_token`)
 - [ ] `DELETE /api/boards/:id/share-links/:linkId` - Owner-only. Revoke one share link (sets `revoked_at`; row is retained for audit) without affecting the board's other links
 - [ ] `GET /api/boards/:id/viewers` - Owner-only. List invited viewers
 - [ ] `POST /api/boards/:id/viewers` - Owner-only. Invite an existing user to view a `private` board only (resolve by canonicalized email or username, return a validation error if no user matches, and reject `public` and `link_shared` boards)
 - [ ] `DELETE /api/boards/:id/viewers/:userId` - Owner-only. Revoke viewer access
-- [ ] `GET /api/oembed` - oEmbed endpoint (public, no auth)
+- [ ] `GET /api/oembed` - oEmbed endpoint (public, no auth). **Must validate the `url` query param resolves to an app-origin tile URL** (`<APP_ORIGIN>/tiles/:id`). Compare against the configured canonical origin (scheme + host + optional port) after URL parsing; reject board URLs, share URLs, and any foreign URL with 404. The endpoint must never fetch or resolve foreign URLs.
 
 **Share-token handling**:
 - `GET /api/boards/:id` and board list endpoints never return raw share tokens
@@ -1306,7 +1327,7 @@ User-facing resource operations are available as **Server Actions** (cookie auth
 - Raw share tokens are shown only on link creation; if lost, the owner creates a new link rather than retrieving the old raw token
 
 **Users:**
-- [ ] `GET /api/me` - Get current user profile (username, email, storage_used, storage_limit, created_at)
+- [ ] `GET /api/me` - Get current user profile (`username`, `email`, `storage_used`, `storage_limit`, `created_at`). `storage_limit` is **not** a per-user column — it's returned from a server configuration constant (default 100 GB, see §7.1) so future paid-plan overrides can be added without a response-shape change.
 - [ ] `PATCH /api/me` - Update profile (username)
 - [ ] `GET /api/users/:id/boards` - List a user's public boards (no auth required)
 
@@ -1529,7 +1550,7 @@ kill $MCP_PID
 - Backend store: Upstash Redis (serverless-friendly, works with Vercel Edge)
 - Algorithm: sliding window (token bucket alternative; simpler, good enough)
 - Separate limits:
-  - Uploads: 20/hour per user (multi-image requests count each created tile as one upload toward this limit)
+  - Uploads: 20/hour per user. `multi: true` extraction counts each qualifying candidate image toward this limit **before** any file is persisted. If saving all candidates would exceed the remaining upload quota or the user's storage quota (`bytes_total > storage_limit - storage_used`), the server **rejects the whole batch atomically** with HTTP 429 (upload quota) or 413 (storage quota) and saves no tiles. The error response includes `remaining` (upload slots left in the window) and `bytes_available` (storage bytes left) so clients can narrow the candidate set and retry.
   - API reads: 1000/hour per API key
   - API writes: 100/hour per API key
   - **Per-user aggregate**: 2000 reads/hour, 200 writes/hour across all keys (prevents key multiplication abuse)

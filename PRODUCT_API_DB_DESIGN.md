@@ -34,7 +34,7 @@ Core product objects:
 - API key auth for private `/api/*` endpoints.
 - Password reset flow.
 - Session persistence in cookies.
-- Optional test auth bypass is allowed only in explicit local/test runtimes with `ENABLE_TEST_AUTH_BYPASS=true` and `TEST_USER_ID` set, using trusted server-side environment classification as the primary boundary; request-aware header checks may be used only as supplemental localhost-only guards, never as proof by themselves.
+- Optional test auth bypass is allowed only when `APP_ENV` is explicitly set to `local` or `test` AND `ENABLE_TEST_AUTH_BYPASS=true` AND `TEST_USER_ID` is non-empty. `APP_ENV` is the primary trust boundary; `NODE_ENV` alone is not sufficient (Vercel preview/staging runs with `NODE_ENV=production` but is not local/test). Request-aware header checks (host/origin, loopback-only filters) may be used only as supplemental guards, never as proof by themselves. The server must refuse to start if `APP_ENV` is anything other than `local`/`test` and the bypass variables are configured.
 - Server-enforced authorization for all reads and writes.
 - Shared-private-board access via explicit viewer grants.
 
@@ -48,7 +48,8 @@ Core product objects:
 - Multi-image extraction from a page URL.
 - The first-party UI uses a Server Action for preview/extraction; external clients use the API-key route `POST /api/tiles/preview`; both call the same service-layer logic.
 - Stable tile URL at `/tiles/[id]`.
-- Title, caption, notes, source attribution, and metadata.
+- Title, caption, source attribution, and metadata (public-facing).
+- Notes: owner-only freeform text, rendered only when the requester owns the tile; stripped from all non-owner responses, embeds, and search indexing. Owner-initiated exports may include notes.
 - Automatic extraction of source metadata from URL ingest.
 - Duplicate tile.
 - Soft-delete tile.
@@ -205,7 +206,7 @@ When the UI needs a capability that is also useful to external clients, expose b
 #### Public sharing and embeds
 
 - `GET /api/boards/by-token/:token`
-- `GET /api/oembed`
+- `GET /api/oembed` — the `url` query parameter must resolve to an app-origin tile URL (`<APP_ORIGIN>/tiles/:id`); board URLs, share URLs, and foreign URLs are rejected with 404 and are never fetched or resolved
 - `GET /api/users/:id/boards`
 - `GET /api/boards/:id` for `public` boards when called anonymously
 - `GET /api/tiles/:id` when the tile is reachable from at least one `public` board and called anonymously
@@ -305,6 +306,9 @@ Optional request helpers:
 - `board_id`
 - `board_hint`
 - `multi`
+
+Multi-image semantics:
+- `multi: true` creation is atomic. If the set of qualifying candidates would exceed the requester's remaining upload quota or storage quota, the server rejects the whole batch (HTTP 429 for upload quota, 413 for storage quota) and saves no tiles. The error payload includes the remaining upload slots and bytes available so the client can narrow the candidate set and retry.
 
 The first-party UI should use a Server Action for preview/extraction, while `POST /api/tiles/preview` exposes the same behavior to API-key clients without persisting a tile.
 
@@ -409,8 +413,8 @@ Fields:
 - `updated_at`
 
 Notes:
-- `username` is unique, optional, max 30 chars, alphanumeric plus underscores.
-- Default storage limit is 100 GB at the product level.
+- `username` is optional and stored canonicalized to lowercase ASCII; allowed characters are `[a-z0-9_]`, length 3–30. Uniqueness is enforced on the canonical form (case-insensitive unique index or `CITEXT`); `NULL` usernames are allowed and excluded from the uniqueness check. All lookups and invites match against the canonical form.
+- Default storage limit is 100 GB at the product level and is exposed to clients as a configuration-derived constant (for example in `GET /api/me` responses), not as a per-user column.
 
 #### `AllowedEmail`
 
@@ -454,6 +458,7 @@ Fields:
 Notes:
 - `image_sizes` stores storage paths, not public URLs.
 - `metadata` may include page-derived values such as page title and description.
+- `notes` is owner-only; response serializers must omit it for non-owner viewers, and the search vector never indexes it.
 - Stored image variants do not preserve embedded EXIF/GPS/XMP/IPTC metadata from the original upload.
 - `deleted_at` implements soft delete.
 
@@ -474,7 +479,8 @@ Fields:
 
 Notes:
 - `visibility` is one of `private`, `public`, `link_shared`.
-- Visibility changes via `PATCH /api/boards/:id` trigger side-effects: `link_shared` → `private` auto-revokes all active `BoardShareLink` records; other transitions leave existing share-link and viewer records as-is (dormant or redundant).
+- Visibility changes via `PATCH /api/boards/:id` trigger side-effects: **any transition *→ `private` auto-revokes all active `BoardShareLink` records** (symmetric across `link_shared → private` and `public → private`); `link_shared → public` leaves share-link rows active but token URLs dormant until visibility returns to `link_shared`; other transitions leave existing share-link and viewer records as-is (dormant or redundant).
+- Share-token access additionally requires `Board.visibility = 'link_shared'` AND `Board.deleted_at IS NULL`; visibility is the primary gate and revocation is belt-and-suspenders.
 
 #### `BoardShareLink`
 
