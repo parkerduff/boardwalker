@@ -1,6 +1,7 @@
 # Boardwalker Product, API, and Database Design
 
 This document consolidates the current product scope from `README.md` and `IMPLEMENTATION.md` into a single reference for features, API design, and database design.
+- This file is the **canonical source of truth** for product behavior, API contracts, and database invariants. `IMPLEMENTATION.md` defines build order, checkpoints, and validation workflow; if the two documents ever diverge on behavior or wire format, this file wins.
 
 ## Product Summary
 
@@ -67,6 +68,10 @@ Core product objects:
   - thumbnail
   - display
   - original
+- Output encoding policy for MVP:
+  - `thumbnail`: static WebP for all accepted assets
+  - `display`: static WebP for non-animated assets only
+  - `original`: metadata-stripped master at original resolution; non-animated assets preserve their supported raster family (`jpeg`, `png`, or `webp`), while animated assets preserve their animated container and omit `display`
 - Extract authoritative image width and height server-side.
 - Private storage bucket with signed URL access.
 
@@ -115,6 +120,7 @@ Core product objects:
 - Browse tiles within a board.
 - Bookmark tiles, boards, and users.
 - Private bookmarks list grouped by type.
+- MVP bookmarks do **not** preserve share-token context; non-owners therefore cannot bookmark `link_shared` boards or tiles whose only visibility path is a share token.
 
 ### 7. API and Automation Features
 
@@ -128,6 +134,7 @@ Core product objects:
 - MCP server exposing board and tile operations.
 - Health endpoint.
 - Cleanup cron endpoint.
+- Board export as JSON, ZIP, or PDF for MVP.
 
 ### 8. Safety, Limits, and Operational Features
 
@@ -144,7 +151,6 @@ Core product objects:
 
 ### 9. Nice-to-Have Features
 
-- Board export as JSON, ZIP, or PDF.
 - Mobile-optimized interactions.
 - Help/FAQ page.
 - Accessibility improvements.
@@ -173,8 +179,11 @@ When the UI needs a capability that is also useful to external clients, expose b
 - Private `/api/*` routes use `Authorization: Bearer <api_key>`.
 - API keys authenticate as the key owner and inherit that user's normal permissions; they do not bypass ownership, visibility, or viewer-grant checks.
 - Public routes allow anonymous access only where explicitly documented, including conditionally public detail reads for `public` boards and tiles reachable from `public` boards.
+- Public Route Handlers that optionally accept API keys use an explicit optional-auth pattern: no `Authorization` header means anonymous access, a valid bearer key authenticates the caller, and a malformed or invalid bearer key returns `401` rather than falling back to anonymous behavior.
+- On conditional public routes that also accept a `share_token` query parameter, authentication is evaluated first: an invalid bearer header is always a hard `401`; a valid bearer key contributes authenticated user context; and a presented `share_token` may be evaluated as a supplemental access path for `link_shared` boards after successful bearer parsing.
 - Operational routes may use non-user secrets instead of API keys, such as `CRON_SECRET` for scheduled cleanup.
 - Cookie auth and API key auth should not be mixed on the same private endpoint.
+- Route Handlers never consult cookies; cookie/session auth remains exclusive to Server Actions and SSR page requests.
 
 ### Authorization Model
 
@@ -186,16 +195,232 @@ When the UI needs a capability that is also useful to external clients, expose b
 
 - RESTful JSON endpoints.
 - Consistent structured JSON responses with a top-level `data` field for resource payloads.
-- List endpoints return `data: [...]` plus pagination metadata such as `next_cursor` when applicable.
-- Single-resource reads and writes return `data: { ... }`. Exception: `POST /api/tiles` always returns `data: Tile[]` (see below).
-- `POST /api/tiles` uses a stable success envelope for both single-create and `multi: true` flows; shape is `data: Tile[]`, with one element for normal create and multiple elements for multi-save.
+- Top-level collection endpoints use `PaginatedListResponseDto<T>`, shaped as `{ data: T[], next_cursor: string | null }`.
+- Single-resource reads and writes return `data: { ... }`. Exception: `POST /api/tiles` always returns `data: TileDetailDto[]` (see below).
+- `POST /api/tiles` uses a stable success envelope for both single-create and `multi: true` flows; shape is `data: TileDetailDto[]`, with one element for normal create and multiple elements for multi-save.
+- `POST /api/tiles/preview` returns `data: { images: [{ src, alt, width, height }], page_title, page_url }`.
 - `GET /api/bookmarks` returns a grouped object (`data: { tiles: [...], boards: [...], users: [...] }`) rather than a flat array, since bookmarks span three resource types.
-- Cursor-based pagination for tile and board listing surfaces.
+- Cursor-based pagination applies to top-level tile/board/search list surfaces; `GET /api/boards/:id` and `GET /api/boards/by-token/:token` are the intentional nested-pagination exception, where the embedded `tiles` subcollection carries its own `next_cursor` field inside `BoardDetailDto`.
+- Standard list/search query params use `cursor` and `pageSize`; search endpoints additionally use `q`, board lists additionally use `sort` and `filter`, board-scoped search additionally accepts `share_token`, and share-link management accepts `include_revoked` where documented.
 - Rate-limit headers on throttled routes:
   - `X-RateLimit-Limit`
   - `X-RateLimit-Remaining`
   - `X-RateLimit-Reset`
 - Signed image URLs are generated at response time rather than stored in the database.
+
+Wire-format exceptions:
+- `GET /api/health` returns `{ "status": "ok" }` directly, with no `data` envelope.
+- `GET /api/oembed` returns a standards-compliant oEmbed JSON document directly, with no `data` envelope.
+- `GET /api/boards/:id/export?format=json` returns `data: BoardExportDto`.
+- `GET /api/boards/:id/export?format=zip|pdf` returns binary bodies (`application/zip` or `application/pdf`), not JSON envelopes.
+
+Successful mutation conventions:
+- Unless documented otherwise, successful `POST` / `PATCH` / restore / duplicate routes return the mutated canonical resource DTO under `data`.
+- Successful `DELETE` / revoke routes return `data: SuccessDto`.
+- Association-only mutations return compact DTOs rather than whole-resource re-fetch payloads:
+  - board add-to-board: `BoardTilePlacementDto`
+  - board move-between-boards: `BoardTileMoveDto`
+  - bookmark create: `BookmarkCreatedDto`
+
+Canonical error envelope:
+- All non-2xx responses omit `data`.
+- Error shape: `{ "error": { "code": string, "message": string, "details"?: [{ "field"?: string, "code"?: string, "message": string }] } }`
+- Status mapping:
+  - `400` malformed JSON, unsupported export format, invalid query param, invalid/expired cursor
+  - `401` missing or invalid API key/session/cron secret
+  - `404` resource missing or not accessible to the caller
+  - `409` duplicate association or duplicate bookmark / already-present relation
+  - `413` upload too large or storage quota exceeded
+  - `422` field validation or semantic input failure (for example no viewer identifier match, invalid visibility transition input)
+  - `429` rate-limited requests
+  - `503` required infrastructure missing outside `local` / `test` (for example rate-limit backend misconfiguration)
+
+### Canonical DTOs
+
+Use these wire contracts consistently across Server Actions and `/api/*` Route Handlers. All `id`, `*_id`, and owner references are UUID strings. All timestamps are ISO-8601 strings.
+
+```typescript
+type UUID = string
+type IsoDateTime = string
+type Visibility = 'private' | 'public' | 'link_shared'
+
+type PaginatedListResponseDto<T> = {
+  data: T[]
+  next_cursor: string | null
+}
+
+type TileImageDto = {
+  thumbnail_url: string
+  display_url: string | null
+  original_url: string
+  width: number
+  height: number
+  animated: boolean
+}
+
+type TileListItemDto = {
+  id: UUID
+  owner_id: UUID
+  title: string | null
+  caption: string | null
+  source_url: string | null
+  image: TileImageDto
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+type TileDetailDto = TileListItemDto & {
+  metadata: {
+    page_title?: string
+    page_description?: string
+    extracted_from?: string
+  } | null
+  notes?: string | null
+  accessible_boards?: Array<{ id: UUID; name: string }>
+}
+
+type BoardPlacementSuggestionDto = {
+  id: UUID
+  name: string
+  description: string | null
+  visibility: Visibility
+}
+
+type BoardListItemDto = {
+  id: UUID
+  owner_id: UUID
+  name: string
+  description: string | null
+  visibility: Visibility
+  tile_count: number
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+type BoardTileDto = TileListItemDto & {
+  board_tile_created_at: IsoDateTime
+}
+
+type BoardDetailDto = {
+  id: UUID
+  owner_id: UUID
+  name: string
+  description: string | null
+  visibility: Visibility
+  owner: { id: UUID; username: string | null }
+  tiles: BoardTileDto[]
+  next_cursor: string | null
+  created_at: IsoDateTime
+  updated_at: IsoDateTime
+}
+
+type TilePreviewImageDto = {
+  src: string
+  alt: string | null
+  width: number | null
+  height: number | null
+}
+
+type TilePreviewDto = {
+  images: TilePreviewImageDto[]
+  page_title: string | null
+  page_url: string
+}
+
+type ShareLinkListItemDto = {
+  id: UUID
+  name: string | null
+  created_at: IsoDateTime
+  revoked_at: IsoDateTime | null
+}
+
+type ShareLinkCreatedDto = ShareLinkListItemDto & {
+  share_token: string
+  share_url: string
+}
+
+type ViewerListItemDto = {
+  user_id: UUID
+  email: string
+  username: string | null
+  invited_at: IsoDateTime
+}
+
+type BookmarkGroupsDto = {
+  tiles: TileListItemDto[]
+  boards: BoardListItemDto[]
+  users: Array<{ id: UUID; username: string | null; created_at: IsoDateTime }>
+}
+
+type TrashItemDto =
+  | ({ type: 'tile'; deleted_at: IsoDateTime } & TileListItemDto)
+  | ({ type: 'board'; deleted_at: IsoDateTime } & BoardListItemDto)
+
+type ApiKeyListItemDto = {
+  id: UUID
+  name: string
+  key_prefix: string
+  last_used_at: IsoDateTime | null
+  revoked_at: IsoDateTime | null
+  created_at: IsoDateTime
+}
+
+type ApiKeyCreatedDto = ApiKeyListItemDto & {
+  key: string
+}
+
+type SuccessDto = {
+  success: true
+}
+
+type BoardTilePlacementDto = {
+  board_id: UUID
+  tile_id: UUID
+}
+
+type BoardTileMoveDto = {
+  tile_id: UUID
+  source_board_id: UUID
+  destination_board_id: UUID
+}
+
+type BookmarkCreatedDto = {
+  type: 'tile' | 'board' | 'user'
+  target_id: UUID
+}
+
+type MeDto = {
+  id: UUID
+  email: string
+  username: string | null
+  storage_used: number
+  storage_limit: number
+  created_at: IsoDateTime
+}
+
+type BoardExportDto = {
+  exported_at: IsoDateTime
+  board: Omit<BoardDetailDto, 'tiles' | 'next_cursor'>
+  tiles: TileDetailDto[]
+}
+
+type TileCreateResponseDto = {
+  data: TileDetailDto[]
+  suggestions?: {
+    boards: BoardPlacementSuggestionDto[]
+  }
+}
+
+```
+DTO serialization rules:
+- `notes` is omitted entirely for non-owners, not returned as `null`.
+- `GET /api/boards/:id/share-links` returns active links by default (`revoked_at IS NULL`); revoked rows remain stored for audit/history and may be included explicitly via `include_revoked=true`.
+- Share-link list/detail DTOs never include raw tokens except the one-time create response `ShareLinkCreatedDto`.
+- Top-level paginated collection routes return `PaginatedListResponseDto<T>`; `GET /api/boards/:id` and `GET /api/boards/by-token/:token` intentionally keep `next_cursor` nested inside `BoardDetailDto` because the cursor paginates the embedded `tiles` array, not the board resource itself.
+- `GET /api/boards/:id` and `GET /api/boards/by-token/:token` share the same `BoardDetailDto` body shape.
+- Search endpoints reuse `TileListItemDto` and `BoardListItemDto` item shapes rather than inventing search-only payloads.
+- `GET /api/boards/:id/export?format=json` uses `BoardExportDto`; `zip` and `pdf` are not JSON DTOs.
+- Successful `DELETE` / revoke routes return `data: SuccessDto`; resource-creation/update routes return the canonical resource DTO unless the endpoint explicitly uses `ShareLinkCreatedDto`, `ApiKeyCreatedDto`, `BoardTilePlacementDto`, `BoardTileMoveDto`, or `BookmarkCreatedDto`.
 
 ### Public Endpoints
 
@@ -215,9 +440,12 @@ When the UI needs a capability that is also useful to external clients, expose b
 
 - `GET /api/search/tiles`
 - `GET /api/search/boards`
-- `GET /api/search/boards/:id/tiles` is a conditional endpoint: anonymous access is allowed for `public` boards and for `link_shared` boards when a valid share token is presented in request context; authenticated owners/viewers may search boards they can access.
+- `GET /api/search/boards/:id/tiles` is a conditional endpoint: anonymous access is allowed for `public` boards and for `link_shared` boards when a valid `share_token` query parameter is presented; authenticated owners/viewers may search boards they can access.
 
-Public search is limited to `public` content and still respects board access rules. `link_shared` boards are intentionally excluded from search and discovery surfaces.
+Anonymous search is limited to `public` content and still respects board access rules.
+Authenticated global search (`GET /api/search/tiles`, `GET /api/search/boards`) searches the requester's accessible resources via ownership, `public` visibility, and `BoardViewer` access to `private` boards.
+`link_shared` boards are intentionally excluded from global discovery/search for non-owners; token-based access is supported only on the board-scoped endpoint via `share_token`.
+For `GET /api/search/boards/:id/tiles`, a valid bearer key and a valid `share_token` may be combined on the same request: the bearer key contributes `userId`, the token contributes link-share capability, and board access succeeds if either authorized path is sufficient after bearer parsing completes.
 
 ### Private API-Key Endpoints
 
@@ -235,59 +463,9 @@ These `/api/*` Route Handlers use `Authorization: Bearer <api_key>` authenticati
 - `POST /api/tiles`
 - `POST /api/tiles/preview`
 - `PATCH /api/tiles/:id`
-- `DELETE /api/tiles/:id`
-- `POST /api/tiles/:id/duplicate`
-- `POST /api/tiles/:id/restore`
-
-#### Boards
-
-- `GET /api/boards`
-- `GET /api/boards/:id` for owner/viewer reads when anonymous public-read conditions do not apply
-- `POST /api/boards`
-- `PATCH /api/boards/:id`
-- `DELETE /api/boards/:id`
-- `POST /api/boards/:id/restore`
-- `POST /api/boards/:id/tiles`
-- `DELETE /api/boards/:id/tiles/:tileId`
-- `POST /api/boards/:id/tiles/:tileId/move` (body: `{ destination_board_id }`)
-
-#### Sharing
-
-- `GET /api/boards/:id/share-links` (owner-only)
-- `POST /api/boards/:id/share-links` (owner-only; returns the raw share token once in `data.share_token`)
-- `DELETE /api/boards/:id/share-links/:linkId` (owner-only; sets `revoked_at`, row retained for audit)
-- `GET /api/boards/:id/viewers` (owner-only)
-- `POST /api/boards/:id/viewers` (owner-only) for `private` boards only, resolving to an existing user by canonicalized email or username and returning a validation error if no user matches
-- `DELETE /api/boards/:id/viewers/:userId` (owner-only)
-
-#### Bookmarks
-
-- `GET /api/bookmarks` (returns grouped object: `data: { tiles, boards, users }`)
-- `POST /api/bookmarks` (body: `{ type, target_id }`)
-- `DELETE /api/bookmarks/:type/:targetId` (type is `tile`, `board`, or `user`)
-
-#### Trash
-
-- `GET /api/trash` (returns mixed list with a `type` discriminator on each item: `"tile"` or `"board"`)
-- `DELETE /api/trash/tiles/:id` (permanently delete one soft-deleted tile, freeing storage quota immediately)
-- `DELETE /api/trash/boards/:id` (permanently delete one soft-deleted board)
-- `DELETE /api/trash` (permanently delete all soft-deleted items for the requesting user)
-
-#### API keys
-
-- `POST /api/keys` (returns plaintext once in `data.key`)
-- `GET /api/keys`
-- `DELETE /api/keys/:id`
-
-#### Export
-
-- `GET /api/boards/:id/export?format=json|zip|pdf`
-
-#### Cron / operations
-
-- `GET /api/cron/cleanup` — Vercel Cron only supports GET; acceptable here because the operation is idempotent and the endpoint is hardened with `CRON_SECRET` (constant-time comparison), redacted auth logging, `Cache-Control: no-store`, and `X-Robots-Tag: noindex`
-
-### Endpoint Behavior Notes
+- `DELETE /api/tiles/:id` (returns `data: SuccessDto`)
+- `POST /api/tiles/:id/duplicate` (returns `data: TileDetailDto`)
+- `POST /api/tiles/:id/restore` (returns `data: TileDetailDto`)
 
 #### Tile creation
 
@@ -297,42 +475,93 @@ These `/api/*` Route Handlers use `Authorization: Bearer <api_key>` authenticati
 - page URL extraction
 - multi-image extraction with `multi: true`
 
+Request contract:
+- Upload mode uses `multipart/form-data` with file field `file`.
+- Upload mode may include optional form fields `board_id` or `board_hint`.
+- URL mode uses JSON body `{ url, selected_image_url?, board_id?, board_hint?, multi? }`.
+- `url` may point either to a direct image resource or to an HTML page to extract from.
+- `file` and `url` are mutually exclusive.
+- `board_id` and `board_hint` are mutually exclusive.
+- `multi` is allowed only in JSON URL mode and only when `url` resolves to an HTML page; it is invalid for direct-image URLs and file uploads.
+- `selected_image_url` is allowed only when `url` resolves to an HTML page and `multi` is not `true`; it identifies which preview candidate image to save.
+- If `url` resolves to HTML and `selected_image_url` is omitted, the server saves the top-ranked qualifying candidate by default.
+
 Response contract:
-- success responses should keep the same top-level shape across creation modes
-- recommended shape: `data: Tile[]`
+- success responses must keep the same top-level shape across creation modes
+- response shape: `data: TileDetailDto[]`
 - single-image creation returns one tile in the array; `multi: true` returns one element per saved tile
 
-Optional request helpers:
-- `board_id`
-- `board_hint`
-- `multi`
+Preview contract:
+- The first-party UI should use a Server Action for preview/extraction, while `POST /api/tiles/preview` exposes the same behavior to API-key clients without persisting a tile.
+- `POST /api/tiles/preview` accepts JSON body `{ url }`, where `url` must resolve to an HTML page, not a direct image.
+- Success response shape is `data: { images: [{ src, alt, width, height }], page_title, page_url }`.
+- Each returned `images[].src` is a normalized absolute remote image URL, not a persisted asset reference; clients may pass one of those values back as `selected_image_url` to `POST /api/tiles`.
+- Source attribution rule: direct-image ingests store the direct image URL in `source_url`; page ingests store the page URL in `source_url` and the chosen remote image URL in `metadata.extracted_from`.
 
-Multi-image semantics:
-- `multi: true` creation is atomic. If the set of qualifying candidates would exceed the requester's remaining upload quota or storage quota, the server rejects the whole batch (HTTP 429 for upload quota, 413 for storage quota) and saves no tiles. The error payload includes the remaining upload slots and bytes available so the client can narrow the candidate set and retry.
+#### Boards
 
-The first-party UI should use a Server Action for preview/extraction, while `POST /api/tiles/preview` exposes the same behavior to API-key clients without persisting a tile.
+- `GET /api/boards` (query params: `cursor?`, `pageSize?`, `sort?`, `filter?`). `filter` values: `owned` (boards the requester owns), `shared` (boards the requester can access via `BoardViewer` on `private` boards only; excludes `link_shared` token-based access), `all` (`owned` + `shared`, default). `sort` values: `updated_at_desc` (default), `created_at_desc`, `name_asc`, `name_desc`
+- `GET /api/boards/:id` for owner/viewer reads when anonymous public-read conditions do not apply
+- `POST /api/boards`
+- `PATCH /api/boards/:id`
+- `DELETE /api/boards/:id` (returns `data: SuccessDto`)
+- `POST /api/boards/:id/restore` (returns `data: BoardDetailDto`)
+- `POST /api/boards/:id/tiles` (body: `{ tile_id }`; returns `data: BoardTilePlacementDto`; also used for copy-to-board because copy attaches the same owned tile to another board rather than cloning the `Tile` record). Requester must own both the destination board and the tile; if the tile is already on the board, return `409`; enforce a hard limit of 50,000 tiles per board
+- `DELETE /api/boards/:id/tiles/:tileId` (returns `data: SuccessDto`)
+- `POST /api/boards/:id/tiles/:tileId/move` (body: `{ destination_board_id }`; returns `data: BoardTileMoveDto`)
 
-#### Board listing
+#### Sharing
 
-`GET /api/boards` supports `filter` values:
-- `owned`
-- `shared`
-- `all`
+- `GET /api/boards/:id/share-links` (owner-only; default returns active links only, optional query param `include_revoked=true` includes revoked rows)
+- `POST /api/boards/:id/share-links` (owner-only; returns `data: ShareLinkCreatedDto`, including the one-time `share_token` and canonical `share_url`)
+- `DELETE /api/boards/:id/share-links/:linkId` (owner-only; sets `revoked_at`, row retained for audit; returns `data: SuccessDto`)
+- `GET /api/boards/:id/viewers` (owner-only; returns `data: ViewerListItemDto[]`)
+- `POST /api/boards/:id/viewers` (owner-only) for `private` boards only, resolving to an existing user by canonicalized email or username from body `{ identifier: string }`, returning a validation error if no user matches, and returning `data: ViewerListItemDto`
+- `DELETE /api/boards/:id/viewers/:userId` (owner-only; returns `data: SuccessDto`)
 
-`GET /api/boards` supports `sort` values:
-- `updated_at_desc` (default)
-- `created_at_desc`
-- `name_asc`
-- `name_desc`
+#### Bookmarks
 
-`Board.updated_at` must be explicitly bumped whenever tiles are added to, removed from, moved to, or copied to the board. Prisma's `@updatedAt` only fires on direct row updates to the `Board` table, so tile-related `BoardTile` changes require a manual `Board.updated_at = now()` update in the same transaction. Without this, the default `updated_at_desc` sort will not reflect recent tile activity.
+- `GET /api/bookmarks` (returns grouped object: `data: { tiles, boards, users }`)
+- `POST /api/bookmarks` (body: `{ type, target_id }`; returns `data: BookmarkCreatedDto`) — bookmark creation requires direct resource access that does not depend on share-token context, so non-owners cannot bookmark `link_shared` boards or tiles whose only visibility path is a `share_token`
+- `DELETE /api/bookmarks/:type/:targetId` (type is `tile`, `board`, or `user`; returns `data: SuccessDto`)
 
-Board-list cursors must encode the active sort's resume value plus `boardId` as a stable tiebreaker so pagination works correctly across all supported sort modes.
+#### Trash
+
+- `GET /api/trash` (returns mixed list with a `type` discriminator on each item: `"tile"` or `"board"`)
+- `DELETE /api/trash/tiles/:id` (permanently delete one soft-deleted tile, freeing storage quota immediately; returns `data: SuccessDto`)
+- `DELETE /api/trash/boards/:id` (permanently delete one soft-deleted board; returns `data: SuccessDto`)
+- `DELETE /api/trash` (permanently delete all soft-deleted items for the requesting user; returns `data: SuccessDto`)
+
+#### API keys
+
+- `POST /api/keys` (returns plaintext once in `data.key`)
+- `GET /api/keys`
+- `DELETE /api/keys/:id` (returns `data: SuccessDto`)
+
+#### Export
+
+- `GET /api/boards/:id/export?format=json|zip|pdf` — MVP feature; JSON returns `data: BoardExportDto`, while ZIP/PDF return binary bodies
+
+#### Cron / operations
+
+- `GET /api/cron/cleanup` — Vercel Cron only supports GET; acceptable here because the operation is idempotent and the endpoint is hardened with `CRON_SECRET` (constant-time comparison), redacted auth logging, `Cache-Control: no-store`, and `X-Robots-Tag: noindex`
+
+### Endpoint Behavior Notes
+
+#### Tile creation
+
+Tile-creation request, response, and preview contracts are defined above in the private endpoint section and are authoritative for wire format.
+
+Additional behavior note:
+- Tile creation is atomic across storage, DB row creation, and quota accounting: only commit the `Tile` row plus `storage_used` increment after all required object writes and metadata extraction succeed. If any later step fails after object writes begin, perform best-effort synchronous cleanup of the written objects before returning an error; do not leave a successful quota increment or visible `Tile` row behind a failed create.
 
 #### Share-token handling
 
 - `GET /api/boards/:id` and board list responses never return raw share tokens.
 - `GET /api/boards/by-token/:token` performs candidate lookup by `BoardShareLink.token_prefix` and verifies `BoardShareLink.token_hash` in constant time.
+- Revoked share-link rows remain stored for audit/history; default share-link list responses omit them unless `include_revoked=true` is requested.
+- `GET /api/search/boards/:id/tiles` accepts share-token access only via `?share_token=...`; token-bearing requests are never supported on global search endpoints.
+- On conditional public routes, malformed bearer credentials still return `401` before any share-token evaluation; valid bearer credentials may coexist with `share_token` as supplemental board access context.
 - Boards may have multiple active share links; deleting one link invalidates only that token.
 - Share links do not expire automatically; a tokenized board URL remains valid until that specific link is deleted/revoked.
 - If a raw share token is lost, the owner creates a new link rather than retrieving the old token.
@@ -342,13 +571,16 @@ Board-list cursors must encode the active sort's resume value plus `boardId` as 
 - Tile search covers `title` and `caption`.
 - Board search covers `name` and `description`.
 - Anonymous search includes only `public` boards and tiles reachable from `public` boards.
-- `link_shared` boards are intentionally unlisted and excluded from search/discovery.
+- Authenticated global search includes the requester's accessible resources via ownership, `public` visibility, and `BoardViewer` access.
+- `link_shared` boards are intentionally unlisted and excluded from token-less global discovery/search for non-owners.
 - Tiles that are reachable only via `link_shared` boards are not anonymously available through standalone tile endpoints.
-- Board-scoped search must still honor board visibility rules, including valid presented share-token access for `link_shared` boards.
+- Board-scoped search must still honor board visibility rules, including valid `share_token` query-param access for `link_shared` boards.
 
 #### Pagination
 
 List endpoints use cursor pagination with signed cursors.
+Default request params are `cursor` and `pageSize` (default 50, max 100). Board lists additionally accept `sort` and `filter`; search endpoints additionally accept `q`; board-scoped search may also accept `share_token`.
+- Top-level list/search responses use `{ data, next_cursor }`; board detail is the intentional exception where `next_cursor` paginates the embedded `tiles` collection inside `data`.
 
 Board-detail tile cursor payload:
 - `boardId`
@@ -397,6 +629,12 @@ The API is explicitly designed to be friendly to agents and scripted clients:
 - Prisma as the primary ORM.
 - Prisma raw SQL migrations where needed for generated columns and full-text search.
 
+ID strategy:
+- Every primary key in the application database is a UUID string.
+- `User.id` mirrors the Supabase Auth UUID.
+- All app-owned rows (`Tile`, `Board`, `BoardShareLink`, bookmark tables, API keys, etc.) also use UUID primary keys.
+- Seed/test fixtures use fixed deterministic UUID literals so tests exercise the same schema types as production.
+
 ### Core Tables
 
 #### `User`
@@ -413,6 +651,8 @@ Fields:
 - `updated_at`
 
 Notes:
+- `id` is the Supabase Auth UUID and is stored as a UUID-shaped string in Prisma/Postgres.
+- `email` is canonicalized via lowercase + trim and is unique on the canonical form in the app DB.
 - `username` is optional and stored canonicalized to lowercase ASCII; allowed characters are `[a-z0-9_]`, length 3–30. Uniqueness is enforced on the canonical form (case-insensitive unique index or `CITEXT`); `NULL` usernames are allowed and excluded from the uniqueness check. All lookups and invites match against the canonical form.
 - Default storage limit is 100 GB at the product level and is exposed to clients as a configuration-derived constant (for example in `GET /api/me` responses), not as a per-user column.
 
@@ -457,6 +697,7 @@ Fields:
 
 Notes:
 - `image_sizes` stores storage paths, not public URLs.
+- `image_sizes.display` and `bytes_display` are nullable for animated assets; animated formats store `thumbnail` plus `original`, and display contexts fall back to the original asset.
 - `metadata` may include page-derived values such as page title and description.
 - `notes` is owner-only; response serializers must omit it for non-owner viewers, and the search vector never indexes it.
 - Stored image variants do not preserve embedded EXIF/GPS/XMP/IPTC metadata from the original upload.
@@ -481,6 +722,7 @@ Notes:
 - `visibility` is one of `private`, `public`, `link_shared`.
 - Visibility changes via `PATCH /api/boards/:id` trigger side-effects: **any transition *→ `private` auto-revokes all active `BoardShareLink` records** (symmetric across `link_shared → private` and `public → private`); `link_shared → public` leaves share-link rows active but token URLs dormant until visibility returns to `link_shared`; other transitions leave existing share-link and viewer records as-is (dormant or redundant).
 - Share-token access additionally requires `Board.visibility = 'link_shared'` AND `Board.deleted_at IS NULL`; visibility is the primary gate and revocation is belt-and-suspenders.
+- `Board.updated_at` must be explicitly bumped (manual `updated_at = now()` in the same transaction) whenever tiles are added to, removed from, moved to, or copied to the board. Prisma's `@updatedAt` only fires on direct `Board` row updates, not on `BoardTile` changes. Without this, the default `updated_at_desc` sort will not reflect recent tile activity.
 
 #### `BoardShareLink`
 
@@ -498,7 +740,9 @@ Fields:
 
 Notes:
 - `name` is optional and owner-defined for management/UI labeling.
-- raw tokens are never stored; verification uses `token_prefix` candidate lookup plus constant-time compare on `token_hash`.
+- raw token format is `bws_` + 24 random bytes (base64url encoded, ~36 chars total); the raw token is shown only once at link creation time.
+- `token_prefix` stores the first 8 chars after `bws_` for candidate lookup.
+- `token_hash` stores `HMAC-SHA256` of the full raw token using server-side `SHARE_TOKEN_PEPPER`; verification uses candidate lookup plus constant-time compare.
 - active links are rows where `revoked_at IS NULL`.
 
 #### `BoardTile`
@@ -547,6 +791,7 @@ Fields:
 
 Constraint:
 - unique on `(user_id, bookmarked_user_id)`.
+- `user_id` must differ from `bookmarked_user_id` (self-bookmarks are rejected).
 
 #### `ApiKey`
 
@@ -615,6 +860,8 @@ Board lists support server-side sorting by:
 - `name_asc`
 - `name_desc`
 
+`name_asc` and `name_desc` use case-insensitive ordering on `LOWER(Board.name)`; the stored name casing is preserved for display, and `boardId` is the stable tiebreaker in both SQL ordering and cursor payloads.
+
 Manual drag reordering is intentionally deferred to a future enhancement.
 
 ### Search Design
@@ -648,8 +895,9 @@ Rules:
 
 - `storage_used` is tracked on `User`.
 - Tile records store byte sizes for original and derived assets.
-- Quota is incremented after successful object writes.
+- Quota is incremented only in the same database transaction that commits the `Tile` row after all required object writes succeed.
 - Quota is decremented only when purge permanently removes files.
+- If object writes succeed but DB persistence fails, the create flow must synchronously attempt to delete the uploaded objects before returning an error; failed creates must not leave a committed `Tile` row or quota increment behind.
 - A future admin reconciliation path can recompute storage if drift occurs.
 
 ### Key Indexes and Constraints
@@ -681,6 +929,7 @@ Primary/important indexes:
 - Private resources should fail closed.
 - Empty allowlist with `INVITE_ONLY=true` intentionally blocks all signups.
 - `link_shared` is not truly private; possession of the link grants access.
+- Public anonymous routes other than `/api/health` are rate-limited with IP-based throttles in MVP; missing Upstash config is allowed only in `local`/`test` and otherwise fails closed.
 
 ## Recommended Use of This Document
 
