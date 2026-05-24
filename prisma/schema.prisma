@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                   String           @id @db.Uuid
+  email                String           @unique
+  username             String?
+  storage_used         BigInt           @default(0)
+  created_at           DateTime         @default(now())
+  updated_at           DateTime         @updatedAt
+  allowed_emails       AllowedEmail[]   @relation("CreatedBy")
+  api_keys             ApiKey[]
+  boards               Board[]
+  board_bookmarks      BoardBookmark[]
+  board_share_links    BoardShareLink[]
+  board_viewer_invites BoardViewer[]    @relation("InvitedBy")
+  board_viewers        BoardViewer[]    @relation("Viewer")
+  tiles                Tile[]
+  tile_bookmarks       TileBookmark[]
+  media_assets         MediaAsset[]
+  bookmarked_by        UserBookmark[]   @relation("Bookmarked")
+  user_bookmarks       UserBookmark[]   @relation("Bookmarker")
+
+  @@index([username])
+}
+
+model AllowedEmail {
+  id         String   @id @default(uuid()) @db.Uuid
+  email      String   @unique
+  created_by String?  @db.Uuid
+  note       String?
+  created_at DateTime @default(now())
+  creator    User?    @relation("CreatedBy", fields: [created_by], references: [id])
+}
+
+model Tile {
+  id             String                   @id @default(uuid()) @db.Uuid
+  owner_id       String                   @db.Uuid
+  source_url     String?
+  title          String?
+  caption        String?
+  notes          String?                  @db.VarChar(2000)
+  metadata       Json?
+  deleted_at     DateTime?
+  purge_pending  Boolean                  @default(false)
+  created_at     DateTime                 @default(now())
+  updated_at     DateTime                 @updatedAt
+  search_vector  Unsupported("tsvector")? @default(dbgenerated("(setweight(to_tsvector('english'::regconfig, COALESCE(title, ''::text)), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(caption, ''::text)), 'B'::\"char\"))"))
+  visibility     String                   @default("private")
+  cover_media_id String?                  @db.Uuid
+  cover_media    TileMedia?               @relation("TileCover", fields: [cover_media_id], references: [id], onDelete: SetNull)
+  media          TileMedia[]              @relation("TileMedia")
+  board_tiles    BoardTile[]
+  owner          User                     @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  tile_bookmarks TileBookmark[]
+
+  @@index([owner_id])
+  @@index([deleted_at])
+}
+
+model MediaAsset {
+  id                    String      @id @default(uuid()) @db.Uuid
+  owner_id              String      @db.Uuid
+  kind                  String      @default("image") // 'image' | 'animated' | 'svg' (later: 'video')
+  image_hash            String?     @db.VarChar(64)
+  image_sizes           Json
+  width                 Int
+  height                Int
+  bytes_original        BigInt
+  bytes_thumbnail       BigInt
+  bytes_display         BigInt?
+  signed_urls           Json?
+  signed_urls_expire_at DateTime?
+  purge_pending         Boolean     @default(false)
+  created_at            DateTime    @default(now())
+  owner                 User        @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  tile_media            TileMedia[]
+
+  @@unique([owner_id, image_hash])
+  @@index([owner_id])
+  @@index([purge_pending])
+}
+
+model TileMedia {
+  id         String     @id @default(uuid()) @db.Uuid
+  tile_id    String     @db.Uuid
+  asset_id   String     @db.Uuid
+  position   Int
+  created_at DateTime   @default(now())
+  tile       Tile       @relation("TileMedia", fields: [tile_id], references: [id], onDelete: Cascade)
+  asset      MediaAsset @relation(fields: [asset_id], references: [id], onDelete: Restrict)
+  cover_for  Tile[]     @relation("TileCover")
+
+  @@unique([tile_id, asset_id])
+  @@unique([tile_id, position])
+  @@index([asset_id])
+}
+
+model Board {
+  id              String                   @id @default(uuid()) @db.Uuid
+  owner_id        String                   @db.Uuid
+  name            String
+  description     String?
+  visibility      String                   @default("private")
+  deleted_at      DateTime?
+  created_at      DateTime                 @default(now())
+  updated_at      DateTime                 @updatedAt
+  search_vector   Unsupported("tsvector")? @default(dbgenerated("(setweight(to_tsvector('english'::regconfig, COALESCE(name, ''::text)), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(description, ''::text)), 'B'::\"char\"))"))
+  owner           User                     @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  board_bookmarks BoardBookmark[]
+  share_links     BoardShareLink[]
+  board_tiles     BoardTile[]
+  board_viewers   BoardViewer[]
+
+  @@index([owner_id])
+  @@index([deleted_at])
+}
+
+model BoardShareLink {
+  id           String    @id @default(uuid()) @db.Uuid
+  board_id     String    @db.Uuid
+  owner_id     String    @db.Uuid
+  name         String?   @db.VarChar(100)
+  token_prefix String    @db.VarChar(12)
+  token_hash   String
+  created_at   DateTime  @default(now())
+  revoked_at   DateTime?
+  board        Board     @relation(fields: [board_id], references: [id], onDelete: Cascade)
+  owner        User      @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+
+  @@index([token_prefix])
+  @@index([board_id, revoked_at])
+}
+
+model BoardTile {
+  board_id   String   @db.Uuid
+  tile_id    String   @db.Uuid
+  created_at DateTime @default(now())
+  board      Board    @relation(fields: [board_id], references: [id], onDelete: Cascade)
+  tile       Tile     @relation(fields: [tile_id], references: [id], onDelete: Cascade)
+
+  @@id([board_id, tile_id])
+  @@index([board_id, created_at, tile_id])
+}
+
+model BoardViewer {
+  board_id   String   @db.Uuid
+  user_id    String   @db.Uuid
+  invited_by String   @db.Uuid
+  invited_at DateTime @default(now())
+  board      Board    @relation(fields: [board_id], references: [id], onDelete: Cascade)
+  inviter    User     @relation("InvitedBy", fields: [invited_by], references: [id], onDelete: Cascade)
+  viewer     User     @relation("Viewer", fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([board_id, user_id])
+  @@index([board_id])
+  @@index([user_id])
+}
+
+model TileBookmark {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  tile_id    String   @db.Uuid
+  created_at DateTime @default(now())
+  tile       Tile     @relation(fields: [tile_id], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, tile_id])
+  @@index([user_id])
+}
+
+model BoardBookmark {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  board_id   String   @db.Uuid
+  created_at DateTime @default(now())
+  board      Board    @relation(fields: [board_id], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, board_id])
+  @@index([user_id])
+}
+
+model UserBookmark {
+  id                 String   @id @default(uuid()) @db.Uuid
+  user_id            String   @db.Uuid
+  bookmarked_user_id String   @db.Uuid
+  created_at         DateTime @default(now())
+  bookmarked_user    User     @relation("Bookmarked", fields: [bookmarked_user_id], references: [id], onDelete: Cascade)
+  user               User     @relation("Bookmarker", fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, bookmarked_user_id])
+  @@index([user_id])
+}
+
+model ApiKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  key_prefix   String    @db.VarChar(12)
+  key_hash     String
+  name         String
+  last_used_at DateTime?
+  revoked_at   DateTime?
+  created_at   DateTime  @default(now())
+  scopes       String[]  @default(["boards:read", "boards:write", "tiles:read", "tiles:write", "search:read"])
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([key_prefix])
+}

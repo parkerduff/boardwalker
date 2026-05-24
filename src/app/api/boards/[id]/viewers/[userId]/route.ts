@@ -1,0 +1,40 @@
+/**
+ * Single Viewer API Routes
+ *
+ * DELETE /api/boards/:id/viewers/:userId - Revoke viewer access (owner-only)
+ */
+
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth } from '@/lib/auth'
+import { revokeViewer, SharingServiceError } from '@/lib/services/sharing-service'
+import { notFound, badRequest, internalError, handleAuthError } from '@/lib/api/errors'
+
+interface RouteParams {
+  params: Promise<{ id: string; userId: string }>
+}
+
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  const { id: boardId, userId: viewerUserId } = await params
+
+  let user
+  try {
+    const auth = await requireAuth(request, { scope: 'boards:write' })
+    user = auth.user
+  } catch (error) {
+    return handleAuthError(error)
+  }
+
+  try {
+    await revokeViewer(boardId, viewerUserId, user.id)
+    return NextResponse.json({ data: { success: true } })
+  } catch (error) {
+    if (error instanceof SharingServiceError) {
+      if (error.statusCode === 404) {
+        return notFound(error.message)
+      }
+      return badRequest(error.message, [{ code: error.code, message: error.message }])
+    }
+    console.error('Revoke viewer error:', error)
+    return internalError()
+  }
+}

@@ -1,0 +1,432 @@
+'use client'
+
+/**
+ * Global Search
+ *
+ * Header-bar search with dropdown showing top boards + tiles.
+ * Keyboard nav: ArrowUp/Down to navigate, Enter to select, Esc to close.
+ * Cmd+K / Ctrl+K to focus, type to search.
+ *
+ * Visibility:
+ *  - Boards: owned + public + viewer-access
+ *  - Tiles: owned + public + tiles on accessible boards
+ *  (link_shared boards excluded from global search for non-owners)
+ */
+
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+
+interface BoardResult {
+  id: string
+  name: string
+  description: string | null
+  visibility: string
+  tile_count: number
+}
+
+interface TileResult {
+  id: string
+  title: string | null
+  caption: string | null
+  image: {
+    thumbnail_url: string
+  } | null
+}
+
+type SelectableItem =
+  | { type: 'board'; id: string; href: string }
+  | { type: 'tile'; id: string; href: string }
+  | { type: 'view-all'; href: string }
+
+const DEBOUNCE_MS = 300
+const MIN_QUERY_LENGTH = 3
+
+export function GlobalSearch() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const urlQuery = pathname === '/search' ? (searchParams.get('q') ?? '') : ''
+
+  const [query, setQuery] = useState(urlQuery)
+  const [boards, setBoards] = useState<BoardResult[]>([])
+  const [tiles, setTiles] = useState<TileResult[]>([])
+  const [isOpen, setIsOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // Sync input with URL when navigating to /search
+  useEffect(() => {
+    setQuery(urlQuery)
+  }, [urlQuery])
+
+  // Debounced search
+  useEffect(() => {
+    const trimmed = query.trim()
+    if (trimmed.length < MIN_QUERY_LENGTH) {
+      setBoards([])
+      setTiles([])
+      setIsLoading(false)
+      return
+    }
+
+    setIsLoading(true)
+    const controller = new AbortController()
+    const timeout = setTimeout(async () => {
+      try {
+        const [boardsRes, tilesRes] = await Promise.all([
+          fetch(`/api/search/boards?q=${encodeURIComponent(trimmed)}&pageSize=5`, {
+            signal: controller.signal,
+          }),
+          fetch(`/api/search/tiles?q=${encodeURIComponent(trimmed)}&pageSize=5`, {
+            signal: controller.signal,
+          }),
+        ])
+        if (boardsRes.ok) {
+          const data = await boardsRes.json()
+          setBoards(data.data ?? [])
+        }
+        if (tilesRes.ok) {
+          const data = await tilesRes.json()
+          setTiles(data.data ?? [])
+        }
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          console.error('Search error:', err)
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false)
+        }
+      }
+    }, DEBOUNCE_MS)
+
+    return () => {
+      controller.abort()
+      clearTimeout(timeout)
+    }
+  }, [query])
+
+  // Build a flat ordered list of selectable items (matches dropdown render order)
+  const selectableItems = useMemo<SelectableItem[]>(() => {
+    const trimmed = query.trim()
+    const items: SelectableItem[] = []
+    boards.forEach((b) => items.push({ type: 'board', id: b.id, href: `/boards/${b.id}` }))
+    tiles.forEach((t) => items.push({ type: 'tile', id: t.id, href: `/tiles/${t.id}` }))
+    if (trimmed && (boards.length > 0 || tiles.length > 0)) {
+      items.push({ type: 'view-all', href: `/search?q=${encodeURIComponent(trimmed)}` })
+    }
+    return items
+  }, [boards, tiles, query])
+
+  // Reset selection when results change
+  useEffect(() => {
+    setSelectedIndex(0)
+  }, [selectableItems])
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [])
+
+  // Global keyboard shortcuts: Cmd+K to focus
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        inputRef.current?.focus()
+        setIsOpen(true)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  const handleSelect = useCallback(() => {
+    setIsOpen(false)
+    setQuery('')
+  }, [])
+
+  // Input-level keyboard handling: arrow keys, enter, escape
+  const handleInputKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false)
+        inputRef.current?.blur()
+        return
+      }
+
+      if (!isOpen || selectableItems.length === 0) {
+        // Plain Enter on empty/loading state: navigate to /search if query is long enough
+        if (e.key === 'Enter' && query.trim().length >= MIN_QUERY_LENGTH) {
+          e.preventDefault()
+          router.push(`/search?q=${encodeURIComponent(query.trim())}`)
+          setIsOpen(false)
+        }
+        return
+      }
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setSelectedIndex((i) => (i + 1) % selectableItems.length)
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSelectedIndex((i) => (i - 1 + selectableItems.length) % selectableItems.length)
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        const item = selectableItems[selectedIndex]
+        if (item) {
+          router.push(item.href)
+          handleSelect()
+        }
+      }
+    },
+    [isOpen, selectableItems, selectedIndex, query, router, handleSelect]
+  )
+
+  const trimmedLength = query.trim().length
+  const isQueryTooShort = trimmedLength > 0 && trimmedLength < MIN_QUERY_LENGTH
+  const hasResults = boards.length > 0 || tiles.length > 0
+  const showDropdown = isOpen && trimmedLength > 0
+
+  // Helper: position within selectableItems for an item by type+id
+  const indexOfBoard = (id: string) =>
+    selectableItems.findIndex((it) => it.type === 'board' && it.id === id)
+  const indexOfTile = (id: string) =>
+    selectableItems.findIndex((it) => it.type === 'tile' && it.id === id)
+  const indexOfViewAll = () => selectableItems.findIndex((it) => it.type === 'view-all')
+
+  return (
+    <div ref={containerRef} className="relative w-full max-w-xl">
+      <div className="relative group">
+        <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onFocus={() => setIsOpen(true)}
+          onKeyDown={handleInputKeyDown}
+          placeholder="Search boards and tiles..."
+          className="w-full h-10 pl-10 pr-28 text-sm bg-white border border-gray-200 rounded-full shadow-sm hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 transition-all placeholder:text-gray-400"
+          data-testid="global-search-input"
+          role="combobox"
+          aria-expanded={showDropdown}
+          aria-controls="global-search-listbox"
+          aria-autocomplete="list"
+        />
+        {/* Right-side controls: hint, then clear button */}
+        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+          {query.trim() ? (
+            <>
+              <span className="hidden sm:flex items-center gap-1 text-[10px] font-medium text-gray-500">
+                <kbd className="px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded">↵</kbd>
+                <span>to search</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  inputRef.current?.focus()
+                }}
+                aria-label="Clear search"
+                className="flex items-center justify-center w-5 h-5 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-600 transition-colors"
+                data-testid="global-search-clear"
+              >
+                <ClearIcon className="w-3 h-3" />
+              </button>
+            </>
+          ) : (
+            <kbd className="hidden sm:flex items-center gap-0.5 h-5 px-1.5 text-[10px] font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded">
+              ⌘K
+            </kbd>
+          )}
+        </div>
+      </div>
+
+      {showDropdown && (
+        <div
+          id="global-search-listbox"
+          role="listbox"
+          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden z-50"
+          data-testid="global-search-dropdown"
+        >
+          {/* Quick preview indicator */}
+          {hasResults && (
+            <div className="px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-gray-400 bg-gray-50 border-b border-gray-100">
+              Quick preview · Press ↵ Enter for full search
+            </div>
+          )}
+
+          {/* Too-short hint */}
+          {isQueryTooShort && (
+            <div className="px-4 py-6 text-sm text-gray-500 text-center">
+              Type at least {MIN_QUERY_LENGTH} characters to search
+            </div>
+          )}
+
+          {!isQueryTooShort && isLoading && !hasResults && (
+            <div className="px-4 py-6 text-sm text-gray-500 text-center">Searching...</div>
+          )}
+
+          {!isQueryTooShort && !isLoading && !hasResults && (
+            <div className="px-4 py-6 text-sm text-gray-500 text-center">
+              No results for &ldquo;{query.trim()}&rdquo;
+            </div>
+          )}
+
+          {boards.length > 0 && (
+            <div className="py-1">
+              <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                Boards
+              </div>
+              {boards.map((board) => {
+                const idx = indexOfBoard(board.id)
+                const selected = idx === selectedIndex
+                return (
+                  <Link
+                    key={board.id}
+                    href={`/boards/${board.id}`}
+                    onClick={handleSelect}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    role="option"
+                    aria-selected={selected}
+                    className={`flex items-start gap-3 px-3 py-2 transition-colors ${
+                      selected ? 'bg-teal-50' : 'hover:bg-gray-50'
+                    }`}
+                    data-testid={`global-search-board-${board.id}`}
+                  >
+                    <BoardIcon className="w-4 h-4 mt-0.5 text-gray-400 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-gray-900 truncate">
+                          {board.name}
+                        </span>
+                        {board.visibility === 'public' && (
+                          <span className="text-[10px] text-gray-400 px-1 py-0.5 rounded bg-gray-100 shrink-0">
+                            public
+                          </span>
+                        )}
+                      </div>
+                      {board.description && (
+                        <p className="text-xs text-gray-500 truncate">{board.description}</p>
+                      )}
+                      <p className="text-[11px] text-gray-400">
+                        {board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}
+                      </p>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+
+          {tiles.length > 0 && (
+            <div className="py-1 border-t border-gray-100">
+              <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                Tiles
+              </div>
+              {tiles.map((tile) => {
+                const idx = indexOfTile(tile.id)
+                const selected = idx === selectedIndex
+                return (
+                  <Link
+                    key={tile.id}
+                    href={`/tiles/${tile.id}`}
+                    onClick={handleSelect}
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    role="option"
+                    aria-selected={selected}
+                    className={`flex items-start gap-3 px-3 py-2 transition-colors ${
+                      selected ? 'bg-teal-50' : 'hover:bg-gray-50'
+                    }`}
+                    data-testid={`global-search-tile-${tile.id}`}
+                  >
+                    {tile.image?.thumbnail_url ? (
+                      <img
+                        src={tile.image.thumbnail_url}
+                        alt=""
+                        className="w-8 h-8 object-cover rounded shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 bg-gray-100 rounded shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm text-gray-900 truncate">
+                        {tile.title || 'Untitled tile'}
+                      </div>
+                      {tile.caption && (
+                        <p className="text-xs text-gray-500 truncate">{tile.caption}</p>
+                      )}
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+
+          {/* "View all" footer */}
+          {hasResults && query.trim() && (() => {
+            const idx = indexOfViewAll()
+            const selected = idx === selectedIndex
+            return (
+              <Link
+                href={`/search?q=${encodeURIComponent(query.trim())}`}
+                onClick={handleSelect}
+                onMouseEnter={() => setSelectedIndex(idx)}
+                role="option"
+                aria-selected={selected}
+                className={`flex items-center justify-between gap-3 px-4 py-2.5 text-sm border-t border-gray-100 transition-colors ${
+                  selected ? 'bg-teal-50 text-teal-700' : 'text-gray-600 hover:bg-gray-50'
+                }`}
+                data-testid="global-search-view-all"
+              >
+                <span>
+                  View all results for{' '}
+                  <span className="font-medium text-gray-900">&ldquo;{query.trim()}&rdquo;</span>
+                </span>
+                <span className="flex items-center gap-1 text-xs text-gray-400">
+                  <kbd className="px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded text-[10px]">
+                    ↵
+                  </kbd>
+                </span>
+              </Link>
+            )
+          })()}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SearchIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+    </svg>
+  )
+}
+
+function ClearIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+    </svg>
+  )
+}
+
+function BoardIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+    </svg>
+  )
+}

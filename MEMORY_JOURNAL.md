@@ -23,3 +23,18 @@
 **What I learned:**
 - Platform constraints (Vercel Cron = GET-only) can make a technically impure HTTP method the pragmatically correct choice when combined with sufficient hardening and idempotency.
 - Always re-read the live file before patching; stale offsets from prior sessions cause cascading misapplied edits.
+
+## 2026-04-27 00:18 — Fixed board and tile metadata auth mismatch
+
+**What I did:**
+- Updated `src/app/boards/[id]/page.tsx` so both `generateMetadata()` and the page body use `requireBoardAccess`, fixing the browser tab title for authorized private boards.
+- Updated `src/app/tiles/[id]/page.tsx` so both `generateMetadata()` and the page body use `requireTileAccess`, fixing the browser tab title for authorized private tiles.
+- Kept Open Graph/Twitter metadata restricted to public contexts while still returning the real page title for authorized private views.
+
+**What I learned:**
+- The bug came from metadata and page rendering having separate access logic; the title fallback was correct only for anonymous public access, not authenticated viewers.
+- `requireTileAccess()` is sufficient for access gating, but its `accessibleBoards` return value is broader than the tile page UI should show for public tiles, so the page must keep its board-list filtering logic.
+
+**What went wrong and how I fixed it:**
+- My first tile-page refactor reused `accessibleBoards` directly for the visible board chips, which would have exposed private board names for public tiles; I reverted that part and kept the helper only for access gating.
+- One patch landed with stale surrounding context, so I re-read the live files and corrected the flow with smaller follow-up edits.

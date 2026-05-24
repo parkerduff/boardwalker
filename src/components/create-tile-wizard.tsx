@@ -1,0 +1,379 @@
+'use client'
+
+/**
+ * Create Tile Wizard
+ * 
+ * Client-side hash computation for instant duplicate detection
+ */
+
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { useToast } from './toast'
+
+interface Board {
+  id: string
+  name: string
+}
+
+interface CreateTileWizardProps {
+  boards: Board[]
+  preselectedBoardId?: string
+  onClose: () => void
+}
+
+interface DuplicateInfo {
+  existingTileId: string
+  existingTileTitle: string | null
+}
+
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+const MAX_FILE_SIZE = 20 * 1024 * 1024
+
+async function computeHash(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer()
+  const hashBuffer = await crypto.subtle.digest('SHA-256', buffer)
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+export function CreateTileWizard({ boards, preselectedBoardId, onClose }: CreateTileWizardProps) {
+  const router = useRouter()
+  const { toast } = useToast()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [sourceUrl, setSourceUrl] = useState('')
+  const [selectedBoardId, setSelectedBoardId] = useState(preselectedBoardId || '')
+  const [isDragOver, setIsDragOver] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
+  const [duplicateInfo, setDuplicateInfo] = useState<DuplicateInfo | null>(null)
+  const [imageHash, setImageHash] = useState<string | null>(null)
+
+  // Escape to close
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) onClose()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [onClose, isSaving])
+
+  const handleFile = useCallback(async (f: File) => {
+    if (!ACCEPTED_TYPES.includes(f.type)) {
+      toast({ message: 'File type not supported. Use JPEG, PNG, GIF, or WebP.', type: 'error' })
+      return
+    }
+    if (f.size > MAX_FILE_SIZE) {
+      toast({ message: 'File too large. Maximum size is 20MB.', type: 'error' })
+      return
+    }
+
+    // Show form immediately
+    setFile(f)
+    setPreview(URL.createObjectURL(f))
+    setDuplicateInfo(null)
+    if (!title) {
+      setTitle(f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '))
+    }
+
+    // Check for duplicate in background
+    try {
+      const hash = await computeHash(f)
+      setImageHash(hash)
+
+      const res = await fetch('/api/tiles/check-hash', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hash }),
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        if (data.isDuplicate) {
+          setDuplicateInfo({
+            existingTileId: data.existingTile.id,
+            existingTileTitle: data.existingTile.title,
+          })
+        }
+      }
+    } catch (err) {
+      console.error('Duplicate check failed:', err)
+    }
+  }, [title, toast])
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragOver(false)
+    const f = e.dataTransfer.files[0]
+    if (f) handleFile(f)
+  }, [handleFile])
+
+  const handleUseExisting = async () => {
+    if (!duplicateInfo || !selectedBoardId) return
+
+    setIsSaving(true)
+    try {
+      const res = await fetch('/api/tiles/reuse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tile_id: duplicateInfo.existingTileId,
+          board_id: selectedBoardId,
+        }),
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        throw new Error(data.error?.message || 'Failed to add tile')
+      }
+
+      toast({ message: 'Tile added to board!', type: 'success' })
+      onClose()
+      router.refresh()
+    } catch (err) {
+      toast({
+        message: err instanceof Error ? err.message : 'Failed to add tile',
+        type: 'error',
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleCreateNew = async () => {
+    if (!file || !selectedBoardId) return
+
+    setIsSaving(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('board_id', selectedBoardId)
+      if (title.trim()) formData.append('title', title.trim())
+      if (description.trim()) formData.append('caption', description.trim())
+      if (sourceUrl.trim()) formData.append('source_url', sourceUrl.trim())
+      if (imageHash) formData.append('image_hash', imageHash)
+
+      const res = await fetch('/api/tiles', {
+        method: 'POST',
+        body: formData,
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        throw new Error(data.error?.message || 'Failed to create tile')
+      }
+
+      toast({ message: 'Tile created!', type: 'success' })
+      onClose()
+      router.refresh()
+    } catch (err) {
+      toast({
+        message: err instanceof Error ? err.message : 'Failed to create tile',
+        type: 'error',
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b">
+          <h2 className="text-xl font-semibold text-gray-900">Create Tile</h2>
+          <button
+            onClick={onClose}
+            disabled={isSaving}
+            className="text-gray-400 hover:text-gray-600 disabled:opacity-50"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {!file ? (
+            /* Upload View */
+            <div
+              onDragOver={(e) => { e.preventDefault(); setIsDragOver(true) }}
+              onDragLeave={() => setIsDragOver(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`
+                border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-colors
+                ${isDragOver ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'}
+              `}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPTED_TYPES.join(',')}
+                onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+                className="hidden"
+              />
+              <svg className="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <p className="text-lg text-gray-600 mb-2">
+                Drag and drop an image, or <span className="text-blue-600">browse</span>
+              </p>
+              <p className="text-sm text-gray-400">JPEG, PNG, GIF, WebP up to 20MB</p>
+            </div>
+          ) : (
+            /* Form View */
+            <div className="space-y-5">
+              {/* Duplicate Warning */}
+              {duplicateInfo && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                  <div className="flex items-start gap-3">
+                    <svg className="w-5 h-5 text-amber-500 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                    <div className="flex-1">
+                      <p className="font-medium text-amber-800">You&apos;ve uploaded this image before</p>
+                      <p className="text-sm text-amber-700 mt-1">
+                        {duplicateInfo.existingTileTitle
+                          ? `Existing tile: "${duplicateInfo.existingTileTitle}"`
+                          : 'An untitled tile with this image already exists.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Image Preview + Change */}
+              <div className="flex gap-4">
+                <img
+                  src={preview!}
+                  alt="Preview"
+                  className="w-32 h-32 object-cover rounded-lg shadow"
+                />
+                <div className="flex flex-col justify-center">
+                  <p className="text-sm text-gray-500 mb-2">{file.name}</p>
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-sm text-blue-600 hover:text-blue-800"
+                  >
+                    Change image
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPTED_TYPES.join(',')}
+                    onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              {/* Title */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Title <span className="text-gray-400 font-normal">(recommended)</span>
+                </label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Give your tile a title"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  maxLength={200}
+                />
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Description <span className="text-gray-400 font-normal">(recommended)</span>
+                </label>
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Add context or details"
+                  rows={3}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  maxLength={2000}
+                />
+              </div>
+
+              {/* Link */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Link <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <input
+                  type="url"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                  placeholder="https://example.com"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+
+              {/* Board */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Board <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={selectedBoardId}
+                  onChange={(e) => setSelectedBoardId(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                >
+                  <option value="">Select a board...</option>
+                  {boards.map((board) => (
+                    <option key={board.id} value={board.id}>
+                      {board.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        {file && (
+          <div className="flex items-center justify-between px-6 py-4 border-t bg-gray-50">
+            <button
+              onClick={onClose}
+              disabled={isSaving}
+              className="px-4 py-2 text-gray-600 hover:text-gray-900 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <div className="flex gap-3">
+              {duplicateInfo && (
+                <button
+                  onClick={handleUseExisting}
+                  disabled={!selectedBoardId || isSaving}
+                  className="px-5 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 disabled:opacity-50"
+                >
+                  Use existing tile
+                </button>
+              )}
+              <button
+                onClick={handleCreateNew}
+                disabled={!canSave || isSaving}
+                className="px-6 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+              >
+                {isSaving && <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />}
+                {duplicateInfo ? 'Create new tile' : 'Save'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

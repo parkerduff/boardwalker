@@ -56,7 +56,7 @@ Core product objects:
 - Soft-delete tile.
 - Restore tile from trash.
 - Tile detail page with boardless rendering.
-- Tile visibility derived from ownership and board access.
+- Tile visibility inherits from containing boards by default; the owner may independently mark a tile `public` to loosen visibility (e.g. share a single tile from an otherwise private board). Tile visibility never tightens board access, and `link_shared` is not a valid tile visibility.
 - Signed image URLs generated at read time.
 
 ### 3. Image Processing Features
@@ -96,6 +96,7 @@ Core product objects:
 ### 5. Sharing Features
 
 - Public boards viewable without login.
+- Owner-toggleable per-tile public sharing: an owner may mark a single tile `public` (`PATCH /api/tiles/:id` with `{ "visibility": "public" }`) to share that tile anonymously without changing the visibility of any containing board. Tile visibility never tightens board access; toggling back to `private` only restores inheritance.
 - Link-shared boards accessible via high-entropy tokens stored as tracked `BoardShareLink` records; only `token_prefix` + `token_hash` are stored server-side.
 - Boards may have multiple active share links, each with an optional owner-defined name.
 - Link-shared URLs do not expire automatically; each tokenized URL remains valid until the owner deletes/revokes that specific link.
@@ -125,7 +126,10 @@ Core product objects:
 ### 7. API and Automation Features
 
 - Public JSON API for core operations.
-- API key creation, listing, and revocation.
+- Scoped API key creation, listing, and revocation.
+- Default API key scopes support non-destructive integrations (`boards:read`, `boards:write`, `tiles:read`, `tiles:write`, `search:read`) without granting destructive access.
+- Destructive scopes such as `boards:delete` and `tiles:delete` are explicit opt-ins rather than defaults.
+- Permanent delete and other security-sensitive account operations are not part of the public API-key surface.
 - LLM-friendly API behaviors such as:
   - board suggestions when tile placement is omitted
   - optional `board_hint`
@@ -177,7 +181,10 @@ When the UI needs a capability that is also useful to external clients, expose b
 
 - UI mutations use cookie/session auth.
 - Private `/api/*` routes use `Authorization: Bearer <api_key>`.
-- API keys authenticate as the key owner and inherit that user's normal permissions; they do not bypass ownership, visibility, or viewer-grant checks.
+- API keys authenticate as the key owner, but only within the scopes explicitly granted to that key; they do not bypass ownership, visibility, or viewer-grant checks.
+- New API keys default to non-destructive integration scopes (`boards:read`, `boards:write`, `tiles:read`, `tiles:write`, `search:read`).
+- Destructive scopes such as `boards:delete` and `tiles:delete` require explicit opt-in at key creation time and should be visually warned in the UI.
+- Permanent delete, API key lifecycle management via API key, and comparable security-sensitive operations remain session-authenticated or operational-secret-only rather than API-key-authenticated.
 - Public routes allow anonymous access only where explicitly documented, including conditionally public detail reads for `public` boards and tiles reachable from `public` boards.
 - Public Route Handlers that optionally accept API keys use an explicit optional-auth pattern: no `Authorization` header means anonymous access, a valid bearer key authenticates the caller, and a malformed or invalid bearer key returns `401` rather than falling back to anonymous behavior.
 - On conditional public routes that also accept a `share_token` query parameter, authentication is evaluated first: an invalid bearer header is always a hard `401`; a valid bearer key contributes authenticated user context; and a presented `share_token` may be evaluated as a supplemental access path for `link_shared` boards after successful bearer parsing.
@@ -189,7 +196,11 @@ When the UI needs a capability that is also useful to external clients, expose b
 
 - Authorization is enforced server-side only.
 - Ownership and visibility checks are included in every query path.
-- Inaccessible private resources return `404` instead of `403` to avoid leaking existence.
+- API-key-authenticated requests must satisfy both the normal ownership/visibility rules and the key's granted scopes.
+- Missing or invalid credentials return `401`; valid credentials without the required scope return `403`.
+- Board owners can view, edit, delete, export, and share their own boards.
+- `BoardViewer` grants allow authenticated invitees to view private boards shared with them.
+- Public board access never implies mutation rights.
 
 ### API Conventions
 
@@ -199,7 +210,7 @@ When the UI needs a capability that is also useful to external clients, expose b
 - Single-resource reads and writes return `data: { ... }`. Exception: `POST /api/tiles` always returns `data: TileDetailDto[]` (see below).
 - `POST /api/tiles` uses a stable success envelope for both single-create and `multi: true` flows; shape is `data: TileDetailDto[]`, with one element for normal create and multiple elements for multi-save.
 - `POST /api/tiles/preview` returns `data: { images: [{ src, alt, width, height }], page_title, page_url }`.
-- `GET /api/bookmarks` returns a grouped object (`data: { tiles: [...], boards: [...], users: [...] }`) rather than a flat array, since bookmarks span three resource types.
+- `GET /api/bookmarks` returns a grouped object (`data: { tiles, boards, users }`) rather than a flat array, since bookmarks span three resource types.
 - Cursor-based pagination applies to top-level tile/board/search list surfaces; `GET /api/boards/:id` and `GET /api/boards/by-token/:token` are the intentional nested-pagination exception, where the embedded `tiles` subcollection carries its own `next_cursor` field inside `BoardDetailDto`.
 - Standard list/search query params use `cursor` and `pageSize`; search endpoints additionally use `q`, board lists additionally use `sort` and `filter`, board-scoped search additionally accepts `share_token`, and share-link management accepts `include_revoked` where documented.
 - Rate-limit headers on throttled routes:
@@ -356,9 +367,19 @@ type TrashItemDto =
   | ({ type: 'tile'; deleted_at: IsoDateTime } & TileListItemDto)
   | ({ type: 'board'; deleted_at: IsoDateTime } & BoardListItemDto)
 
+type ApiKeyScope =
+  | 'boards:read'
+  | 'boards:write'
+  | 'boards:delete'
+  | 'tiles:read'
+  | 'tiles:write'
+  | 'tiles:delete'
+  | 'search:read'
+
 type ApiKeyListItemDto = {
   id: UUID
   name: string
+  scopes: ApiKeyScope[]
   key_prefix: string
   last_used_at: IsoDateTime | null
   revoked_at: IsoDateTime | null
@@ -434,7 +455,7 @@ DTO serialization rules:
 - `GET /api/oembed` — the `url` query parameter must resolve to an app-origin tile URL (`<APP_ORIGIN>/tiles/:id`); board URLs, share URLs, and foreign URLs are rejected with 404 and are never fetched or resolved
 - `GET /api/users/:id/boards`
 - `GET /api/boards/:id` for `public` boards when called anonymously
-- `GET /api/tiles/:id` when the tile is reachable from at least one `public` board and called anonymously
+- `GET /api/tiles/:id` when called anonymously and either `Tile.visibility = 'public'` or the tile is reachable from at least one `public` board
 
 #### Public search behavior
 
@@ -450,11 +471,6 @@ For `GET /api/search/boards/:id/tiles`, a valid bearer key and a valid `share_to
 ### Private API-Key Endpoints
 
 These `/api/*` Route Handlers use `Authorization: Bearer <api_key>` authentication. Cookie/session auth is reserved for Server Actions in the first-party UI and is not accepted on these private API routes.
-
-#### User profile
-
-- `GET /api/me`
-- `PATCH /api/me`
 
 #### Tiles
 
@@ -532,8 +548,12 @@ Preview contract:
 - `DELETE /api/trash/boards/:id` (permanently delete one soft-deleted board; returns `data: SuccessDto`)
 - `DELETE /api/trash` (permanently delete all soft-deleted items for the requesting user; returns `data: SuccessDto`)
 
-#### API keys
+#### Session-Only Endpoints
 
+These routes require session/cookie authentication and reject API keys. They cover security-sensitive account operations.
+
+- `GET /api/me` — current user profile
+- `PATCH /api/me` — update profile (username)
 - `POST /api/keys` (returns plaintext once in `data.key`)
 - `GET /api/keys`
 - `DELETE /api/keys/:id` (returns `data: SuccessDto`)

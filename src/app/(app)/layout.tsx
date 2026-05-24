@@ -1,0 +1,35 @@
+/**
+ * App Layout
+ *
+ * Persistent shell for authenticated app routes.
+ * Sidebar, header, and search bar stay rendered across navigation.
+ */
+
+import { Suspense } from 'react'
+import { Sidebar } from '@/components/sidebar'
+import { GlobalSearch } from '@/components/global-search'
+
+export default function AppLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <Sidebar />
+      <div className="ml-14">
+        {/* Header with centered global search */}
+        <header className="sticky top-0 z-20 bg-gray-50/80 backdrop-blur-sm border-b border-gray-200">
+          <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-center">
+            <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
+              <GlobalSearch />
+            </Suspense>
+          </div>
+        </header>
+        <main id="main-content" className="max-w-6xl mx-auto py-4 px-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  )
+}
