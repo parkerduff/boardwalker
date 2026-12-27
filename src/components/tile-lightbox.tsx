@@ -180,7 +180,7 @@ export function TileLightbox({
     return true
   }
 
-  const { strip, handlers } = useViewerSwipe(`${tile.id}:${mediaIndex}`, move)
+  const { strip, progress, handlers } = useViewerSwipe(`${tile.id}:${mediaIndex}`, move)
 
   function neighbor(edge: string, key: string, transform: string) {
     const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
@@ -310,6 +310,14 @@ export function TileLightbox({
             <div className="viewer-count hidden" aria-hidden="true">
               {currentIndex + 1}<span />{tiles.length}
             </div>
+            {showCarouselUI && (
+              <div ref={progress} key={tile.id} aria-hidden="true" className="viewer-progress hidden"
+                style={{ columnGap: `min(5px, ${25 / totalMedia}%)` }}>
+                {Array.from({ length: totalMedia }, (_, index) => (
+                  <span key={index} data-offset={index - mediaIndex} />
+                ))}
+              </div>
+            )}
             <div ref={strip} className="viewer-slide relative size-full flex items-center justify-center">
               {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
               {neighbor('down', 'ArrowDown', 'translateY(100%)')}

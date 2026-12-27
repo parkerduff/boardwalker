@@ -273,6 +273,32 @@ select:focus-visible {
 .viewer-tools :focus-visible { outline: 2px solid #60a5fa; }
 @media (width < 48rem) and (pointer: coarse), (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
   .viewer-stage { flex-direction: column; }
+  .viewer-progress {
+    display: flex;
+    justify-content: center;
+    flex: none;
+    z-index: 1;
+    width: 100%;
+    padding: 0 1rem .75rem;
+    background: #090909;
+  }
+  .viewer-progress span {
+    --weight: 0;
+    width: calc(12px + 10px * var(--weight));
+    height: 4px;
+    border-radius: 2px;
+    background: white;
+    opacity: calc(.32 + .64 * var(--weight));
+  }
+  .viewer-progress span[data-offset="0"] { --weight: calc(1 - var(--toward-next, 0) - var(--toward-prev, 0)); }
+  .viewer-progress span[data-offset="1"] { --weight: var(--toward-next, 0); }
+  .viewer-progress span[data-offset="-1"] { --weight: var(--toward-prev, 0); }
+  @media (prefers-reduced-motion: no-preference) {
+    .viewer-progress:not([data-dragging]) span { transition: width 155ms ease-out, opacity 155ms ease-out; }
+  }
+  .viewer-stage > .viewer-slide { width: calc(100% + 8px); }
+  .viewer-slide { padding-inline: 4px; }
+  .viewer-slide > img.absolute { padding-inline: 4px; }
   .viewer-count {
     display: flex;
     align-items: center;

@@ -27,6 +27,7 @@ function sample(start: Drag, delta: number, time: number) {
 
 export function useViewerSwipe(position: string, move: (key: string) => boolean) {
   const strip = useRef<HTMLDivElement>(null)
+  const progress = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const animation = useRef<Animation | null>(null)
   const pending = useRef<Drag | null>(null)
@@ -35,6 +36,12 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
     const track = strip.current
     if (!track) return
     track.style.transform = ''
+    const bars = progress.current
+    if (bars) {
+      delete bars.dataset.dragging
+      bars.style.removeProperty('--toward-next')
+      bars.style.removeProperty('--toward-prev')
+    }
     if (!start.offset || start.reduced) return
     animation.current = track.animate([
       { transform: translate(start.axis, start.offset) },
@@ -57,7 +64,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
     drag.current = null
   }
 
-  return { strip, handlers: {
+  return { strip, progress, handlers: {
     onTouchStart(event: React.TouchEvent<HTMLElement>) {
       if (event.touches.length !== 1 || (window.visualViewport?.scale ?? 1) > 1.01) {
         cancel()
@@ -86,7 +93,14 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       if (start.reduced) return
       const edge = horizontal ? (dx < 0 ? 'right' : 'left') : (dy < 0 ? 'down' : 'up')
       const limit = horizontal ? track.clientWidth : track.clientHeight
-      const offset = track.querySelector(`[data-slide="${edge}"]`)
+      const adjacent = track.querySelector(`[data-slide="${edge}"]`)
+      if (horizontal && progress.current) {
+        const fraction = adjacent ? Math.min(1, Math.abs(delta) / limit) : 0
+        progress.current.dataset.dragging = 'true'
+        progress.current.style.setProperty('--toward-next', String(dx < 0 ? fraction : 0))
+        progress.current.style.setProperty('--toward-prev', String(dx > 0 ? fraction : 0))
+      }
+      const offset = adjacent
         ? Math.sign(delta) * Math.min(limit, Math.abs(delta))
         : 22 * Math.tanh(delta / 185)
       start.offset = offset
