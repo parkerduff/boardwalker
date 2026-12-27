@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Trash View Page
  *
@@ -48,7 +49,7 @@ export default async function TrashPage() {
       <div className="mb-6">
         <h1 className="text-lg font-semibold text-gray-900">Recently Deleted</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Items are permanently deleted after 30 days
+          {isPersonal ? 'Items stay here until you restore or permanently delete them' : 'Items are permanently deleted after 30 days'}
         </p>
       </div>
         {!hasItems ? (

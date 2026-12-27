@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Dashboard Page
  *
@@ -52,7 +53,10 @@ export default async function DashboardPage() {
 async function BoardsSectionAsync({ userId }: { userId: string }) {
   const boards = await db.board.findMany({
     where: {
-      owner_id: userId,
+      OR: isPersonal ? [{ owner_id: userId }] : [
+        { owner_id: userId },
+        { visibility: 'private', board_viewers: { some: { user_id: userId } } },
+      ],
       deleted_at: null,
     },
     orderBy: { updated_at: 'desc' },
@@ -87,6 +91,7 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
         name: board.name,
         description: board.description,
         visibility: board.visibility,
+        invited: board.owner_id !== userId,
         _count: board._count,
         coverUrl: urls?.thumbnail,
         created_at: board.created_at.toISOString(),

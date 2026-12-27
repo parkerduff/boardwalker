@@ -1,5 +1,7 @@
 'use client'
 
+import { usePersonalLibrary } from './library-mode'
+
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { AddMenu } from './add-menu'
 import Link from 'next/link'
@@ -10,13 +12,14 @@ interface Board {
   name: string
   description: string | null
   visibility: string
+  invited?: boolean
   _count: { board_tiles: number }
   coverUrl?: string
   created_at?: string
   updated_at?: string
 }
 
-type VisibilityFilter = 'all' | 'private' | 'public' | 'link_shared'
+type VisibilityFilter = 'all' | 'private' | 'public' | 'link_shared' | 'invited'
 type SortOption = 'updated' | 'created' | 'name' | 'tiles'
 
 // Filter Dropdown Component
@@ -172,6 +175,7 @@ interface BoardsGridProps {
 }
 
 export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: BoardsGridProps) {
+  const personal = usePersonalLibrary()
   const [showAll, setShowAll] = useState(false)
   const [addToBoardId, setAddToBoardId] = useState<string | null>(null)
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all')
@@ -182,7 +186,9 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
     let result = [...boards]
     
     // Filter by visibility
-    if (visibilityFilter !== 'all') {
+    if (visibilityFilter === 'invited') {
+      result = result.filter(b => b.invited)
+    } else if (visibilityFilter !== 'all') {
       result = result.filter(b => b.visibility === visibilityFilter)
     }
     
@@ -210,19 +216,21 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
   // Count boards by visibility for filter badges
   const counts = useMemo(() => ({
     all: boards.length,
+    invited: boards.filter(b => b.invited).length,
     private: boards.filter(b => b.visibility === 'private').length,
     public: boards.filter(b => b.visibility === 'public').length,
     link_shared: boards.filter(b => b.visibility === 'link_shared').length,
   }), [boards])
 
   // Convert boards to format expected by CreateTileWizard
-  const wizardBoards = boards.map(b => ({ id: b.id, name: b.name }))
+  const wizardBoards = boards.filter(b => !b.invited).map(b => ({ id: b.id, name: b.name }))
 
   const filterOptions: { value: VisibilityFilter; label: string }[] = [
     { value: 'all', label: 'All' },
     { value: 'private', label: 'Private' },
     { value: 'public', label: 'Public' },
-    { value: 'link_shared', label: 'Shared' },
+    { value: 'link_shared', label: 'Link only' },
+    { value: 'invited', label: 'Shared with me' },
   ]
 
   const sortOptions: { value: SortOption; label: string }[] = [
@@ -235,16 +243,17 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 mb-6">
-        <h1 className="mr-auto text-3xl font-semibold tracking-tight">Your boards</h1>
+        <h1 className="mr-auto text-3xl font-semibold tracking-tight">{personal ? 'My library' : 'Your boards'}</h1>
         {showFilters && boards.length > 0 && (
           <>
-            <FilterDropdown
-              value={visibilityFilter}
-              onChange={setVisibilityFilter}
-              options={filterOptions}
-              counts={counts}
-            />
-
+            {!personal && (
+              <FilterDropdown
+                value={visibilityFilter}
+                onChange={setVisibilityFilter}
+                options={filterOptions}
+                counts={counts}
+              />
+            )}
             <SortDropdown
               value={sortBy}
               onChange={setSortBy}
@@ -261,7 +270,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
       {/* Empty state for filtered results */}
       {filteredAndSortedBoards.length === 0 && visibilityFilter !== 'all' && (
         <div className="rounded-lg border border-dashed border-gray-200 p-10 text-center">
-          <p className="text-sm text-gray-400">No {visibilityFilter.replace('_', ' ')} boards.</p>
+          <p className="text-sm text-gray-400">No boards match this filter.</p>
         </div>
       )}
 
@@ -290,11 +299,11 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
                 </span>
               </div>
               <p className="text-sm text-stone-500 truncate mt-0.5">
-                <span className="capitalize">{board.visibility === 'link_shared' ? 'Shared' : board.visibility}</span>
-                {board.description && ` · ${board.description}`}
+                {!personal && (board.invited ? 'Shared with me' : board.visibility === 'link_shared' ? 'Link only' : board.visibility === 'public' ? 'Public' : 'Private')}
+                {board.description && (personal ? board.description : ' · ' + board.description)}
               </p>
             </Link>
-            {!board.coverUrl && (
+            {!board.invited && !board.coverUrl && (
               <div className="absolute top-0 w-full aspect-[3/2] grid place-items-center pointer-events-none">
                 <button
                   className="pointer-events-auto text-sm font-medium rounded-full bg-white px-4 py-2 hover:text-teal-700"

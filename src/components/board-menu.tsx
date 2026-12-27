@@ -1,5 +1,7 @@
 'use client'
 
+import { usePersonalLibrary } from './library-mode'
+
 /**
  * Board Menu Component
  * 
@@ -9,6 +11,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from './toast'
+import { BoardViewers } from './board-viewers'
 import { Spinner } from './ui/spinner'
 
 type Visibility = 'private' | 'public' | 'link_shared'
@@ -28,6 +31,7 @@ export function BoardMenu({
   initialDescription,
   initialVisibility,
 }: BoardMenuProps) {
+  const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -87,7 +91,7 @@ export function BoardMenu({
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || null,
-          visibility,
+          visibility: personal ? undefined : visibility,
         }),
       })
       if (!res.ok) throw new Error('Failed to update')
@@ -105,12 +109,11 @@ export function BoardMenu({
     setIsLoadingShare(true)
     try {
       const res = await fetch(`/api/boards/${boardId}/share-links`)
-      if (res.ok) {
-        const data = await res.json()
-        setShareLinks(data.data || [])
-      }
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      setShareLinks(data.data)
     } catch {
-      console.error('Failed to fetch share links')
+      toast({ message: 'Failed to load links', type: 'error' })
     } finally {
       setIsLoadingShare(false)
     }
@@ -144,6 +147,7 @@ export function BoardMenu({
         method: 'DELETE',
       })
       if (!res.ok) throw new Error('Failed to revoke')
+      setNewLinkUrl(null)
       toast({ message: 'Link revoked', type: 'success' })
       fetchShareLinks()
     } catch {
@@ -151,9 +155,13 @@ export function BoardMenu({
     }
   }
 
-  const handleCopyLink = (link: string) => {
-    navigator.clipboard.writeText(link)
-    toast({ message: 'Link copied!', type: 'success' })
+  const handleCopyLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link)
+      toast({ message: 'Link copied!', type: 'success' })
+    } catch {
+      toast({ message: 'Failed to copy link', type: 'error' })
+    }
   }
 
   const handleDelete = async () => {
@@ -163,6 +171,7 @@ export function BoardMenu({
       if (!res.ok) throw new Error('Failed to delete')
       toast({ message: 'Board deleted', type: 'success' })
       router.push('/dashboard')
+      router.refresh()
     } catch {
       toast({ message: 'Failed to delete', type: 'error' })
     } finally {
@@ -187,20 +196,30 @@ export function BoardMenu({
       {isOpen && !showEdit && !showShare && !showDelete && (
         <div className="absolute right-0 top-10 z-50 w-40 bg-white rounded-lg shadow-xl py-1 overflow-hidden">
           <button
-            onClick={() => setShowEdit(true)}
+            onClick={() => {
+              setVisibility(initialVisibility)
+              setName(initialName)
+              setDescription(initialDescription ?? '')
+              setShowEdit(true)
+            }}
             className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
           >
             Edit board
           </button>
-          <button
-            onClick={() => {
-              setShowShare(true)
-              fetchShareLinks()
-            }}
-            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
-          >
-            Share
-          </button>
+          {!personal && (
+            <button
+              onClick={() => {
+                setShowShare(true)
+                setShareLinks([])
+                setNewLinkUrl(null)
+                setNewLinkName('')
+                if (initialVisibility !== 'private') fetchShareLinks()
+              }}
+              className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+            >
+              Share
+            </button>
+          )}
           <button
             onClick={() => setShowDelete(true)}
             className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50"
@@ -238,27 +257,38 @@ export function BoardMenu({
                   className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Visibility</label>
-                <div className="space-y-2">
-                  {(['private', 'public', 'link_shared'] as const).map((v) => (
-                    <label key={v} className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        checked={visibility === v}
-                        onChange={() => setVisibility(v)}
-                        className="accent-teal-600"
-                      />
-                      <span className="text-sm">
-                        {v === 'private' && 'Private — Only you'}
-                        {v === 'public' && 'Public — Anyone'}
-                        {v === 'link_shared' && 'Link only'}
-                      </span>
-                    </label>
-                  ))}
+              {!personal && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Visibility</label>
+                  <div className="space-y-2">
+                    {(['private', 'public', 'link_shared'] as const).map((v) => (
+                      <label key={v} className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          checked={visibility === v}
+                          onChange={() => setVisibility(v)}
+                          className="accent-teal-600"
+                        />
+                        <span className="text-sm">
+                          {v === 'private' && 'Private — You and invited viewers'}
+                          {v === 'public' && 'Public — Anyone'}
+                          {v === 'link_shared' && 'Link only'}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
+            {!personal && visibility !== initialVisibility && (
+              <p className="mt-3 text-sm text-stone-600">
+                {visibility === 'private'
+                  ? 'All share links will be revoked. Previously invited viewers will regain access.'
+                  : visibility === 'public'
+                    ? 'Anyone can view this board. Saved links will work again if you return to Link only.'
+                    : 'Everyone except you needs a share link, including previously invited viewers. Existing active links work again.'}
+              </p>
+            )}
             <div className="flex gap-2 mt-6">
               <button
                 type="submit"
@@ -281,8 +311,8 @@ export function BoardMenu({
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
           <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="text-lg font-medium text-gray-900">Share Links</h3>
-              <button onClick={closeAll} className="text-gray-400 hover:text-gray-600">
+              <h3 className="text-lg font-medium text-gray-900">Share board</h3>
+              <button aria-label="Close sharing" onClick={closeAll} className="text-gray-400 hover:text-gray-600">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -290,15 +320,21 @@ export function BoardMenu({
             </div>
 
             <div className="p-6 overflow-y-auto flex-1">
-              {/* Visibility check */}
-              {visibility !== 'link_shared' && (
-                <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                  <p className="text-sm text-amber-800">
-                    Share links require <strong>Link Shared</strong> visibility. 
-                    Change visibility in Edit to enable sharing.
-                  </p>
-                </div>
-              )}
+              <div className="text-sm text-stone-700 mb-4">
+                {initialVisibility === 'public' ? (
+                  <p>Anyone can view this board without signing in. Saved share links resume if you return to Link only.</p>
+                ) : initialVisibility === 'private' ? (
+                  <p>Only you and invited viewers can open this board. Viewers sign in and find it under Shared with me.</p>
+                ) : (
+                  <p>Anyone with an active link can view this board. Each link works until revoked or you switch to Private.</p>
+                )}
+                {initialVisibility !== 'link_shared' && (
+                  <button onClick={() => handleCopyLink(window.location.origin + '/boards/' + boardId)}
+                    className="mt-3 rounded-md bg-teal-700 px-4 py-2 font-medium text-white">
+                    Copy board URL
+                  </button>
+                )}
+              </div>
 
               {/* New link created */}
               {newLinkUrl && (
@@ -325,7 +361,7 @@ export function BoardMenu({
               )}
 
               {/* Create new link */}
-              {visibility === 'link_shared' && (
+              {initialVisibility === 'link_shared' && (
                 <form onSubmit={handleCreateShareLink} className="flex gap-2 mb-4">
                   <input
                     type="text"
@@ -346,7 +382,7 @@ export function BoardMenu({
               )}
 
               {/* Existing links */}
-              {visibility !== 'link_shared' ? null : isLoadingShare && shareLinks.length === 0 ? (
+              {initialVisibility === 'private' || (initialVisibility === 'public' && !shareLinks.length) ? null : isLoadingShare && shareLinks.length === 0 ? (
                 <p className="text-sm text-gray-500">Loading...</p>
               ) : shareLinks.length === 0 ? (
                 <p className="text-sm text-gray-500">No share links yet. Create one above.</p>
@@ -372,6 +408,7 @@ export function BoardMenu({
                   ))}
                 </div>
               )}
+              <BoardViewers boardId={boardId} active={initialVisibility === 'private'} />
             </div>
           </div>
         </div>
@@ -383,7 +420,7 @@ export function BoardMenu({
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-medium text-gray-900 mb-2">Delete Board</h3>
             <p className="text-sm text-gray-600 mb-4">
-              Are you sure you want to delete &ldquo;{boardName}&rdquo;? This cannot be undone.
+              Move &ldquo;{boardName}&rdquo; to Trash? You can restore it{personal ? ' from Trash' : ' for 30 days'}.
             </p>
             <div className="flex gap-2">
               <button

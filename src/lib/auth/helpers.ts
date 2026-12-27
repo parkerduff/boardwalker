@@ -1,3 +1,4 @@
+import { isPersonal, libraryOwnerId } from '@/lib/personal'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
@@ -48,6 +49,15 @@ export type ApiKeyAuthContext = {
  * Used by generateMetadata + page component to avoid duplicate Supabase calls.
  */
 const getSessionUserCached = cache(async (): Promise<User> => {
+  if (isPersonal) {
+    const owner = await db.user.findUnique({ where: { id: libraryOwnerId } })
+    if (owner) return owner
+    return db.user.upsert({
+      where: { id: libraryOwnerId },
+      create: { id: libraryOwnerId, email: 'library@localhost.invalid' },
+      update: { email: 'library@localhost.invalid' },
+    })
+  }
   // Check for test auth bypass first
   if (isTestAuthBypassEnabled()) {
     const testUserId = env.TEST_USER_ID
@@ -100,6 +110,7 @@ export async function getOptionalSessionUser(): Promise<User | null> {
 }
 
 export async function getCurrentSession() {
+  if (isPersonal) return { user: await requireSessionUser() }
   // Check for test auth bypass first
   if (isTestAuthBypassEnabled()) {
     const testUserId = env.TEST_USER_ID
@@ -356,6 +367,8 @@ async function checkBoardAccess(
     return board
   }
 
+  if (isPersonal) throw new NotFoundError()
+
   if (board.visibility === 'public') {
     return board
   }
@@ -505,6 +518,8 @@ export async function requireTileAccess(
       .filter((b: BoardWithVisibility) => !b.deleted_at)
     return { tile, accessibleBoards }
   }
+
+  if (isPersonal) throw new NotFoundError()
 
   // Check tile-level visibility first (only 'public' grants anonymous access)
   if (tile.visibility === 'public') {

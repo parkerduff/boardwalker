@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Board View Page
  *
@@ -141,7 +142,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   // Don't leak private/link_shared board name/description to unauthorized
   // viewers via metadata. Only public boards are safe to describe without
   // an access check; everything else falls through to a generic title.
-  if (board.visibility !== 'public') {
+  if (isPersonal || board.visibility !== 'public') {
     try {
       const user = await getOptionalSessionUser().catch(() => null)
       await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
@@ -207,7 +208,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
   // For private/link_shared boards: verify access (owner, viewer, or share token)
   let user: Awaited<ReturnType<typeof getOptionalSessionUser>> = null
   let isOwner = false
-  if (board.visibility !== 'public') {
+  if (isPersonal || board.visibility !== 'public') {
     try {
       user = await getOptionalSessionUser()
       // Pass pre-fetched board to avoid duplicate DB query
@@ -231,9 +232,9 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
                 <h1 className="text-3xl tracking-tight font-semibold truncate">
                   {board.name}
                 </h1>
-                <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
-                  {board.visibility}
-                </span>
+                {!isPersonal && <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
+                  {board.visibility === 'link_shared' ? 'Link only' : board.visibility}
+                </span>}
                 <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
               </div>
               {board.description && (
@@ -252,7 +253,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
                 />
               </div>
             )}
-            {board.visibility === 'public' && (
+            {!isPersonal && board.visibility === 'public' && (
               <Suspense fallback={null}>
                 <PublicBoardOwnerControlsAsync
                   boardId={board.id}
@@ -270,7 +271,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
               boardTiles={board.board_tiles}
               boardId={board.id}
               ownerId={board.owner_id}
-              knownIsOwner={board.visibility !== 'public' ? isOwner : undefined}
+              knownIsOwner={isPersonal || board.visibility !== 'public' ? isOwner : undefined}
             />
           </Suspense>
 

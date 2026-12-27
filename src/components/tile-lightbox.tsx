@@ -147,7 +147,9 @@ export function TileLightbox({
   basePath,
 }: TileLightboxProps) {
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
-  const tile = tiles[currentIndex]
+  const current = tiles[currentIndex]
+  const [titles, setTitles] = useState<Record<string, string | null>>({})
+  const tile = current.id in titles ? { ...current, title: titles[current.id] } : current
   const [showDetails, setShowDetails] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -426,9 +428,9 @@ export function TileLightbox({
             {/* Menu on image - mobile only */}
             <div className="absolute top-3 right-3 md:hidden">
               {isOwner ? (
-                <TileMenu tileId={tile.id} currentBoardId={boardId} />
+                <TileMenu key={tile.id} tileId={tile.id} currentBoardId={boardId} />
               ) : (
-                <TileViewerMenu tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
+                <TileViewerMenu key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
               )}
             </div>
           </div>
@@ -463,6 +465,7 @@ export function TileLightbox({
                   <InlineEditable
                     tileId={tile.id}
                     field="title"
+                    onSave={title => setTitles(previous => ({ ...previous, [tile.id]: title }))}
                     value={tile.title}
                     placeholder="Add a title..."
                     className="text-lg font-medium text-[--color-text-primary]"
@@ -476,9 +479,9 @@ export function TileLightbox({
               {/* Menu in text panel - desktop only */}
               <div className="shrink-0 hidden md:block">
                 {isOwner ? (
-                  <TileMenu tileId={tile.id} currentBoardId={boardId} />
+                  <TileMenu key={tile.id} tileId={tile.id} currentBoardId={boardId} />
                 ) : (
-                  <TileViewerMenu tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
+                  <TileViewerMenu key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
                 )}
               </div>
             </div>
