@@ -150,6 +150,15 @@ html:not([data-titles]) .gallery-title { display: none; }
     @media (width < 48rem) { margin-inline: -0.5rem; }
     @media (width < 600px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  /* Masonry has no predictable row boundaries until metadata arrives.
+     Reserve the gallery area without drawing cards that would move. */
+  &[data-awaiting-ratios] {
+    min-height: 60svh;
+    background: linear-gradient(to bottom, var(--color-stone-100), transparent);
+    border-top: 2px solid var(--color-stone-200);
+  }
+  &[data-awaiting-ratios] > li { display: none; }
+
   &.gallery-grid > li {
     grid-row: 1;
     grid-column: var(--phone);
@@ -183,6 +192,13 @@ html:not([data-titles]) .gallery-title { display: none; }
 
 @media (min-width: 48rem) {
   .home-all { border-radius: 99px; background: #0000000a; }
+}
+/* Reserve one optional description line before board metadata arrives. */
+.board-header { min-height: 4.75rem; }
+.board-header[data-owner] { min-height: 6rem; }
+@media (width >= 48rem) {
+  .board-header { min-height: 3.75rem; }
+  .board-header[data-owner] { min-height: 5rem; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   main:has(.board-header) { padding-top: 0; }
