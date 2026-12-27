@@ -7,6 +7,7 @@
  * Uses the existing POST /api/tiles endpoint.
  */
 
+import { MAX_FILE_SIZE } from '@/lib/ingest/image-limits'
 import { useState, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from './toast'
@@ -26,7 +27,6 @@ interface UploadDropzoneProps {
 }
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
-const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
 
 export function UploadDropzone({ 
   boardId, 
@@ -50,7 +50,7 @@ export function UploadDropzone({
       return 'File type not supported. Use JPEG, PNG, GIF, or WebP.'
     }
     if (file.size > MAX_FILE_SIZE) {
-      return 'File too large. Maximum size is 20MB.'
+      return 'File too large. Maximum size is 50 MiB.'
     }
     return null
   }
@@ -217,7 +217,7 @@ export function UploadDropzone({
             <span className="font-medium text-blue-600">Click to upload</span> or drag and drop
           </p>
           <p className="mt-1 text-xs text-gray-500">
-            JPEG, PNG, GIF, WebP up to 20MB
+            JPEG, PNG, GIF, WebP up to 50 MiB
           </p>
         </>
       )}

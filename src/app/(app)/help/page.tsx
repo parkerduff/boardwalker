@@ -5,7 +5,7 @@ import { isPersonal } from '@/lib/personal'
  * FAQ and documentation for using Boardwalker.
  */
 
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,7 +37,7 @@ export default function HelpPage() {
             <div className="space-y-3 text-gray-700">
               <p><strong>Upload an image:</strong> On your phone, tap + to pick a photo. On desktop, choose Add → New tile in Library, then drop an image or browse your files.</p>
               <p><strong>Source link:</strong> Use the optional Link field to save the original URL with your image.</p>
-              <p><strong>Supported formats:</strong> JPEG, PNG, GIF, and WebP up to 20MB.</p>
+              <p><strong>Supported formats:</strong> JPEG, PNG, GIF, and WebP up to 50 MiB. Boardwalker compresses large still images to 10 MiB or less before saving.</p>
             </div>
           </section>
 

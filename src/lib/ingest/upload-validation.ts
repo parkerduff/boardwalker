@@ -4,7 +4,7 @@
  * Validates uploaded/fetched images with security requirements:
  * - Magic bytes validation (file signature)
  * - SVG rejection (XSS vector)
- * - Max file size: 20MB
+ * - Max file size: 50 MiB
  * - Max pixel dimensions: 16384 x 16384
  * - Fail-early: read headers before full decode
  * - EXIF/GPS/XMP/IPTC metadata stripping
@@ -12,9 +12,11 @@
  */
 
 import sharp from 'sharp'
+import { MAX_FILE_SIZE, MAX_STILL_SIZE } from './image-limits'
+
+export { MAX_FILE_SIZE } from './image-limits'
 
 // Size limits
-export const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
 export const MAX_DIMENSION = 16384 // 16384 x 16384 max
 export const MAX_ANIMATED_FRAMES = 500
 export const MAX_ANIMATED_DURATION_MS = 30_000 // 30 seconds
@@ -264,11 +266,42 @@ export async function validateImage(buffer: Buffer, declaredMime?: string): Prom
   return { buffer, metadata }
 }
 
+// Encode each attempt from the source so retries never compound quality loss.
+async function encodeStill({ buffer, metadata }: ValidatedImage) {
+  const longestSide = Math.max(metadata.width, metadata.height)
+  // WebP supports at most 16383 pixels on either axis.
+  const webpLimit = 16383
+  let edge = longestSide
+  let quality = 95
+  while (true) {
+    const keepPng = metadata.format === 'png' && quality === 95
+    const jpeg = metadata.format === 'jpeg'
+    if (!jpeg && !keepPng) edge = Math.min(edge, webpLimit)
+
+    const image = sharp(buffer).rotate()
+    if (edge < longestSide) image.resize(edge, edge, { fit: 'inside' })
+    if (keepPng) image.png()
+    else if (jpeg) image.jpeg({ quality })
+    else image.webp({ quality })
+
+    const result = await image.toBuffer({ resolveWithObject: true })
+    if (result.data.length <= MAX_STILL_SIZE) return result
+
+    if (quality > 80) {
+      quality -= 5
+    } else {
+      // Bytes roughly scale with pixel count. Leave room for encoding overhead.
+      const ratio = Math.sqrt(MAX_STILL_SIZE / result.data.length)
+      edge = Math.max(1, Math.floor(edge * ratio * 0.95))
+    }
+  }
+}
+
 /**
  * Generate image variants with metadata stripping:
  * - thumbnail: 400px max dimension, WebP
  * - display: 1600px max dimension, WebP (null for animated)
- * - original: metadata-stripped, original format preserved
+ * - original: metadata-stripped, size-limited for still images
  */
 export async function generateVariants(validated: ValidatedImage): Promise<ImageVariants> {
   const { buffer, metadata } = validated
@@ -290,42 +323,10 @@ export async function generateVariants(validated: ValidatedImage): Promise<Image
       .toBuffer()
   }
 
-  // Generate metadata-stripped original.
-  //
-  // For static images `.rotate()` applies EXIF orientation, which physically
-  // swaps width/height for orientations 5-8 (portrait phone photos). We must
-  // persist the *post-rotation* dimensions, otherwise downstream layout
-  // (masonry, <img width/height>, oEmbed aspect math) renders the wrong
-  // aspect ratio. Capture sharp's output info instead of re-using the
-  // pre-rotation `metadata.width/height`.
-  let original: Buffer
-  let outputWidth = metadata.width
-  let outputHeight = metadata.height
-  if (metadata.animated) {
-    // Animated path doesn't call .rotate(); dims stay the same as input.
-    original = await sharp(buffer, { animated: true }).toBuffer()
-  } else {
-    const sharpInstance = sharp(buffer).rotate()
-
-    let result: { data: Buffer; info: sharp.OutputInfo }
-    switch (metadata.format) {
-      case 'jpeg':
-        result = await sharpInstance.jpeg({ quality: 95 }).toBuffer({ resolveWithObject: true })
-        break
-      case 'png':
-        result = await sharpInstance.png().toBuffer({ resolveWithObject: true })
-        break
-      case 'webp':
-        result = await sharpInstance.webp({ quality: 95 }).toBuffer({ resolveWithObject: true })
-        break
-      default:
-        // Convert others to webp for safety
-        result = await sharpInstance.webp({ quality: 95 }).toBuffer({ resolveWithObject: true })
-    }
-    original = result.data
-    outputWidth = result.info.width
-    outputHeight = result.info.height
-  }
+  // The encoded dimensions include EXIF rotation and any final downscaling.
+  const { data: original, info } = metadata.animated
+    ? await sharp(buffer, { animated: true }).toBuffer({ resolveWithObject: true })
+    : await encodeStill(validated)
 
   return {
     thumbnail,
@@ -333,8 +334,9 @@ export async function generateVariants(validated: ValidatedImage): Promise<Image
     original,
     metadata: {
       ...metadata,
-      width: outputWidth,
-      height: outputHeight,
+      width: info.width,
+      height: metadata.animated ? metadata.height : info.height,
+      format: info.format,
       bytesOriginal: original.length,
     },
   }

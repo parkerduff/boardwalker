@@ -42,11 +42,11 @@ describe('gallery gestures', () => {
 
 it('stacks in the shortest column with room for optional titles', () => {
   const ratios = [2, 0.5, 1, 1]
-  expect(masonryStyles(ratios, false)[2]).toMatchObject({
-    '--phone': 2, '--phone-top': 'calc(50% + 0.375rem)', '--wide': 3, '--desktop': 3,
+  expect(masonryStyles(ratios)[2]).toMatchObject({
+    '--phone': 2, '--phone-top': 'calc(50% + 1 * var(--gallery-gap))', '--wide': 3, '--desktop': 3,
   })
-  expect(masonryStyles(ratios, true)[3]).toMatchObject({
-    '--phone': 2, '--phone-top': 'calc(150% + 3.75rem)', '--wide': 2, '--desktop': 4,
+  expect(masonryStyles(ratios)[3]).toMatchObject({
+    '--phone': 2, '--phone-top': 'calc(150% + 2 * var(--gallery-gap))', '--wide': 2, '--desktop': 4,
   })
 })
 
@@ -86,4 +86,10 @@ describe('viewer image lifecycle', () => {
     expect(viewerImage(failed.status, false).request).toBe(false)
     expect(viewerImage(failed.status, true).request).toBe(true)
   })
+})
+
+it('reserves each image ratio before its signed cover arrives', () => {
+  expect(masonryStyles([0.5, 1, 2])).toMatchObject([
+    { '--ratio': 2 }, { '--ratio': 1 }, { '--ratio': 0.5 },
+  ])
 })
