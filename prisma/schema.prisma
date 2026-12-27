@@ -44,6 +44,7 @@ model Tile {
   id             String                   @id @default(uuid()) @db.Uuid
   owner_id       String                   @db.Uuid
   source_url     String?
+  product_url    String?
   title          String?
   caption        String?
   notes          String?                  @db.VarChar(2000)
@@ -124,6 +125,7 @@ model Board {
 
   @@index([owner_id])
   @@index([deleted_at])
+  @@index([updated_at, id])
   @@index([search_vector], type: Gin)
 }
 

@@ -2,7 +2,7 @@ import type { BoardTileModel } from './board-service'
 import { cachedUrls, signAssets, type SignedUrls } from './signed-urls'
 
 type GalleryTile = Pick<BoardTileModel['tile'],
-  'id' | 'title' | 'caption' | 'notes' | 'source_url' | '_count'> & {
+  'id' | 'title' | 'caption' | 'notes' | 'source_url' | 'product_url' | '_count'> & {
   cover_media?: {
     asset: Omit<NonNullable<BoardTileModel['tile']['cover_media']>['asset'], 'bytes_display'>
   } | null
@@ -41,6 +41,7 @@ export async function galleryTiles(tiles: GalleryTile[], owner: boolean | Promis
         caption: tile.caption,
         notes: isOwner ? tile.notes : null,
         sourceUrl: tile.source_url,
+        productUrl: tile.product_url ?? null,
         mediaCount: tile._count?.media ?? 1,
         image_width: asset?.width ?? 1,
         image_height: asset?.height ?? 1,

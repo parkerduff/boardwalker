@@ -44,6 +44,7 @@ export type TileListItemDto = {
   title: string | null
   caption: string | null
   source_url: string | null
+  product_url?: string | null
   visibility: Visibility
   image: TileImageDto
   /**

@@ -14,8 +14,7 @@ import { redirect } from 'next/navigation'
 import { BoardTilesView, LibrarySelection } from '@/components/board-tiles-view'
 import { db } from '@/lib/db/client'
 import { galleryTiles } from '@/lib/services/gallery-tiles'
-import { signAssets } from '@/lib/services/signed-urls'
-import { listDashboardBoards } from '@/lib/services/board-service'
+import { dashboardCounts, dashboardPage } from '@/lib/services/dashboard-boards'
 import { BoardsGrid } from '@/components/boards-grid'
 import { BoardsSectionSkeleton, LibrarySkeleton as GallerySkeleton } from './loading'
 
@@ -62,24 +61,8 @@ export default async function DashboardPage({ searchParams }: {
 // -----------------------------------------------------------------------------
 
 async function BoardsSectionAsync({ userId }: { userId: string }) {
-  const boards = await listDashboardBoards(userId)
-
-  const urls = await signAssets(boards.flatMap(board =>
-    board.asset_id ? [{ ...board, id: board.asset_id }] : []
-  ))
-  const boardsWithPreviews = boards.map(board => ({
-    id: board.id,
-    name: board.name,
-    description: board.description,
-    visibility: board.visibility,
-    invited: board.owner_id !== userId,
-    _count: { board_tiles: Number(board.tile_count) },
-    coverUrl: board.asset_id ? urls.get(board.asset_id)?.thumbnail : undefined,
-    created_at: board.created_at.toISOString(),
-    updated_at: board.updated_at.toISOString(),
-  }))
-
-  return <BoardsGrid boards={boardsWithPreviews} />
+  const [initial, counts] = await Promise.all([dashboardPage(userId), dashboardCounts(userId)])
+  return <BoardsGrid initial={initial} counts={counts} />
 }
 
 // -----------------------------------------------------------------------------
@@ -119,6 +102,7 @@ async function LibraryTilesAsync({ userId, filter, sort, page, selected }: {
       caption: true,
       notes: true,
       source_url: true,
+      product_url: true,
       _count: { select: { media: true } },
       cover_media: {
         select: {

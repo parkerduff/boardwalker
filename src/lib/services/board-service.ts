@@ -35,47 +35,6 @@ export interface BoardModel {
   updated_at: Date
 }
 
-type DashboardBoard = Omit<BoardModel, 'deleted_at'> & {
-  tile_count: bigint
-  asset_id: string | null
-  signed_urls: unknown
-  signed_urls_expire_at: Date | null
-  image_sizes: unknown
-}
-
-export function listDashboardBoards(userId: string) {
-  // Prisma's nested take: 1 transfers every placement before trimming per board.
-  // Count and rank only live tiles on the selected boards, then join the winning assets.
-  return db.$queryRaw<DashboardBoard[]>`
-    WITH recent AS (
-      SELECT id, owner_id, name, description, visibility, created_at, updated_at
-      FROM "Board" b
-      WHERE deleted_at IS NULL AND (
-        owner_id = ${userId}::uuid
-        ${isPersonal ? Prisma.empty : Prisma.sql`OR (visibility = 'private' AND EXISTS (
-          SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = ${userId}::uuid
-        ))`}
-      )
-      ORDER BY updated_at DESC, id DESC
-      LIMIT 50
-    ), covers AS (
-      SELECT DISTINCT ON (bt.board_id) bt.board_id, t.cover_media_id,
-             count(*) OVER (PARTITION BY bt.board_id) AS tile_count
-      FROM recent r
-      JOIN "BoardTile" bt ON bt.board_id = r.id
-      JOIN "Tile" t ON t.id = bt.tile_id AND t.deleted_at IS NULL
-      ORDER BY bt.board_id, bt.is_cover DESC, bt.created_at, bt.tile_id
-    )
-    SELECT r.*, coalesce(c.tile_count, 0) AS tile_count,
-           a.id AS asset_id, a.signed_urls, a.signed_urls_expire_at, a.image_sizes
-    FROM recent r
-    LEFT JOIN covers c ON c.board_id = r.id
-    LEFT JOIN "TileMedia" m ON m.id = c.cover_media_id
-    LEFT JOIN "MediaAsset" a ON a.id = m.asset_id
-    ORDER BY r.updated_at DESC, r.id DESC
-  `
-}
-
 export interface BoardWithTileCount extends BoardModel {
   _count?: {
     board_tiles: number
@@ -96,6 +55,7 @@ export interface BoardTileModel {
     id: string
     owner_id: string
     source_url: string | null
+    product_url?: string | null
     title: string | null
     caption: string | null
     notes: string | null
@@ -159,6 +119,7 @@ export interface ListBoardsOptions {
   cursor?: string
   pageSize?: number
   sort?: BoardSortOrder
+  query?: string
   filter?: BoardFilter
 }
 
@@ -342,7 +303,7 @@ export async function getBoardDetail(
              a.image_sizes, a.signed_urls, a.signed_urls_expire_at,
              (SELECT count(*)::int FROM "TileMedia" WHERE tile_id = page.id) AS media_count
       FROM (
-        SELECT bt.created_at AS placed_at, t.id, t.owner_id, t.source_url, t.title,
+        SELECT bt.created_at AS placed_at, t.id, t.owner_id, t.source_url, t.product_url, t.title,
                t.caption, t.notes, t.visibility, t.created_at, t.updated_at, t.cover_media_id
         FROM "BoardTile" bt
         JOIN "Tile" t ON t.id = bt.tile_id AND t.deleted_at IS NULL
@@ -522,7 +483,8 @@ export async function listUserBoards(
   const filter = isPersonal ? 'owned' : options?.filter ?? 'owned'
 
   // Cursor is scoped to userId + sort + filter to prevent replay across different list modes
-  const cursorScope = `${userId}:${sort}:${filter}`
+  const query = options?.query?.trim()
+  const cursorScope = `${userId}:${sort}:${filter}` + (query ? ':' + query : '')
 
   // Parse and validate signed cursor if provided
   let cursorBoardId: string | undefined
@@ -556,6 +518,11 @@ export async function listUserBoards(
               { visibility: 'private', board_viewers: { some: { user_id: userId } } },
             ],
           }
+
+  if (query) {
+    // Prisma contains uses LIKE. Treat wildcard characters in board names literally.
+    baseWhere.name = { contains: query.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' }
+  }
 
   // Build orderBy and keyset condition based on sort
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -630,27 +597,17 @@ export async function listUserBoards(
     ? { AND: [baseWhere, keysetCondition] }
     : baseWhere
 
-  const boards = await db.board.findMany({
-    where: whereClause,
-    orderBy,
-    take: pageSize + 1,
-    include: {
-      _count: {
-        select: {
-          board_tiles: {
-            where: {
-              tile: {
-                deleted_at: null,
-              },
-            },
-          },
-        },
-      },
-    },
-  })
-
-  const hasMore = boards.length > pageSize
-  if (hasMore) boards.pop()
+  // Prisma's nested _count aggregates all placements before applying take.
+  const page = await db.board.findMany({ where: whereClause, orderBy, take: pageSize + 1 })
+  const hasMore = page.length > pageSize
+  if (hasMore) page.pop()
+  const counts = page.length ? await db.boardTile.groupBy({
+    by: ['board_id'],
+    where: { board_id: { in: page.map(board => board.id) }, tile: { deleted_at: null } },
+    _count: true,
+  }) : []
+  const totals = new Map(counts.map(row => [row.board_id, row._count]))
+  const boards = page.map(board => ({ ...board, _count: { board_tiles: totals.get(board.id) ?? 0 } }))
 
   // Generate signed next cursor scoped to userId + sort + filter
   const nextCursor = createNextCursor(boards, {

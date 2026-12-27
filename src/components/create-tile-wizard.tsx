@@ -11,6 +11,7 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { acceptedImageTypes } from './use-tile-picker'
 import { Sheet } from './ui/sheet'
+import { useOwnedBoards } from './use-owned-boards'
 import { useToast } from './toast'
 
 interface Board {
@@ -46,8 +47,14 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const [preview, setPreview] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [productUrl, setProductUrl] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
-  const [selectedBoardId, setSelectedBoardId] = useState(preselectedBoardId || '')
+  const choices = useOwnedBoards()
+  const [selected, setSelected] = useState<Board | undefined>(() =>
+    preselectedBoardId ? boards.find(board => board.id === preselectedBoardId)
+      ?? { id: preselectedBoardId, name: 'Current board' } : undefined)
+  const selectedBoardId = selected?.id ?? ''
+  const options = choices.loading && !choices.query && !choices.boards.length ? boards : choices.boards
   const [isDragOver, setIsDragOver] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
@@ -165,6 +172,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
       formData.append('board_id', selectedBoardId)
       if (title.trim()) formData.append('title', title.trim())
       if (description.trim()) formData.append('caption', description.trim())
+      if (productUrl.trim()) formData.append('product_url', productUrl.trim())
       if (sourceUrl.trim()) formData.append('source_url', sourceUrl.trim())
       if (imageHash) formData.append('image_hash', imageHash)
 
@@ -324,7 +332,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
               {/* Link */}
               <div>
                 <label htmlFor="upload-link" className="block text-sm font-medium text-gray-700 mb-1">
-                  Link <span className="text-gray-400 font-normal">(optional)</span>
+                  Source URL <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
                 <input
                   id="upload-link"
@@ -336,24 +344,48 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                 />
               </div>
 
+              <div>
+                <label htmlFor="upload-product" className="block text-sm font-medium text-gray-700 mb-1">
+                  Product URL <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <input id="upload-product" type="url" maxLength={2000}
+                  value={productUrl} onChange={event => setProductUrl(event.target.value)}
+                  placeholder="https://store.example.com/product"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+              </div>
+
               {/* Board */}
               <div>
                 <label htmlFor="upload-board" className="block text-sm font-medium text-gray-700 mb-2">
                   Board <span className="text-red-500">*</span>
                 </label>
+                <input type="search" aria-label="Find a board" placeholder="Find a board"
+                  className="mb-2 h-11 w-full rounded-lg border border-gray-300 px-4"
+                  value={choices.query} onChange={event => choices.search(event.target.value)} />
                 <select
                   id="upload-board"
                   value={selectedBoardId}
-                  onChange={(e) => setSelectedBoardId(e.target.value)}
+                  onChange={(e) => setSelected(options.find(board => board.id === e.target.value))}
                   className="w-full rounded-lg border border-gray-300 px-4 py-2"
                 >
-                  <option value="">Select a board...</option>
-                  {boards.map((board) => (
+                  <option value="">{choices.loading && !options.length ? 'Loading boards…' : 'Select a board...'}</option>
+                  {selected && !options.some(board => board.id === selected.id) && (
+                    <option value={selected.id}>{selected.name}</option>
+                  )}
+                  {options.map((board) => (
                     <option key={board.id} value={board.id}>
                       {board.name}
                     </option>
                   ))}
                 </select>
+                {choices.query && !choices.loading && !choices.failed && !options.length && (
+                  <p role="status">No matching boards</p>
+                )}
+                {(choices.next || choices.failed) && (
+                  <button type="button" className="min-h-11" disabled={choices.loading} onClick={choices.more}>
+                    {choices.failed ? 'Couldn’t load boards. Retry' : choices.loading ? 'Loading…' : 'More boards'}
+                  </button>
+                )}
               </div>
             </div>
           )}

@@ -19,6 +19,7 @@ interface Tile {
   title: string | null
   caption: string | null
   sourceUrl: string | null
+  productUrl?: string | null
   notes?: string | null
   pending?: Promise<{ thumbnailUrl: string | null; displayUrl: string | null }>
   thumbnailUrl: string | null

@@ -100,16 +100,16 @@ async function Summary({ boards, tiles }: { boards: Boards; tiles: Tiles }) {
 
 async function BoardGroup({ query, results }: { query: string; results: Boards }) {
   const page = await results
-  if (!page) return <BoardResults query={query} initial={[]} offset={0} />
-  const { boards, next_offset } = page
-  return <BoardResults query={query} initial={boards} offset={next_offset} />
+  if (!page) return <BoardResults query={query} initial={[]} cursor="" />
+  const { boards, next_cursor } = page
+  return <BoardResults query={query} initial={boards} cursor={next_cursor ?? null} />
 }
 
 async function TileGroup({ query, results }: { query: string; results: Tiles }) {
   const page = await results
-  if (!page) return <TileResults query={query} initial={[]} offset={0} />
-  const { tiles, next_offset } = page
-  return <TileResults query={query} offset={next_offset} initial={tiles.map(({ id, title, image }) => ({
+  if (!page) return <TileResults query={query} initial={[]} cursor="" />
+  const { tiles, next_cursor } = page
+  return <TileResults query={query} cursor={next_cursor ?? null} initial={tiles.map(({ id, title, image }) => ({
     id, title, image: image ? { thumbnail_url: image.thumbnail_url } : null,
   }))} />
 }

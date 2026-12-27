@@ -13,7 +13,7 @@ export function TilePhotos({ media, initialId, title }: TilePhotosProps) {
   const [selected, setSelected] = useState(initialId)
   const active = media.find(item => item.id === selected) ?? media[0]
   return (
-    <figure className="min-w-0 lg:sticky lg:top-20">
+    <figure className="min-w-0">
       <div className="max-md:-mx-4 bg-stone-100 md:rounded-2xl overflow-hidden">
         <img src={active.display_url || active.original_url} alt={title || 'Tile image'}
           className="w-full h-auto max-h-[64dvh] object-contain" fetchPriority="high"
