@@ -835,6 +835,13 @@ export async function purgeOrphanAssets(
   for (const asset of candidates) {
     try {
       const markedForPurge = await db.$transaction(async (tx) => {
+        // A concurrent tile insert may hold the asset lock. Acquire it first
+        // so the next statement sees references committed while we waited.
+        await tx.$queryRaw`
+          SELECT id FROM "MediaAsset"
+          WHERE id = ${asset.id}::uuid AND owner_id = ${userId}::uuid
+          FOR UPDATE
+        `
         const marked = await tx.mediaAsset.updateMany({
           where: {
             id: asset.id,
