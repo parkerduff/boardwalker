@@ -273,7 +273,7 @@ export function TileLightbox({
       ref={dialog}
       onKeyDown={event => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if ((event.target as Element).closest('input, textarea, select, [contenteditable]')) return
+        if ((event.target as Element).closest('input, textarea, select, [contenteditable], #tile-details')) return
         if (dialog.current?.querySelector('[data-tile-menu] [aria-expanded=true]')) return
         if (event.key.startsWith('Arrow')) {
           event.preventDefault()
