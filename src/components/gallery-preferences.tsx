@@ -1,46 +1,53 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 
-const Preferences = createContext({ titles: false, toggle: () => {} })
-const key = 'boardwalker:titles'
+const preferences = [
+  ['data-board-masonry', 'boardwalker:layout', 'masonry'],
+  ['data-home-grid', 'boardwalker:home-layout', 'grid'],
+  ['data-titles', 'boardwalker:titles', 'true'],
+] as const
 
-export function GalleryPreferences({ children }: { children: React.ReactNode }) {
-  const [titles, setTitles] = useState(false)
-  useEffect(() => {
+// Read before streamed cards paint, and restore if React recreates the document.
+const bootstrap = `try {
+  for (const [attribute, key, value] of ${JSON.stringify(preferences)}) {
+    document.documentElement.toggleAttribute(attribute, localStorage.getItem(key) === value)
+  }
+} catch {}`
+
+export function GalleryBootstrap() {
+  useLayoutEffect(() => {
     try {
-      setTitles(localStorage.getItem(key) === 'true')
+      for (const [attribute, key, value] of preferences) {
+        document.documentElement.toggleAttribute(attribute, localStorage.getItem(key) === value)
+      }
     } catch {
-      // Browser storage is optional.
+      // Storage is optional.
     }
   }, [])
-
-  function toggle() {
-    setTitles(!titles)
-    try {
-      localStorage.setItem(key, String(!titles))
-    } catch {
-      // Keep the preference in memory for this session.
-    }
-  }
-
-  return <Preferences.Provider value={{ titles, toggle }}>{children}</Preferences.Provider>
-}
-
-export function useGalleryTitles() {
-  return useContext(Preferences)
+  return <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
 }
 
 export function TitlePreference({ onSelect }: { onSelect: () => void }) {
-  const { titles, toggle } = useGalleryTitles()
+  function toggle() {
+    const titles = document.documentElement.toggleAttribute('data-titles')
+    try {
+      localStorage.setItem('boardwalker:titles', String(titles))
+    } catch {
+      // The document preference still works without storage.
+    }
+    onSelect()
+  }
+
   return (
     <button
       type="button"
       className="flex items-center text-sm text-gray-700 w-full hover:bg-gray-100"
-      onClick={() => { toggle(); onSelect() }}
+      onClick={toggle}
     >
       <span aria-hidden="true" className="text-base">Aa</span>
-      {titles ? 'Hide titles' : 'Show titles'}
+      <span className="gallery-title">Hide titles</span>
+      <span className="show-titles">Show titles</span>
     </button>
   )
 }

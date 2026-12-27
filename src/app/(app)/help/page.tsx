@@ -5,7 +5,7 @@ import { isPersonal } from '@/lib/personal'
  * FAQ and documentation for using Boardwalker.
  */
 
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 
 export const dynamic = 'force-dynamic'
 

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 
 interface AuthPageProps {
   title: string
@@ -29,11 +29,9 @@ export function AuthPage({ title, description, error, children }: AuthPageProps)
             {description}
           </p>
 
-          {error && (
-            <div role="alert" className="mt-6 [overflow-wrap:anywhere] rounded-xl bg-(--color-error-light) border border-(--color-error)/20 p-3">
-              <p className="text-sm text-(--color-error)">{error}</p>
-            </div>
-          )}
+          <div role="alert" className="mt-3 min-h-10 flex items-center justify-center [overflow-wrap:anywhere] text-sm text-(--color-error)">
+            {error}
+          </div>
 
           {children}
         </div>
