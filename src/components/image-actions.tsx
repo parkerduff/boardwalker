@@ -10,6 +10,16 @@ async function loadImage(src: string) {
   return blob
 }
 
+async function photosAttachment(blob: Blob) {
+  if (blob.type === 'image/webp') {
+    // VP8X's animation flag: canvas would flatten these to a single frame.
+    const header = new Uint8Array(await blob.slice(12, 21).arrayBuffer())
+    if (String.fromCharCode(...header.slice(0, 4)) === 'VP8X' && (header[8] & 2)) return blob
+    return asPng(blob)
+  }
+  return blob.type === 'image/avif' ? asPng(blob) : blob
+}
+
 async function asPng(blob: Blob) {
   if (blob.type === 'image/png') return blob
   const image = await createImageBitmap(blob)
@@ -97,9 +107,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
     loadImage(src).then(async source => {
       if (!active) return
       // The viewer usually shows WebP. Give Photos a standard image attachment.
-      const blob = ios && !compact && ['image/webp', 'image/avif'].includes(source.type)
-        ? await asPng(source)
-        : source
+      const blob = ios && !compact ? await photosAttachment(source) : source
       if (!active) return
       const photo = new File([blob], `photo.${blob.type.split('/')[1]}`, { type: blob.type })
       if (navigator.canShare({ files: [photo] })) setFile(photo)
@@ -194,7 +202,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
         ) : 'Save image'}
       </button>}
       {fallback && <a href={src} target="_blank" rel="noreferrer" className="block">
-        {ios && !compact ? (
+        {ios && !compact && !file ? (
           <span>Save to Photos<span className="block text-xs opacity-80">Open, then touch and hold the image</span></span>
         ) : 'Open image'}
       </a>}
