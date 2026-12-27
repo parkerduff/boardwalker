@@ -14,10 +14,10 @@ function board(pathname = '/boards/123', type = 'navigate', resources: object[] 
   const appendChild = vi.fn()
   const navigator = { onLine: true }
   runInNewContext(scriptRecovery, {
-    window, location, navigator, fetch, URL, AbortSignal, setTimeout, clearTimeout,
+    window, location, navigator, fetch, URL, AbortSignal, AbortController, setTimeout, clearTimeout,
     HTMLScriptElement: Script,
     performance: { getEntriesByType: (kind: string) => kind === 'resource' ? resources : [{ type }] },
-    document: { createElement: () => ({}), body: { appendChild } },
+    document: { createElement: () => ({ remove: vi.fn() }), body: { appendChild } },
   })
   function fail(src = 'https://example.org/_next/static/chunks/page.js') {
     const event = new Event('error')
@@ -84,6 +84,22 @@ it('allows a skip-link fragment change on the same board', async () => {
   await vi.runAllTimersAsync()
   expect(page.reload).toHaveBeenCalledOnce()
 })
+
+it.each(['boardwalker:gallery-ready', 'input', 'pagehide', 'popstate'])(
+  'cancels a pending recovery on %s',
+  async event => {
+    const page = board()
+    page.fetch.mockImplementation(async () => {
+      if (event === 'popstate') page.location.pathname = '/dashboard'
+      page.window.dispatchEvent(new Event(event))
+      return new Response('script')
+    })
+    page.fail()
+    await vi.runAllTimersAsync()
+    expect(page.appendChild.mock.calls[0][0].remove).toHaveBeenCalledOnce()
+    expect(page.reload).not.toHaveBeenCalled()
+  },
+)
 
 it('bounds probes on persistent failure and keeps manual recovery', async () => {
   const page = board()

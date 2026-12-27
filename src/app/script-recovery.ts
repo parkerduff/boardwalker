@@ -2,6 +2,20 @@
 // boundary can fail. Only observe initial board loads, not later lazy imports.
 export const scriptRecovery = `(() => {
   if (!/^\\/(boards|b)\\/[^/]+\\/?$/.test(location.pathname) || location.pathname === '/boards/new') return
+  const page = location.pathname + location.search
+  const controller = new AbortController()
+  const { signal } = controller
+  let button
+  let timer
+  function cancel() {
+    controller.abort()
+    clearTimeout(timer)
+    button?.remove()
+  }
+  function leftPage() {
+    if (!signal.aborted && location.pathname + location.search !== page) cancel()
+    return signal.aborted
+  }
   function stop() {
     window.removeEventListener('error', failed, { capture: true })
   }
@@ -15,9 +29,9 @@ export const scriptRecovery = `(() => {
     if (url.origin !== location.origin || !url.pathname.startsWith('/_next/static/chunks/')) return
     stop()
 
-    const page = location.pathname + location.search
+    if (leftPage()) return
     function showRetry() {
-      const button = document.createElement('button')
+      button = document.createElement('button')
       button.id = 'gallery-reload'
       button.type = 'button'
       button.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[1000] rounded-md bg-teal-700 px-4 py-3 text-white shadow-lg'
@@ -26,35 +40,40 @@ export const scriptRecovery = `(() => {
       document.body.appendChild(button)
     }
     if (document.body) showRetry()
-    else document.addEventListener('DOMContentLoaded', showRetry, { once: true })
+    else document.addEventListener('DOMContentLoaded', showRetry, { once: true, signal })
 
     // A reload (including our own) is manual-only if the failure persists.
     const navigation = performance.getEntriesByType('navigation')[0]
     if (!navigation || navigation.type === 'reload') return
     let probing = false
-    let timer
     let attempts = 0
     async function retry() {
-      if (probing || !navigator.onLine || location.pathname + location.search !== page) return
+      if (probing || !navigator.onLine || leftPage()) return
       clearTimeout(timer)
       probing = true
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
         if (response.ok) {
           await response.blob()
-          if (location.pathname + location.search !== page) return
+          if (leftPage()) return
           location.reload()
           return
         }
       } catch {}
       probing = false
-      if (++attempts < 3) timer = setTimeout(retry, 1000 * 3 ** attempts)
+      if (!leftPage() && ++attempts < 3) timer = setTimeout(retry, 1000 * 3 ** attempts)
     }
-    window.addEventListener('online', retry)
+    window.addEventListener('online', retry, { signal })
     timer = setTimeout(retry, 1000)
   }
-  window.addEventListener('error', failed, { capture: true })
-  window.addEventListener('load', stop, { once: true })
+  // Hydration can finish before window.load, or while a probe is in flight.
+  window.addEventListener('boardwalker:gallery-ready', cancel, { signal })
+  window.addEventListener('input', cancel, { capture: true, signal })
+  window.addEventListener('pagehide', cancel, { signal })
+  window.navigation?.addEventListener('currententrychange', leftPage, { signal })
+  window.addEventListener('popstate', leftPage, { signal })
+  window.addEventListener('error', failed, { capture: true, signal })
+  window.addEventListener('load', stop, { once: true, signal })
 
   // React hoists async scripts ahead of inline head content. A streamed
   // response can therefore deliver a script error before we start listening.

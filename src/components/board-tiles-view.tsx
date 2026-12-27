@@ -68,6 +68,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
 
   useLayoutEffect(() => {
+    window.dispatchEvent(new Event('boardwalker:gallery-ready'))
     const override = document.documentElement.hasAttribute(preference)
     setLayout(home !== override ? 'masonry' : 'grid')
   }, [home, preference])
