@@ -23,50 +23,26 @@ interface PageProps {
   searchParams: Promise<{ from?: string }>
 }
 
-/**
- * Shared, request-deduped tile fetch.
- * generateMetadata + the page both call this — React `cache()` ensures a
- * single DB roundtrip per request even though Next.js runs them concurrently.
- */
+// Metadata and content must use the same request-scoped access decision.
 const getTileForPage = cache(async (id: string) => {
-  return db.tile.findUnique({
-    where: { id },
-    include: {
-      owner: {
-        select: { id: true, username: true, email: true },
-      },
-      cover_media: { include: { asset: true } },
-      board_tiles: {
-        include: {
-          board: {
-            select: { id: true, name: true, visibility: true, deleted_at: true },
-          },
-        },
-      },
-    },
-  })
+  const user = await getOptionalSessionUser()
+  const { tile, accessibleBoards } = await requireTileAccess(id, user?.id)
+  const isOwner = user?.id === tile.owner_id
+  const owner = isOwner
+    ? user
+    : await db.user.findUnique({ where: { id: tile.owner_id }, select: { username: true } })
+
+  return { user, tile, isOwner, visibleBoards: accessibleBoards, username: owner?.username }
 })
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params
-  const tile = await getTileForPage(id)
+  const result = await getTileForPage(id).catch(() => null)
+  if (!result) return { title: 'Tile Not Found' }
 
-  if (!tile || tile.deleted_at) {
-    return { title: 'Tile Not Found' }
-  }
-
-  // Don't leak private tile title/caption to unauthorized viewers via
-  // metadata. Run the same access check the page does, and fall back to
-  // generic metadata for anyone who can't see the tile.
-  const user = await getOptionalSessionUser().catch(() => null)
-  try {
-    await requireTileAccess(id, user?.id)
-  } catch {
-    return { title: 'Tile Not Found' }
-  }
-
+  const { tile, username } = result
   const title = tile.title || 'Untitled Tile'
-  const description = tile.caption || `By @${tile.owner.username || 'unknown'}`
+  const description = tile.caption || `By @${username || 'unknown'}`
 
   return {
     title: `${title} | Boardwalker`,
@@ -78,44 +54,10 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
   const { id } = await params
   const { from: fromBoardId } = await searchParams
 
-  // Parallel fetch of user + tile (deduped if metadata already kicked off the tile fetch)
-  const [user, tile] = await Promise.all([
-    getOptionalSessionUser(),
-    getTileForPage(id),
-  ])
-
-  if (!tile || tile.deleted_at) {
-    notFound()
-  }
-
-  // Authorize: throws NotFoundError if no access
-  try {
-    await requireTileAccess(id, user?.id)
-  } catch (error) {
-    if (error instanceof NotFoundError) {
-      notFound()
-    }
+  const { user, tile, isOwner, visibleBoards, username } = await getTileForPage(id).catch((error) => {
+    if (error instanceof NotFoundError) notFound()
     throw error
-  }
-
-  const isOwner = user?.id === tile.owner_id
-
-  const viewerAccessBoardIds = new Set<string>()
-  if (!isOwner && user) {
-    const privateBoardIds = tile.board_tiles
-      .filter((bt) => !bt.board.deleted_at && bt.board.visibility === 'private')
-      .map((bt) => bt.board.id)
-
-    if (privateBoardIds.length > 0) {
-      const viewerRecords = await db.boardViewer.findMany({
-        where: { user_id: user.id, board_id: { in: privateBoardIds } },
-        select: { board_id: true },
-      })
-      for (const v of viewerRecords) {
-        viewerAccessBoardIds.add(v.board_id)
-      }
-    }
-  }
+  })
 
   // Get cached signed URLs
   const signedUrls = await getTileSignedUrls(tile)
@@ -123,17 +65,6 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
     notFound() // Image files missing
   }
   const displayUrl = signedUrls.display || signedUrls.original
-
-  // Get boards this tile is on (visible to the viewer)
-  // Includes: all boards if owner, public boards, and private boards with viewer access
-  const visibleBoards = tile.board_tiles
-    .filter((bt) => {
-      if (bt.board.deleted_at) return false
-      if (isOwner) return true
-      if (bt.board.visibility === 'public') return true
-      return viewerAccessBoardIds.has(bt.board.id)
-    })
-    .map((bt) => bt.board)
 
   // Check if we came from a specific board (only show if user has access).
   // Gated on `user`: anonymous viewers must never see a containing board's
@@ -243,8 +174,8 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
             <div className="border-t pt-4 mt-4 text-sm text-gray-500">
               <p>Dimensions: {tile.cover_media?.asset.width ?? '?'} × {tile.cover_media?.asset.height ?? '?'}</p>
               <p>Added: {tile.created_at.toLocaleDateString()}</p>
-              {tile.owner.username && (
-                <p>Owner: @{tile.owner.username}</p>
+              {username && (
+                <p>Owner: @{username}</p>
               )}
             </div>
 

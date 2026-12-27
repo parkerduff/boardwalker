@@ -11,7 +11,8 @@ import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { db } from '@/lib/db/client'
-import { getTileSignedUrls } from '@/lib/services/tile-service'
+import { getAssetSignedUrls, getTileSignedUrls } from '@/lib/services/tile-service'
+import { listDashboardBoards } from '@/lib/services/board-service'
 import { BoardsGrid } from '@/components/boards-grid'
 import { BoardsSectionSkeleton } from './loading'
 
@@ -50,44 +51,21 @@ export default async function DashboardPage() {
 // -----------------------------------------------------------------------------
 
 async function BoardsSectionAsync({ userId }: { userId: string }) {
-  const boards = await db.board.findMany({
-    where: {
-      owner_id: userId,
-      deleted_at: null,
-    },
-    orderBy: { updated_at: 'desc' },
-    take: 50,
-    include: {
-      _count: {
-        select: {
-          board_tiles: {
-            where: { tile: { deleted_at: null } },
-          },
-        },
-      },
-      board_tiles: {
-        where: { tile: { deleted_at: null } },
-        orderBy: [{ is_cover: 'desc' }, { created_at: 'asc' }, { tile_id: 'asc' }],
-        take: 1,
-        include: {
-          tile: { include: { cover_media: { include: { asset: true } } } },
-        },
-      },
-    },
-  })
+  const boards = await listDashboardBoards(userId)
 
   // Resolve preview URLs - fully parallel
   const boardsWithPreviews = await Promise.all(
     boards.map(async (board) => {
-      const cover = board.board_tiles[0]?.tile
-      const urls = cover && await getTileSignedUrls(cover)
+      const urls = board.asset_id
+        ? await getAssetSignedUrls({ ...board, id: board.asset_id })
+        : null
 
       return {
         id: board.id,
         name: board.name,
         description: board.description,
         visibility: board.visibility,
-        _count: board._count,
+        _count: { board_tiles: Number(board.tile_count) },
         coverUrl: urls?.thumbnail,
         created_at: board.created_at.toISOString(),
         updated_at: board.updated_at.toISOString(),
@@ -110,7 +88,17 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     },
     orderBy: { created_at: 'desc' },
     take: 8,
-    include: { cover_media: { include: { asset: true } } },
+    select: {
+      id: true,
+      title: true,
+      cover_media: {
+        select: {
+          asset: {
+            select: { id: true, signed_urls: true, signed_urls_expire_at: true, image_sizes: true },
+          },
+        },
+      },
+    },
   })
 
   const tilesWithUrls = (

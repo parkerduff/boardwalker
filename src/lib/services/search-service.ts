@@ -5,9 +5,11 @@
  * Handles visibility rules: anonymous sees only public, authenticated sees owned + public + viewer access.
  */
 
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db/client'
+import { coverFromRow, type CoverRow } from './cover-row'
 import type { TileListItemDto, BoardListItemDto } from '@/lib/dto/types'
-import { toTileListItemDto } from '@/lib/dto/tile-serializers'
+import { toTileListItemDto, type TileListModel } from '@/lib/dto/tile-serializers'
 
 const DEFAULT_PAGE_SIZE = 20
 const MAX_PAGE_SIZE = 100
@@ -38,6 +40,34 @@ export interface SearchBoardsResult {
   next_offset: number | null
 }
 
+type TileResult = TileListModel & CoverRow
+
+// Apply visibility and pagination before loading covers. Keep missing covers in the
+// page boundary so the next offset is independent of serialization failures.
+async function loadTileResults(
+  pageSql: Prisma.Sql,
+  pageSize: number,
+  offset: number
+): Promise<SearchTilesResult> {
+  const rows = await db.$queryRaw<TileResult[]>`
+    SELECT page.*, a.id AS asset_id, a.width, a.height, a.bytes_display,
+           a.image_sizes, a.signed_urls, a.signed_urls_expire_at
+    FROM (${pageSql}) page
+    LEFT JOIN "TileMedia" m ON m.id = page.cover_media_id
+    LEFT JOIN "MediaAsset" a ON a.id = m.asset_id
+    ORDER BY page.created_at DESC, page.id DESC
+  `
+
+  const tiles = await Promise.all(rows.slice(0, pageSize).map((row) => {
+    const cover_media = coverFromRow(row)
+    return cover_media ? toTileListItemDto({ ...row, cover_media }) : null
+  }))
+  return {
+    tiles: tiles.filter((tile) => tile !== null),
+    next_offset: rows.length > pageSize ? offset + pageSize : null,
+  }
+}
+
 /**
  * Search tiles globally by title/caption.
  * Anonymous: only tiles on public boards.
@@ -60,25 +90,25 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
   }
 
   // Build visibility condition
-  let visibilityCondition: string
+  let visibilityCondition: Prisma.Sql
   if (userId) {
     // Authenticated: owned tiles OR public tiles OR tiles on public boards OR tiles on boards where user is viewer
-    visibilityCondition = `
-      (t.owner_id = $2::uuid OR t.visibility = 'public' OR EXISTS (
+    visibilityCondition = Prisma.sql`
+      (t.owner_id = ${userId}::uuid OR t.visibility = 'public' OR EXISTS (
         SELECT 1 FROM "BoardTile" bt
         JOIN "Board" b ON bt.board_id = b.id
         WHERE bt.tile_id = t.id
         AND b.deleted_at IS NULL
         AND (
           b.visibility = 'public'
-          OR b.owner_id = $2::uuid
-          OR EXISTS (SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = $2::uuid)
+          OR b.owner_id = ${userId}::uuid
+          OR EXISTS (SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = ${userId}::uuid)
         )
       ))
     `
   } else {
     // Anonymous: public tiles OR tiles on public boards
-    visibilityCondition = `
+    visibilityCondition = Prisma.sql`
       (t.visibility = 'public' OR EXISTS (
         SELECT 1 FROM "BoardTile" bt
         JOIN "Board" b ON bt.board_id = b.id
@@ -89,54 +119,24 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
     `
   }
 
-  const params: (string | number)[] = [tsQuery]
-  if (userId) params.push(userId)
-  params.push(pageSize + 1) // fetch one extra to detect if there are more
-  params.push(offset)
-
   // Explicitly list columns to avoid tsvector deserialization errors with Prisma.
   // Sort by recency rather than ts_rank: ranking requires Postgres to compute a
   // score for every match before applying LIMIT, which doesn't scale beyond a
   // few hundred thousand rows. Recency sort keeps results useful for a feed-style
   // product and lets the planner short-circuit on the LIMIT.
-  const sql = `
+  const sql = Prisma.sql`
     SELECT t.id, t.owner_id, t.source_url,
-           t.title, t.caption, t.notes, t.metadata, t.visibility, t.deleted_at,
-           t.purge_pending, t.created_at, t.updated_at, t.cover_media_id
+           t.title, t.caption, t.visibility, t.created_at, t.updated_at, t.cover_media_id
     FROM "Tile" t
     WHERE t.deleted_at IS NULL
-    AND t.search_vector @@ to_tsquery('english', $1)
+    AND t.search_vector @@ to_tsquery('english', ${tsQuery})
     AND ${visibilityCondition}
     ORDER BY t.created_at DESC, t.id DESC
-    LIMIT $${userId ? '3' : '2'}
-    OFFSET $${userId ? '4' : '3'}
+    LIMIT ${pageSize + 1}
+    OFFSET ${offset}
   `
 
-  type TileRow = {
-    id: string
-    owner_id: string
-    source_url: string | null
-    title: string | null
-    caption: string | null
-    notes: string | null
-    metadata: unknown
-    visibility: string
-    deleted_at: Date | null
-    purge_pending: boolean
-    created_at: Date
-    updated_at: Date
-    cover_media_id: string | null
-  }
-  const tiles = (await db.$queryRawUnsafe(sql, ...params)) as TileRow[]
-
-  const hasMore = tiles.length > pageSize
-  const resultTiles = hasMore ? tiles.slice(0, pageSize) : tiles
-
-  const tileDtosOrNull = await Promise.all(resultTiles.map(toTileListItemDto))
-  const tileDtos = tileDtosOrNull.filter((t): t is TileListItemDto => t !== null)
-  const nextOffset = hasMore ? offset + pageSize : null
-
-  return { tiles: tileDtos, next_offset: nextOffset }
+  return loadTileResults(sql, pageSize, offset)
 }
 
 /**
@@ -258,48 +258,21 @@ export async function searchBoardTiles(options: BoardScopedSearchOptions): Promi
     return { tiles: [], next_offset: null }
   }
 
-  const params: (string | number)[] = [tsQuery, boardId, pageSize + 1, offset]
-
   // See note in searchTiles: sort by recency rather than ts_rank to scale.
-  const sql = `
+  const sql = Prisma.sql`
     SELECT t.id, t.owner_id, t.source_url,
-           t.title, t.caption, t.notes, t.metadata, t.visibility, t.deleted_at,
-           t.purge_pending, t.created_at, t.updated_at, t.cover_media_id
+           t.title, t.caption, t.visibility, t.created_at, t.updated_at, t.cover_media_id
     FROM "Tile" t
     JOIN "BoardTile" bt ON bt.tile_id = t.id
-    WHERE bt.board_id = $2::uuid
+    WHERE bt.board_id = ${boardId}::uuid
     AND t.deleted_at IS NULL
-    AND t.search_vector @@ to_tsquery('english', $1)
+    AND t.search_vector @@ to_tsquery('english', ${tsQuery})
     ORDER BY t.created_at DESC, t.id DESC
-    LIMIT $3
-    OFFSET $4
+    LIMIT ${pageSize + 1}
+    OFFSET ${offset}
   `
 
-  type TileRow = {
-    id: string
-    owner_id: string
-    source_url: string | null
-    title: string | null
-    caption: string | null
-    notes: string | null
-    metadata: unknown
-    visibility: string
-    deleted_at: Date | null
-    purge_pending: boolean
-    created_at: Date
-    updated_at: Date
-    cover_media_id: string | null
-  }
-  const tiles = (await db.$queryRawUnsafe(sql, ...params)) as TileRow[]
-
-  const hasMore = tiles.length > pageSize
-  const resultTiles = hasMore ? tiles.slice(0, pageSize) : tiles
-
-  const tileDtosOrNull = await Promise.all(resultTiles.map(toTileListItemDto))
-  const tileDtos = tileDtosOrNull.filter((t): t is TileListItemDto => t !== null)
-  const nextOffset = hasMore ? offset + pageSize : null
-
-  return { tiles: tileDtos, next_offset: nextOffset }
+  return loadTileResults(sql, pageSize, offset)
 }
 
 /**

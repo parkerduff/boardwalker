@@ -15,8 +15,12 @@ interface Props {
   query: string
   initialBoards: BoardListItemDto[]
   initialBoardsNextOffset: number | null
-  initialTiles: TileListItemDto[]
+  initialTiles: SearchTile[]
   initialTilesNextOffset: number | null
+}
+
+type SearchTile = Pick<TileListItemDto, 'id' | 'title'> & {
+  image: { thumbnail_url: string } | null
 }
 
 export function SearchResults({
@@ -30,7 +34,7 @@ export function SearchResults({
   const [boardsNextOffset, setBoardsNextOffset] = useState<number | null>(initialBoardsNextOffset)
   const [boardsLoading, setBoardsLoading] = useState(false)
 
-  const [tiles, setTiles] = useState<TileListItemDto[]>(initialTiles)
+  const [tiles, setTiles] = useState<SearchTile[]>(initialTiles)
   const [tilesNextOffset, setTilesNextOffset] = useState<number | null>(initialTilesNextOffset)
   const [tilesLoading, setTilesLoading] = useState(false)
 
@@ -137,7 +141,7 @@ export function SearchResults({
             <span className="text-gray-400 font-normal normal-case">({tiles.length}{tilesNextOffset ? '+' : ''})</span>
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {tiles.map((tile) => (
+            {tiles.map((tile, index) => (
               <Link
                 key={tile.id}
                 href={`/tiles/${tile.id}`}
@@ -148,6 +152,7 @@ export function SearchResults({
                   {tile.image?.thumbnail_url ? (
                     <img
                       src={tile.image.thumbnail_url}
+                      loading={index < 4 ? 'eager' : 'lazy'}
                       alt={tile.title || ''}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                     />

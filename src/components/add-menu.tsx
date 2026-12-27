@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { CreateTileWizard } from './create-tile-wizard'
+import { CreateTileWizard } from './lazy-create-tile-wizard'
 import { CreateBoardModal } from './create-board-modal'
 
 interface Board {

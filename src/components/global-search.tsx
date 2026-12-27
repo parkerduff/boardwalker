@@ -65,7 +65,7 @@ export function GlobalSearch() {
   // Debounced search
   useEffect(() => {
     const trimmed = query.trim()
-    if (trimmed.length < MIN_QUERY_LENGTH) {
+    if (!isOpen || trimmed.length < MIN_QUERY_LENGTH) {
       setBoards([])
       setTiles([])
       setIsLoading(false)
@@ -107,7 +107,7 @@ export function GlobalSearch() {
       controller.abort()
       clearTimeout(timeout)
     }
-  }, [query])
+  }, [isOpen, query])
 
   // Build a flat ordered list of selectable items (matches dropdown render order)
   const selectableItems = useMemo<SelectableItem[]>(() => {
@@ -212,7 +212,10 @@ export function GlobalSearch() {
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setIsOpen(true)
+            setQuery(e.target.value)
+          }}
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleInputKeyDown}
           placeholder="Search boards and tiles..."

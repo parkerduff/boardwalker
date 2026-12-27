@@ -71,6 +71,11 @@ export interface TileModel {
   }
 }
 
+export type TileListModel = Pick<TileModel,
+  'id' | 'owner_id' | 'title' | 'caption' | 'source_url' | 'visibility' |
+  'created_at' | 'updated_at' | 'cover_media' | '_count'
+>
+
 export interface TileWithBoards extends TileModel {
   board_tiles?: Array<{
     board: {
@@ -87,7 +92,7 @@ function isAssetAnimated(asset: { image_sizes: unknown; bytes_display: bigint | 
 }
 
 async function resolveCoverAssetForSerializer(
-  tile: TileModel
+  tile: TileListModel
 ): Promise<CoverAssetForSerializer | null> {
   if (tile.cover_media?.asset) return tile.cover_media.asset
 
@@ -114,7 +119,7 @@ async function resolveCoverAssetForSerializer(
   return fetched?.cover_media?.asset ?? null
 }
 
-async function generateImageDto(tile: TileModel): Promise<TileImageDto | null> {
+async function generateImageDto(tile: TileListModel): Promise<TileImageDto | null> {
   const asset = await resolveCoverAssetForSerializer(tile)
   if (!asset) return null
 
@@ -192,7 +197,7 @@ async function loadTileMedia(tileId: string): Promise<TileMediaWithAsset[]> {
   return rows as TileMediaWithAsset[]
 }
 
-export async function toTileListItemDto(tile: TileModel): Promise<TileListItemDto | null> {
+export async function toTileListItemDto(tile: TileListModel): Promise<TileListItemDto | null> {
   const image = await generateImageDto(tile)
   if (!image) return null
 

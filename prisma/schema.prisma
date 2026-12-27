@@ -63,6 +63,9 @@ model Tile {
 
   @@index([owner_id])
   @@index([deleted_at])
+  @@index([owner_id, deleted_at, created_at])
+  @@index([created_at, id])
+  @@index([search_vector], type: Gin)
 }
 
 model MediaAsset {
@@ -121,6 +124,7 @@ model Board {
 
   @@index([owner_id])
   @@index([deleted_at])
+  @@index([search_vector], type: Gin)
 }
 
 model BoardShareLink {
@@ -149,6 +153,7 @@ model BoardTile {
 
   @@id([board_id, tile_id])
   @@index([board_id, created_at, tile_id])
+  @@index([tile_id])
 }
 
 model BoardViewer {
