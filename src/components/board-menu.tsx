@@ -317,7 +317,7 @@ export function BoardMenu({
                       type="text"
                       value={newLinkUrl}
                       readOnly
-                      className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1"
+                      className="min-w-0 min-h-11 flex-1 text-xs font-mono bg-white border rounded px-2 py-1"
                     />
                     <button
                       onClick={() => handleCopyLink(newLinkUrl)}
@@ -334,14 +334,14 @@ export function BoardMenu({
 
               {/* Create new link */}
               {initialVisibility === 'link_shared' && (
-                <form onSubmit={handleCreateShareLink} className="flex gap-2 mb-4">
+                <form onSubmit={handleCreateShareLink} className="flex max-sm:flex-col gap-2 mb-4">
                   <input
                     type="text"
                     value={newLinkName}
                     onChange={(e) => setNewLinkName(e.target.value)}
                     placeholder="Link name (optional)"
                     maxLength={100}
-                    className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    className="min-w-0 min-h-11 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
                   />
                   <button
                     type="submit"
@@ -361,7 +361,7 @@ export function BoardMenu({
               ) : (
                 <div className="space-y-2">
                   {shareLinks.filter(l => !l.revoked_at).map((link) => (
-                    <div key={link.id} className="flex items-center justify-between p-3 rounded-lg border border-gray-200 bg-gray-50">
+                    <div key={link.id} className="flex flex-wrap gap-2 items-center justify-between p-3 rounded-lg border [overflow-wrap:anywhere] border-gray-200 bg-gray-50">
                       <div>
                         <p className="text-sm font-medium text-gray-900">{link.name || 'Unnamed link'}</p>
                         <p className="text-xs text-gray-500">

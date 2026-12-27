@@ -60,6 +60,8 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
   const [boards, setBoards] = useState<BoardResult[]>([])
   const [tiles, setTiles] = useState<TileResult[]>([])
   const [isOpen, setIsOpen] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(-1)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -74,6 +76,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
   // Debounced search
   useEffect(() => {
     const trimmed = query.trim()
+    setFailed(false)
     if (!isOpen || trimmed.length < MIN_QUERY_LENGTH) {
       setBoards([])
       setTiles([])
@@ -95,18 +98,13 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
             signal: controller.signal,
           }),
         ])
-        if (boardsRes.ok) {
-          const data = await boardsRes.json()
-          setBoards(data.data ?? [])
-        }
-        if (tilesRes.ok) {
-          const data = await tilesRes.json()
-          setTiles(data.data ?? [])
-        }
-      } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
-          console.error('Search error:', err)
-        }
+        if (!boardsRes.ok || !tilesRes.ok) throw new Error('Search failed')
+        const [boards, tiles] = await Promise.all([boardsRes.json(), tilesRes.json()])
+        if (controller.signal.aborted) return
+        setBoards(boards.data ?? [])
+        setTiles(tiles.data ?? [])
+      } catch {
+        if (!controller.signal.aborted) setFailed(true)
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false)
@@ -118,7 +116,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
       controller.abort()
       clearTimeout(timeout)
     }
-  }, [isOpen, query])
+  }, [isOpen, query, retry])
 
   // Build a flat ordered list of selectable items (matches dropdown render order)
   const selectableItems = useMemo<SelectableItem[]>(() => {
@@ -337,7 +335,12 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
             <div className="px-4 py-6 text-sm text-gray-500 text-center">Searching...</div>
           )}
 
-          {!isQueryTooShort && !isLoading && !hasResults && (
+          {failed && (
+            <button className="min-h-11 w-full text-sm" onClick={() => setRetry(retry + 1)}>
+              Search failed. Retry
+            </button>
+          )}
+          {!failed && !isQueryTooShort && !isLoading && !hasResults && (
             <div className="px-4 py-6 text-sm text-gray-500 text-center">
               No results for &ldquo;{query.trim()}&rdquo;
             </div>

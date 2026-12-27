@@ -149,13 +149,13 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
       )}
 
       {/* Create new key form */}
-      <form onSubmit={handleCreate} className="flex gap-2 mb-6">
+      <form onSubmit={handleCreate} className="flex max-sm:flex-col gap-2 mb-6">
         <input
           type="text"
           value={newKeyName}
           onChange={(e) => setNewKeyName(e.target.value)}
           placeholder="Key name (e.g., 'My Script')"
-          className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          className="min-w-0 min-h-11 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
           required
           maxLength={100}
         />
@@ -176,7 +176,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
           {activeKeys.map((key) => (
             <div
               key={key.id}
-              className="flex items-center justify-between p-3 rounded-lg border bg-white border-gray-300"
+              className="flex flex-wrap gap-2 items-center justify-between p-3 rounded-lg border [overflow-wrap:anywhere] bg-white border-gray-300"
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -229,7 +229,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
               {revokedKeys.map((key) => (
                 <div
                   key={key.id}
-                  className="flex items-center justify-between p-3 rounded-lg border bg-gray-50 border-gray-200"
+                  className="flex flex-wrap gap-2 items-center justify-between p-3 rounded-lg border [overflow-wrap:anywhere] bg-gray-50 border-gray-200"
                 >
                   <div>
                     <div className="flex items-center gap-2">
