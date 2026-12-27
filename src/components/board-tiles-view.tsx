@@ -36,9 +36,9 @@ interface BoardTilesViewProps {
   basePath?: string // e.g. "/boards/abc" or "/b/token123"
 }
 
-// Eight phone grid rows, including a buffer for the first scroll. Native lazy
+// Six phone grid rows, enough for the initial viewport. Native lazy
 // loading alone can queue the entire board on a slow connection.
-const INITIAL_COVERS = 24
+const INITIAL_COVERS = 18
 
 function canLimitCovers(list: HTMLUListElement) {
   // Masonry columns can have different gap counts, so check every later card.
