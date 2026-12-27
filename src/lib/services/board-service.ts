@@ -55,6 +55,7 @@ export interface BoardTileModel {
     id: string
     owner_id: string
     source_url: string | null
+    product_url?: string | null
     title: string | null
     caption: string | null
     notes: string | null
@@ -302,7 +303,7 @@ export async function getBoardDetail(
              a.image_sizes, a.signed_urls, a.signed_urls_expire_at,
              (SELECT count(*)::int FROM "TileMedia" WHERE tile_id = page.id) AS media_count
       FROM (
-        SELECT bt.created_at AS placed_at, t.id, t.owner_id, t.source_url, t.title,
+        SELECT bt.created_at AS placed_at, t.id, t.owner_id, t.source_url, t.product_url, t.title,
                t.caption, t.notes, t.visibility, t.created_at, t.updated_at, t.cover_media_id
         FROM "BoardTile" bt
         JOIN "Tile" t ON t.id = bt.tile_id AND t.deleted_at IS NULL

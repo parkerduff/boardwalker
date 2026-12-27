@@ -39,7 +39,7 @@ The client starts the server. For a standalone stdio launch from the checkout, u
 Try **“Save this image to Field notes and give me the tile link.”** The client must provide the attachment as bytes, an accessible file or a URL.
 
 - `list_boards` accepts an optional `query` and lists owned destinations with names, IDs and visibility.
-- `save_image` accepts `board` (exact name or ID) and exactly one of `url`, `base64` (raw encoded bytes) or `file`. File access is available only inside the configured image directory. Omit that environment variable to disable file input. For uploads you can add `title` and `source_url`.
+- `save_image` accepts `board` (exact name or ID) and exactly one of `url`, `base64` (raw encoded bytes) or `file`. File access is available only inside the configured image directory. Omit that environment variable to disable file input. For uploads you can add `title` and `source_url`. Pass `product_url` with any input to link to a retailer while preserving the original source. The CLI accepts the product URL after the image argument. For example, `npm run --silent capture -- save "Wardrobe" loafers.jpg https://example.com/loafers`.
 - When names collide, use `list_boards` and select the intended ID. The agent should return the saved tile link. A public destination makes the image public.
 
 ## iPhone Shortcut

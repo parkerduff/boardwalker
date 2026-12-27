@@ -45,6 +45,7 @@ export interface TileModel {
   id: string
   owner_id: string
   source_url: string | null
+  product_url?: string | null
   title: string | null
   caption: string | null
   notes: string | null
@@ -73,7 +74,7 @@ export interface TileModel {
 }
 
 export type TileListModel = Pick<TileModel,
-  'id' | 'owner_id' | 'title' | 'caption' | 'source_url' | 'visibility' |
+  'id' | 'owner_id' | 'title' | 'caption' | 'source_url' | 'product_url' | 'visibility' |
   'created_at' | 'updated_at' | 'cover_media' | '_count'
 >
 
@@ -210,6 +211,7 @@ export async function toTileListItemDto(tile: TileListModel, urls?: Map<string, 
     title: tile.title,
     caption: tile.caption,
     source_url: tile.source_url,
+    product_url: tile.product_url ?? null,
     visibility: (tile.visibility || 'private') as 'private' | 'public' | 'link_shared',
     image,
     created_at: tile.created_at.toISOString(),

@@ -66,13 +66,13 @@ async function localImage(path, restrictFolder) {
   return readFile(file)
 }
 
-async function save({ board, url, file, base64, title, source_url }, restrictFolder = true) {
+async function save({ board, url, file, base64, title, source_url, product_url }, restrictFolder = true) {
   if ([url, file, base64].filter(Boolean).length !== 1) throw new Error('Provide exactly one image input.')
   if (url && (title || source_url)) throw new Error('Title and source_url apply to uploads only.')
   const boardId = await destination(board)
   let result
   if (url) {
-    result = await request('/api/tiles', JSON.stringify({ url, board_id: boardId }))
+    result = await request('/api/tiles', JSON.stringify({ url, product_url, board_id: boardId }))
   } else {
     const bytes = file ? await localImage(file, restrictFolder) : Buffer.from(base64, 'base64')
     if (!bytes.length || bytes.length > maxBytes) throw new Error('Choose an image up to 50 MiB.')
@@ -80,6 +80,7 @@ async function save({ board, url, file, base64, title, source_url }, restrictFol
     form.set('board_id', boardId)
     form.set('file', new Blob([bytes]), file ? basename(file) : 'image')
     if (title) form.set('title', title)
+    if (product_url) form.set('product_url', product_url)
     if (source_url) form.set('source_url', source_url)
     result = await request('/api/tiles', form)
   }
@@ -121,6 +122,7 @@ async function startServer() {
       base64: z.string().max(4 * Math.ceil(maxBytes / 3)).base64().optional().describe('Raw base64 image bytes without a data URI prefix'),
       ...(folder ? { file: z.string().min(1).optional().describe('Image path inside the configured Boardwalker image folder') } : {}),
       title: z.string().optional().describe('Optional title for a file or base64 upload'),
+      product_url: webUrl.optional().describe('Retailer product link, separate from the original source'),
       source_url: webUrl.optional().describe('Original attribution URL for a file or base64 upload'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
@@ -129,11 +131,11 @@ async function startServer() {
 }
 
 async function run() {
-  const [command, board, input] = process.argv.slice(2)
+  const [command, board, input, product_url] = process.argv.slice(2)
   if (command === 'mcp') return startServer()
   if (command === 'boards') return console.log(JSON.stringify(await listBoards(board)))
   if (command !== 'save' || !board?.trim() || !input) {
-    throw new Error('Usage: capture.mjs boards [query] | save <board name or ID> <file, URL or - for base64 stdin>')
+    throw new Error('Usage: capture.mjs boards [query] | save <board name or ID> <file, URL or - for base64 stdin> [product URL]')
   }
   let image
   if (input === '-') {
@@ -146,7 +148,7 @@ async function run() {
   } else {
     image = /^https?:\/\//i.test(input) ? { url: input } : { file: input }
   }
-  console.log(JSON.stringify(await save({ board: board.trim(), ...image }, false)))
+  console.log(JSON.stringify(await save({ board: board.trim(), product_url, ...image }, false)))
 }
 
 run().catch(error => {

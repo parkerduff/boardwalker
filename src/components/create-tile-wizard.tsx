@@ -47,6 +47,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const [preview, setPreview] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [productUrl, setProductUrl] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const choices = useOwnedBoards()
   const [selected, setSelected] = useState<Board | undefined>(() =>
@@ -171,6 +172,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
       formData.append('board_id', selectedBoardId)
       if (title.trim()) formData.append('title', title.trim())
       if (description.trim()) formData.append('caption', description.trim())
+      if (productUrl.trim()) formData.append('product_url', productUrl.trim())
       if (sourceUrl.trim()) formData.append('source_url', sourceUrl.trim())
       if (imageHash) formData.append('image_hash', imageHash)
 
@@ -330,7 +332,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
               {/* Link */}
               <div>
                 <label htmlFor="upload-link" className="block text-sm font-medium text-gray-700 mb-1">
-                  Link <span className="text-gray-400 font-normal">(optional)</span>
+                  Source URL <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
                 <input
                   id="upload-link"
@@ -340,6 +342,16 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                   placeholder="https://example.com"
                   className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="upload-product" className="block text-sm font-medium text-gray-700 mb-1">
+                  Product URL <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <input id="upload-product" type="url" maxLength={2000}
+                  value={productUrl} onChange={event => setProductUrl(event.target.value)}
+                  placeholder="https://store.example.com/product"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
               </div>
 
               {/* Board */}

@@ -294,6 +294,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           title: bt.tile.title,
           caption: bt.tile.caption,
           source_url: bt.tile.source_url,
+          product_url: bt.tile.product_url ?? null,
           width: tileFiles[0].width,
           height: tileFiles[0].height,
         }

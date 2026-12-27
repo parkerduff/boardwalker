@@ -12,7 +12,7 @@ import { useToast } from './toast'
 
 interface InlineEditableProps {
   tileId: string
-  field: 'title' | 'caption' | 'notes' | 'source_url'
+  field: 'title' | 'caption' | 'notes' | 'source_url' | 'product_url'
   value: string | null
   placeholder?: string
   multiline?: boolean

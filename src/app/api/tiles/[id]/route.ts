@@ -1,3 +1,4 @@
+import { productUrl } from '@/lib/product-url'
 import { isPersonal } from '@/lib/personal'
 /**
  * Single Tile API Routes
@@ -84,6 +85,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
           title: tile.title,
           caption: tile.caption,
           source_url: tile.source_url,
+          product_url: tile.product_url ?? null,
           visibility: tile.visibility || 'private',
           created_at: tile.created_at.toISOString(),
           image: {
@@ -157,15 +159,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return badRequest('Request body must be an object')
   }
 
-  const { title, caption, notes, source_url, visibility } = body as {
+  const { title, caption, notes, source_url, product_url, visibility } = body as {
     title?: unknown
     caption?: unknown
     notes?: unknown
+    product_url?: unknown
     source_url?: unknown
     visibility?: unknown
   }
 
-  const updates: { title?: string | null; caption?: string | null; notes?: string | null; source_url?: string | null; visibility?: string } = {}
+  const updates: { title?: string | null; caption?: string | null; notes?: string | null; product_url?: string | null; source_url?: string | null; visibility?: string } = {}
 
   if (title !== undefined) {
     if (title !== null && typeof title !== 'string') {
@@ -198,6 +201,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return badRequest(`notes exceeds maximum length of ${MAX_NOTES_LENGTH} characters`)
     }
     updates.notes = trimmed || null
+  }
+
+  if (product_url !== undefined) {
+    const link = productUrl(product_url)
+    if (link === undefined) return badRequest('Enter a valid HTTP or HTTPS product URL')
+    updates.product_url = link
   }
 
   if (source_url !== undefined) {
