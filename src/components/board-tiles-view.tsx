@@ -65,6 +65,17 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   const scope = home ? 'home' : 'board'
   const gallery = useRef<HTMLUListElement>(null)
 
+  // Scripts inserted by client navigation don't run. Apply the same limit
+  // before the first paint, never when switching layouts on a mounted board.
+  useLayoutEffect(() => {
+    const list = gallery.current
+    if (!list || list.hasAttribute('data-limit') || window.scrollY) return
+    const next = list.querySelector('[data-later]')
+    if (next && next.getBoundingClientRect().top >= window.innerHeight) {
+      list.setAttribute('data-limit', '')
+    }
+  }, [])
+
   useEffect(() => {
     const list = gallery.current
     if (!list?.hasAttribute('data-limit')) return
