@@ -152,9 +152,14 @@ export function TileLightbox({
     const scrollY = window.scrollY
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    const viewport = window.visualViewport
+    const syncZoom = () => modal?.toggleAttribute('data-zoomed', (viewport?.scale ?? 1) > 1.01)
+    syncZoom()
+    viewport?.addEventListener('resize', syncZoom)
     modal?.showModal()
     done.current?.focus({ preventScroll: true })
     return () => {
+      viewport?.removeEventListener('resize', syncZoom)
       modal?.close()
       document.body.style.overflow = overflow
       if (opener?.isConnected) {

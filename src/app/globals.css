@@ -230,6 +230,7 @@ dialog.photo-actions .tile-actions {
   max-height: min(calc(100dvh - 6rem), calc(var(--visible-height, 100dvh) - 2rem));
   overflow: auto;
 }
+.viewer[data-zoomed] :is(.viewer-stage, .viewer-strip) { touch-action: auto; }
 .viewer-stage, .viewer-details { grid-area: 1 / 1; }
 .viewer-tools { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .viewer-details { z-index: 1; width: min(100%, 28rem); justify-self: center; }
