@@ -39,7 +39,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
   const [isOpen, setIsOpen] = useState(false)
   const [showAddToBoard, setShowAddToBoard] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
-  const [removing, setRemoving] = useState<Board | null>(null)
+  const [removing, setRemoving] = useState<(Board & { isLastBoard: boolean }) | null>(null)
   const [showSharePanel, setShowSharePanel] = useState(false)
   const [boards, setBoards] = useState<Board[]>([])
   const [tileBoards, setTileBoards] = useState<Array<Board & { owned: boolean }>>([])
@@ -284,7 +284,10 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
   )
   // The board page already verified ownership. Metadata should never shift the main menu.
   const currentBoard = currentBoardId && boardName ? { id: currentBoardId, name: boardName } : null
-  const isLastBoard = tileBoards.length === 1 && tileBoards[0].id === removing?.id
+  function confirmRemoval(board: Board) {
+    // Late metadata must not move Delete under a pending Remove tap.
+    setRemoving({ ...board, isLastBoard: tileBoards.length === 1 && tileBoards[0].id === board.id })
+  }
 
   return (
     <div ref={menuRef} className="relative">
@@ -317,7 +320,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
             <div className="p-3">
               <p className="text-sm text-gray-700 mb-3">
                 Remove this tile from <strong className="break-words">{removing.name}</strong>?
-                {isLastBoard && ' It will stay in your Library.'}
+                {removing.isLastBoard && ' It will stay in your Library.'}
               </p>
               <div className="flex flex-col gap-2">
                 <button
@@ -332,7 +335,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                   {isLoading && <Spinner className="w-3 h-3" />}
                   {isLoading ? 'Removing...' : 'Remove from board'}
                 </button>
-                {isLastBoard && (
+                {removing.isLastBoard && (
                   <button
                     onClick={(e) => {
                       e.preventDefault()
@@ -367,7 +370,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                     onClick={event => {
                       event.preventDefault()
                       event.stopPropagation()
-                      setRemoving(currentBoard)
+                      confirmRemoval(currentBoard)
                     }}>
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">
                       <circle cx="12" cy="12" r="9" /><path d="M8 12h8" />
@@ -640,7 +643,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                           </a>
                           {board.owned && (
                             <button type="button" aria-label={`Remove from board: ${board.name}`}
-                              disabled={isLoading} onClick={() => setRemoving(board)}
+                              disabled={isLoading} onClick={() => confirmRemoval(board)}
                               className="min-h-11 px-2 text-red-600 rounded-lg hover:bg-red-50">
                               Remove
                             </button>

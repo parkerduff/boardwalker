@@ -226,8 +226,8 @@ select:focus-visible {
 }
 .photo-actions::backdrop { background: #0002; }
 dialog.photo-actions .tile-actions {
-  width: min(12rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 6rem);
+  width: min(12rem, calc(var(--visible-width, 100vw) - 2rem));
+  max-height: min(calc(100dvh - 6rem), calc(var(--visible-height, 100dvh) - 2rem));
   overflow: auto;
 }
 .viewer-stage, .viewer-details { grid-area: 1 / 1; }
