@@ -55,9 +55,18 @@ export const scriptRecovery = `(() => {
     function reloadWhenIdle() {
       if (leaving || leftPage() || document.querySelector('.navigation-pending, [role="search"][aria-busy="true"]')) {
         manual = false
+        if (button) {
+          button.textContent = 'Gallery couldn’t load. Reload page'
+          button.onclick = () => retry(true)
+        }
         return
       }
-      if (Array.from(document.querySelectorAll(search)).some(input => input.value)) {
+      const query = Array.from(document.querySelectorAll(search)).find(input => input.value)
+      if (query) {
+        if (button) {
+          button.textContent = 'Clear search to reload the gallery'
+          button.onclick = () => query.focus()
+        }
         window.addEventListener('boardwalker:search-cleared', reloadWhenIdle, { once: true, signal })
         return
       }

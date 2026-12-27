@@ -12,7 +12,7 @@ function board(pathname = '/boards/123', type = 'navigate', resources: object[] 
   const location = { origin: 'https://example.org', pathname, search: '', href: pathname, reload: vi.fn() }
   const fetch = vi.fn().mockResolvedValue(new Response('script'))
   const appendChild = vi.fn()
-  const search = { value: '' }
+  const search = { value: '', focus: vi.fn() }
   const querySelector = vi.fn()
   const navigator = { onLine: true }
   runInNewContext(scriptRecovery, {
@@ -160,6 +160,10 @@ it.each(['native', 'hydrated'])('waits for %s search to clear without another pr
   page.window.dispatchEvent(input)
   await vi.runAllTimersAsync()
   expect(page.reload).not.toHaveBeenCalled()
+  const button = page.appendChild.mock.calls[0][0]
+  expect(button.textContent).toContain('Clear search')
+  button.onclick()
+  expect(page.search.focus).toHaveBeenCalledOnce()
   page.search.value = ''
   page.window.dispatchEvent(mode === 'native' ? input : new Event('boardwalker:search-cleared'))
   expect(page.reload).toHaveBeenCalledOnce()
