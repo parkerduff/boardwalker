@@ -68,7 +68,9 @@ export const scriptRecovery = `(() => {
   }
   // Hydration can finish before window.load, or while a probe is in flight.
   window.addEventListener('boardwalker:gallery-ready', cancel, { signal })
-  window.addEventListener('input', cancel, { capture: true, signal })
+  window.addEventListener('input', event => {
+    if (!event.target.matches?.('input[enterkeyhint="search"], input[type="search"]')) cancel()
+  }, { capture: true, signal })
   // A cached document is frozen, not discarded. Back resumes this same script.
   window.addEventListener('pagehide', event => {
     if (!event.persisted) cancel()

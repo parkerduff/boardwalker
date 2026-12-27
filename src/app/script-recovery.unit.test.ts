@@ -115,6 +115,18 @@ it('keeps recovery when Back restores a frozen document', async () => {
   expect(page.reload).toHaveBeenCalledOnce()
 })
 
+it('does not treat global search as an unsaved edit', async () => {
+  const page = board()
+  page.fail()
+  const input = new Event('input')
+  Object.defineProperty(input, 'target', {
+    value: { matches: (selector: string) => selector.includes('input[enterkeyhint="search"]') },
+  })
+  page.window.dispatchEvent(input)
+  await vi.runAllTimersAsync()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
 it('bounds probes on persistent failure and keeps manual recovery', async () => {
   const page = board()
   page.fetch.mockRejectedValue(new TypeError('network'))
