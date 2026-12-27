@@ -338,7 +338,7 @@ export function TileLightbox({
                 <div className="flex justify-center items-center gap-2">
                   {arrow('ArrowLeft', 'Previous photo', 'lightbox-media-prev-btn', 180)}
                   {media?.slice(first, first + 3).map((item, i) => (
-                    <button key={item.id} aria-label={`Photo ${first + i + 1}`}
+                    <button key={item.id} data-thumbnail aria-label={`Photo ${first + i + 1}`}
                       aria-current={mediaIndex === first + i || undefined} onClick={() => selectPhoto(first + i)}
                       className="size-11 p-0.5 rounded-lg border-2 border-transparent aria-current:border-white">
                       <img src={item.thumbnailUrl} alt="" className="size-full object-cover rounded" />

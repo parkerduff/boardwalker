@@ -109,6 +109,13 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       sample(start, horizontal ? dx : dy, event.timeStamp)
       const action = swipeAction(start.axis, dx, dy, span, start.velocity)
       drag.current = null
+      // Mobile Chromium can omit the click for a tap immediately after a swipe.
+      const thumbnail = (event.target as Element).closest<HTMLButtonElement>('button[data-thumbnail]')
+      if (thumbnail && !start.axis && Math.hypot(dx, dy) < 10) {
+        event.preventDefault()
+        thumbnail.click()
+        return
+      }
       // A swipe starting on a thumbnail must not also activate its button.
       if (start.axis && event.cancelable) event.preventDefault()
       if (action && move(action)) {
