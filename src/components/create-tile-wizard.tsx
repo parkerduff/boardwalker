@@ -203,8 +203,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/35 backdrop-blur-sm md:p-4">
-      <div role="dialog" aria-labelledby="create-tile-title" className="bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
+    <div className="sheet-overlay fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/35 backdrop-blur-sm md:p-4">
+      <div role="dialog" aria-labelledby="create-tile-title" className="mobile-sheet bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-gray-100 border-b">
           <h2 id="create-tile-title" className="text-xl font-semibold text-gray-900">Create Tile</h2>
@@ -213,7 +213,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
             aria-label="Close"
             onClick={onClose}
             disabled={isSaving}
-            className="text-gray-400 hover:text-gray-600 disabled:opacity-50"
+            className="size-11 grid place-items-center text-gray-500 rounded-full disabled:opacity-50"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

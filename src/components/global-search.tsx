@@ -44,12 +44,13 @@ const MIN_QUERY_LENGTH = 3
 
 interface GlobalSearchProps {
   inputRef: React.RefObject<HTMLInputElement | null>
+  onActivate: () => void
   onDismiss: () => void
   onOpen: () => void
   onClose: () => void
 }
 
-export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSearchProps) {
+export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate }: GlobalSearchProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -187,6 +188,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
         // Plain Enter on empty/loading state: navigate to /search if query is long enough
         if (e.key === 'Enter' && query.trim().length >= MIN_QUERY_LENGTH) {
           e.preventDefault()
+          inputRef.current?.blur()
           router.push(`/search?q=${encodeURIComponent(query.trim())}`)
           setIsOpen(false)
           onClose()
@@ -209,7 +211,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
         }
       }
     },
-    [isOpen, selectableItems, selectedIndex, query, router, handleSelect, dismissSearch, onClose]
+    [isOpen, selectableItems, selectedIndex, query, router, handleSelect, dismissSearch, onClose, inputRef]
   )
 
   const trimmedLength = query.trim().length
@@ -225,7 +227,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
   const indexOfViewAll = () => selectableItems.findIndex((it) => it.type === 'view-all')
 
   function handleMobileKeys(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (!window.matchMedia('(width < 48rem)').matches) return
+    if (!isOpen || !window.matchMedia('(width < 48rem)').matches) return
     if (event.key === 'Escape' && event.target !== inputRef.current) dismissSearch()
     if (event.key !== 'Tab') return
 
@@ -241,7 +243,9 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
 
   return (
     <div ref={containerRef} role="search" aria-label="Search boards and tiles" tabIndex={-1} onKeyDown={handleMobileKeys} className="outline-none relative w-full max-w-xl flex items-center">
-      <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/45 backdrop-blur-sm touch-none" onClick={dismissSearch} />
+      {isOpen && (
+        <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/35 touch-none" onClick={dismissSearch} />
+      )}
       <div className="relative group flex-1 min-w-0">
         <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
         <input
@@ -252,7 +256,10 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
             setIsOpen(true)
             setQuery(e.target.value)
           }}
-          onFocus={() => setIsOpen(true)}
+          onFocus={() => {
+            setIsOpen(true)
+            if (window.matchMedia('(width < 48rem)').matches) onActivate()
+          }}
           onKeyDown={handleInputKeyDown}
           autoComplete="off"
           enterKeyHint="search"
@@ -294,14 +301,16 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
         </div>
       </div>
 
-      <button
-        type="button"
-        aria-label="Cancel search"
-        className="md:hidden h-11 px-2 ml-1 text-base font-medium"
-        onClick={dismissSearch}
-      >
-        Cancel
-      </button>
+      {isOpen && (
+        <button
+          type="button"
+          aria-label="Cancel search"
+          className="md:hidden h-11 px-2 ml-1 text-base font-medium"
+          onClick={dismissSearch}
+        >
+          Cancel
+        </button>
+      )}
 
       {showDropdown && (
         <div

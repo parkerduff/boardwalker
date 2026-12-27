@@ -1,6 +1,7 @@
 'use client'
 
 import { TitlePreference } from './gallery-preferences'
+import { BoardFields } from './board-fields'
 import { usePersonalLibrary } from './library-mode'
 
 /**
@@ -234,14 +235,14 @@ export function BoardMenu({
       {/* Edit Modal */}
       {showEdit && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end md:items-center justify-center md:p-4"
+          className="sheet-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end md:items-center justify-center md:p-4"
           onClick={closeAll}
         >
           <form
             role="dialog"
             aria-labelledby="edit-board-heading"
             onSubmit={handleEditSubmit}
-            className="w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl md:rounded-2xl bg-white shadow-xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-5"
+            className="mobile-sheet w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl md:rounded-2xl bg-white shadow-xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sticky top-0 bg-white grid grid-cols-[1fr_auto_1fr] items-center py-2">
@@ -256,41 +257,14 @@ export function BoardMenu({
                 Save
               </button>
             </div>
-            <div className="rounded-2xl bg-stone-100 divide-y divide-stone-200">
-              <label className="block px-4 py-3 text-xs font-medium text-stone-600">
-                Name
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="block w-full bg-transparent pt-1 text-base font-normal text-stone-950"
-                />
-              </label>
-              <label className="block px-4 py-3 text-xs font-medium text-stone-600">
-                Description
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Optional"
-                  rows={2}
-                  className="block w-full bg-transparent resize-none pt-1 text-base font-normal text-stone-950"
-                />
-              </label>
-            </div>
-            {!personal && (
-              <label className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-100 pl-4 pr-3 text-sm font-medium text-stone-700">
-                Visibility
-                <select
-                  value={visibility}
-                  onChange={(e) => setVisibility(e.target.value as Visibility)}
-                  className="min-w-0 h-12 flex-1 text-right bg-transparent text-stone-950"
-                >
-                  <option value="private">Private</option>
-                  <option value="public">Public</option>
-                  <option value="link_shared">Link only</option>
-                </select>
-              </label>
-            )}
+            <BoardFields
+              name={name}
+              setName={setName}
+              description={description}
+              setDescription={setDescription}
+              visibility={visibility}
+              setVisibility={setVisibility}
+            />
             {!personal && visibility !== initialVisibility && (
               <p className="mt-3 text-sm text-stone-600">
                 {visibility === 'private'
@@ -306,8 +280,8 @@ export function BoardMenu({
 
       {/* Share Modal */}
       {showShare && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-overlay fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+          <div className="mobile-sheet bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h3 className="text-lg font-medium text-gray-900">Share board</h3>
               <button aria-label="Close sharing" onClick={closeAll} className="text-gray-400 hover:text-gray-600">
@@ -414,8 +388,8 @@ export function BoardMenu({
 
       {/* Delete Confirmation */}
       {showDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
-          <div className="bg-white rounded-lg shadow-xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-overlay fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+          <div className="mobile-sheet bg-white rounded-lg shadow-xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-medium text-gray-900 mb-2">Delete Board</h3>
             <p className="text-sm text-gray-600 mb-4">
               Move &ldquo;{boardName}&rdquo; to Trash? You can restore it{personal ? ' from Trash' : ' for 30 days'}.
@@ -424,7 +398,7 @@ export function BoardMenu({
               <button
                 onClick={handleDelete}
                 disabled={isSubmitting}
-                className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
+                className="sheet-danger rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {isSubmitting && <Spinner className="w-4 h-4" />}
                 {isSubmitting ? 'Deleting...' : 'Delete'}

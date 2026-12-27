@@ -10,7 +10,7 @@ import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { GlobalSearch } from './global-search'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 
 const navItems = [
   { href: '/dashboard', label: 'Library', icon: BoardsIcon },
@@ -20,6 +20,8 @@ const navItems = [
 ]
 
 export function Sidebar() {
+  const router = useRouter()
+  const searchPage = usePathname() === '/search'
   const [searching, setSearching] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -28,11 +30,9 @@ export function Sidebar() {
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
   }, [])
   const close = useCallback(() => setSearching(false), [])
-  const open = useCallback((focusInput = true) => {
+  const open = useCallback(() => {
     flushSync(() => setSearching(true))
-    // Touch opens the panel. Only the keyboard shortcut starts typing immediately.
-    const target = focusInput ? input.current : input.current?.closest<HTMLElement>('[role="search"]')
-    target?.focus({ preventScroll: true })
+    input.current?.focus({ preventScroll: true })
   }, [])
 
   useEffect(() => {
@@ -56,11 +56,11 @@ export function Sidebar() {
 
   return (
     <>
-      <Navigation trigger={trigger} onSearch={() => open(false)} searching={searching} />
-      <header className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching ? '' : 'max-md:hidden'}`}>
+      <Navigation trigger={trigger} onSearch={() => router.push('/search')} searching={searching} />
+      <header data-search-page={searchPage || undefined} className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching || searchPage ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
           <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
-            <GlobalSearch onDismiss={dismiss} inputRef={input} onOpen={open} onClose={close} />
+            <GlobalSearch onActivate={() => setSearching(true)} onDismiss={dismiss} inputRef={input} onOpen={open} onClose={close} />
           </Suspense>
         </div>
       </header>
