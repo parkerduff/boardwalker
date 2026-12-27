@@ -219,7 +219,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
                 {(tile.title || tile.caption) && (
                   <div className="p-3">
                     {tile.title && (
-                      <p className="text-sm font-medium text-[--color-text-primary] line-clamp-2 break-all">{tile.title}</p>
+                      <p className="text-sm font-medium text-[--color-text-primary] line-clamp-2 [overflow-wrap:anywhere]">{tile.title}</p>
                     )}
                     {tile.caption && (
                       <p className={`text-xs text-[--color-text-muted] line-clamp-2 ${tile.title ? 'mt-1' : ''}`}>
@@ -259,7 +259,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
                 {(tile.title || tile.caption) && (
                   <div className="p-3">
                     {tile.title && (
-                      <p className="text-sm font-medium text-[--color-text-primary] line-clamp-2 break-all">{tile.title}</p>
+                      <p className="text-sm font-medium text-[--color-text-primary] line-clamp-2 [overflow-wrap:anywhere]">{tile.title}</p>
                     )}
                     {tile.caption && (
                       <p className={`text-xs text-[--color-text-muted] line-clamp-2 ${tile.title ? 'mt-1' : ''}`}>
