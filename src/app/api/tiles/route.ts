@@ -15,9 +15,10 @@ import {
 } from '@/lib/services/tile-service'
 import { toTileDetailDtoList } from '@/lib/dto/tile-serializers'
 import { badRequest, internalError, payloadTooLarge, handleAuthError } from '@/lib/api/errors'
-import { validateImage, ValidationError } from '@/lib/ingest/upload-validation'
+import { MAX_FILE_SIZE, validateImage, ValidationError } from '@/lib/ingest/upload-validation'
 
-const MAX_UPLOAD_SIZE = 20 * 1024 * 1024 // 20MB
+// Allow multipart overhead up to the middleware buffer limit.
+const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 1024 * 1024
 
 export async function POST(request: NextRequest) {
   let user
@@ -33,8 +34,8 @@ export async function POST(request: NextRequest) {
   if (contentType.includes('multipart/form-data')) {
     // Reject oversized requests before buffering the body.
     const contentLength = parseInt(request.headers.get('content-length') ?? '', 10)
-    if (!isNaN(contentLength) && contentLength > MAX_UPLOAD_SIZE) {
-      return payloadTooLarge(`File size exceeds maximum of ${MAX_UPLOAD_SIZE / (1024 * 1024)}MB`)
+    if (!isNaN(contentLength) && contentLength > MAX_REQUEST_SIZE) {
+      return payloadTooLarge('Multipart request exceeds 21 MiB')
     }
 
     let formData: FormData
@@ -49,8 +50,8 @@ export async function POST(request: NextRequest) {
       return badRequest('file field is required for multipart uploads')
     }
 
-    if (file.size > MAX_UPLOAD_SIZE) {
-      return payloadTooLarge(`File size exceeds maximum of ${MAX_UPLOAD_SIZE / (1024 * 1024)}MB`)
+    if (file.size > MAX_FILE_SIZE) {
+      return payloadTooLarge(`File size exceeds maximum of ${MAX_FILE_SIZE / (1024 * 1024)}MB`)
     }
 
     const boardId = formData.get('board_id')
