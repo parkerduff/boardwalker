@@ -276,6 +276,10 @@ export function TileLightbox({
     ? activeMedia.displayUrl || activeMedia.originalUrl || activeMedia.thumbnailUrl
     : tile.displayUrl || tile.thumbnailUrl
 
+  const fullPageParams = new URLSearchParams()
+  if (boardId) fullPageParams.set('from', boardId)
+  if (activeMedia) fullPageParams.set('photo', activeMedia.id)
+  const fullPageUrl = `/tiles/${tile.id}${fullPageParams.size ? '?' + fullPageParams : ''}`
   const totalMedia = media?.length ?? tile.mediaCount ?? 1
   const showCarouselUI = totalMedia > 1
   const first = Math.max(0, Math.min(mediaIndex - 1, totalMedia - 3))
@@ -361,7 +365,7 @@ export function TileLightbox({
               </div>
               <div data-tile-menu>
                 {isOwner ? (
-                  <TileMenu onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
+                  <TileMenu fullPageUrl={fullPageUrl} onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
                 ) : (
                   <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
                 )}
@@ -407,12 +411,17 @@ export function TileLightbox({
           <div
             id="tile-details"
             key={tile.id}
-            className={`${showDetails ? 'flex' : 'hidden'} viewer-details p-5 rounded-xl bg-bg flex-col overflow-y-auto`}
+            aria-label={isOwner ? 'Edit details' : 'Photo details'}
+            role="region"
+            className={`${showDetails ? 'flex' : 'hidden'} viewer-details flex-col overflow-y-auto overscroll-contain`}
           >
-            <button ref={backToPhoto} className="min-h-11 self-start text-sm font-medium" onClick={() => {
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold">{isOwner ? 'Edit details' : 'Photo details'}</h2>
+              <button ref={backToPhoto} className="min-h-11 self-start text-sm font-medium" onClick={() => {
               setShowDetails(false)
               done.current?.focus()
-            }}>Back to photo</button>
+              }}>Back to photo</button>
+            </div>
             {source && (
               <a className="break-all text-sm mb-3 text-teal-800 hover:underline" href={source.href} target="_blank" rel="noreferrer">
                 {source.hostname} ↗
@@ -472,13 +481,13 @@ export function TileLightbox({
               </div>
             )}
 
-            <div className="mt-auto" />
+
             {isOwner && boardId && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
 
             {/* View full page link - only show for owners (shared board visitors can't access tile pages) */}
             {isOwner && (
               <a
-                href={boardId ? `/tiles/${tile.id}?from=${boardId}` : `/tiles/${tile.id}`}
+                href={fullPageUrl}
                 className="mt-4 text-sm text-[--color-accent] hover:text-[--color-accent-hover] transition-colors"
                 data-testid="lightbox-fullpage-link"
               >

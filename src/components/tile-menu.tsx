@@ -9,6 +9,7 @@ import { usePersonalLibrary } from './library-mode'
  */
 
 import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ImageActions } from './image-actions'
 import { useToast } from './toast'
@@ -25,10 +26,11 @@ interface TileMenuProps {
   currentBoardId?: string
   onRemove?: () => void
   imageUrl?: string | null
+  fullPageUrl?: string
   onDetails?: () => void
 }
 
-export function TileMenu({ tileId, boardName, currentBoardId, onRemove, onDetails, imageUrl }: TileMenuProps) {
+export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRemove, onDetails, imageUrl }: TileMenuProps) {
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
@@ -388,6 +390,14 @@ export function TileMenu({ tileId, boardName, currentBoardId, onRemove, onDetail
                 </svg>
                 {onDetails ? 'Boards & file info' : 'Details & boards'}
               </button>
+              {fullPageUrl && (
+                <Link href={fullPageUrl} className="flex items-center text-sm">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
+                    <path d="M13 4h7v7m0-7L10 14M9 5H4v15h15v-5" />
+                  </svg>
+                  View full page
+                </Link>
+              )}
               {onDetails && (
                 <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
                   setIsOpen(false)
@@ -458,7 +468,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, onRemove, onDetail
                   onChange={(e) => setBoardSearch(e.target.value)}
                   onClick={(e) => e.stopPropagation()}
                   className="w-full px-2 py-1 text-sm border border-gray-200 rounded focus:outline-none focus:border-teal-500"
-                  autoFocus
+                  aria-label="Search boards"
                 />
               </div>
               <div className="overflow-y-auto flex-1">
@@ -542,6 +552,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, onRemove, onDetail
                   <div className="flex gap-1">
                     <input
                       type="text"
+                      aria-label="Tile link"
                       readOnly
                       value={shareUrl}
                       onClick={(e) => e.stopPropagation()}

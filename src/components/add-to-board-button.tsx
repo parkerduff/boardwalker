@@ -103,7 +103,7 @@ export function AddToBoardButton({ tileId, excludeBoardIds = [] }: AddToBoardBut
     <>
       <button
         onClick={() => setIsOpen(true)}
-        className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700 transition-colors"
+        className="inline-flex items-center justify-center size-11 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700 transition-colors"
         title="Add to board"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
