@@ -7,7 +7,7 @@
  * Handles tile selection, keyboard navigation, and URL state.
  */
 
-import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
+import { Suspense, use, useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useGalleryTitles } from './gallery-preferences'
 import { LayoutSwipe } from './layout-swipe'
@@ -21,6 +21,7 @@ interface Tile {
   caption: string | null
   sourceUrl: string | null
   notes?: string | null
+  pending?: Promise<{ thumbnailUrl: string | null; displayUrl: string | null }>
   thumbnailUrl: string | null
   displayUrl?: string | null
   image_width: number
@@ -148,11 +149,9 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                     >
                       <span className={`relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
                         style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
-                        {tile.thumbnailUrl ? (
-                          <img src={tile.thumbnailUrl} alt="" loading={index < 8 ? 'eager' : 'lazy'}
-                            fetchPriority={index < 4 ? 'high' : 'auto'}
-                            className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
-                        ) : 'No image'}
+                        <Suspense fallback={null}>
+                          <Cover tile={tile} index={index} masonry={masonry} />
+                        </Suspense>
                         {count > 1 && <CarouselBadge count={count} />}
                       </span>
                       {titles && <span className="block truncate text-left px-1 text-xs leading-6">{name}</span>}
@@ -169,9 +168,21 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
           )
         }}
       </LayoutSwipe>
-      <BoardViewer boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
+      <Suspense fallback={null}>
+        <BoardViewer boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
+      </Suspense>
     </>
   )
+}
+
+function Cover({ tile, index, masonry }: { tile: Tile; index: number; masonry: boolean }) {
+  const { thumbnailUrl } = tile.pending ? use(tile.pending) : tile
+  return thumbnailUrl ? (
+    <img src={thumbnailUrl} alt="" width={tile.image_width} height={tile.image_height}
+      loading={index < 4 ? 'eager' : 'lazy'}
+      fetchPriority={index < 2 ? 'high' : 'auto'}
+      className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
+  ) : 'No image'
 }
 
 // A save can move the selected photo out of a filter or sorted page, even emptying it.
@@ -202,6 +213,21 @@ function BoardViewer({ tiles, boardName, boardId, isOwner, basePath }: BoardTile
     }
   }, [selectedTile, router])
 
+  // Populate swipe neighbors as soon as the deferred batch arrives, without
+  // suspending a viewer already showing a priority tile.
+  const [resolved, setResolved] = useState<{ source: Tile[]; tiles: Tile[] } | null>(null)
+  useEffect(() => {
+    if (!tiles.some(tile => tile.pending)) return
+    let active = true
+    Promise.all(tiles.map(async tile => tile.pending
+      ? { ...tile, ...await tile.pending, pending: undefined }
+      : tile
+    )).then(ready => {
+      if (active) setResolved({ source: tiles, tiles: ready })
+    })
+    return () => { active = false }
+  }, [tiles])
+
   const selectedIndex = tiles.findIndex((tile) => tile.id === selectedTile)
 
   const handleClose = useCallback(() => {
@@ -224,9 +250,12 @@ function BoardViewer({ tiles, boardName, boardId, isOwner, basePath }: BoardTile
   }, [tiles])
 
   if (selectedIndex < 0) return null
+  const available = resolved?.source === tiles ? resolved.tiles : tiles
+  const selected = available[selectedIndex]
+  const urls = selected.pending ? use(selected.pending) : null
   return (
     <TileLightbox
-      tiles={tiles}
+      tiles={urls ? available.map(tile => tile === selected ? { ...tile, ...urls } : tile) : available}
       currentIndex={selectedIndex}
       boardName={boardName}
       boardId={boardId}

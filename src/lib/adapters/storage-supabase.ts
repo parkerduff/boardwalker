@@ -51,6 +51,17 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     return Buffer.from(arrayBuffer)
   }
 
+  async getSignedUrls(bucket: string, paths: string[], expiresIn: number) {
+    const { data, error } = await this.client.storage.from(bucket).createSignedUrls(paths, expiresIn)
+    if (error) throw error
+
+    const urls = new Map<string, string>()
+    for (const { path, signedUrl, error } of data) {
+      if (path && signedUrl && !error) urls.set(path, signedUrl)
+    }
+    return urls
+  }
+
   async getSignedUrl(
     bucket: string,
     path: string,
