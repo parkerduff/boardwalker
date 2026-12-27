@@ -96,9 +96,15 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
   const [fallback, setFallback] = useState(false)
 
   const [file, setFile] = useState<File | null>(null)
+  // iOS downloads go to Files. Photos is available through the share sheet.
+  // iPadOS can report a desktop user agent.
+  const saveViaShare = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
   // Prepare the file before the tap so Safari retains transient user activation.
   useLayoutEffect(() => {
-    if (!compact) return
+    if (!compact && !saveViaShare) return
     if (!navigator.canShare || !navigator.share) {
       setFallback(true)
       return
@@ -113,7 +119,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
       if (active) setFallback(true)
     })
     return () => { active = false }
-  }, [compact, src])
+  }, [compact, saveViaShare, src])
 
   async function share() {
     if (!file) return
@@ -183,7 +189,8 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
         </svg>
         {compact ? 'Copy' : 'Copy image'}
       </button>
-      {!compact && <button className={row} onClick={save} disabled={busy}>
+      {!compact && (!saveViaShare || !fallback || file) && <button className={row}
+        onClick={saveViaShare ? share : save} disabled={busy || (saveViaShare && !file)}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
         </svg>
