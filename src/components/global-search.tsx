@@ -161,9 +161,9 @@ export function GlobalSearch({ inputRef, onOpen, onClose }: GlobalSearchProps) {
 
   const handleSelect = useCallback(() => {
     setIsOpen(false)
-    setQuery('')
+    setQuery(urlQuery)
     onClose()
-  }, [onClose])
+  }, [onClose, urlQuery])
 
   // Input-level keyboard handling: arrow keys, enter, escape
   const handleInputKeyDown = useCallback(
