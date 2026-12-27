@@ -173,24 +173,25 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
   }
 
   const row = 'flex items-center w-full text-sm hover:bg-gray-100 disabled:opacity-50'
+  const shareButton = (!fallback || file) && (
+    <button className={row} onClick={share} disabled={busy || !file}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <path d="M12 15V2m-5 5 5-5 5 5M7 10H4v11h16V10h-3" />
+      </svg>
+      {compact ? 'Share or save…' : 'Share or save image…'}
+    </button>
+  )
   return (
     <>
-      {compact && (!fallback || file) && (
-        <button className={row} onClick={share} disabled={busy || !file}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <path d="M12 15V2m-5 5 5-5 5 5M7 10H4v11h16V10h-3" />
-          </svg>
-          Share
-        </button>
-      )}
+      {compact && shareButton}
       <button className={row} onClick={copy} disabled={busy}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M5 16H3V3h13v2" />
         </svg>
         {compact ? 'Copy' : 'Copy image'}
       </button>
-      {!compact && (!saveViaShare || !fallback || file) && <button className={row}
-        onClick={saveViaShare ? share : save} disabled={busy || (saveViaShare && !file)}>
+      {!compact && saveViaShare && shareButton}
+      {!compact && !saveViaShare && <button className={row} onClick={save} disabled={busy}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
         </svg>
