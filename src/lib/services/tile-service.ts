@@ -500,6 +500,12 @@ export interface MediaAssetRow {
   created_at: Date
 }
 
+async function verifyReusableAsset(asset: { id: string; image_sizes: unknown } | null) {
+  if (!asset || !(await refreshAssetSignedUrls(asset.id, asset.image_sizes))) {
+    throw new TileServiceError('The existing image is unavailable. Try again later.', 'ASSET_UNAVAILABLE', 409)
+  }
+}
+
 /**
  * Idempotent asset creation: if a (owner_id, image_hash) match exists,
  * return it; otherwise validate, generate variants, upload to storage,
@@ -518,9 +524,7 @@ async function getOrCreateAsset(
   })) as MediaAssetRow | null
   if (existing) {
     // Check storage before committing a new placement for a reused asset.
-    if (!await refreshAssetSignedUrls(existing.id, existing.image_sizes)) {
-      throw new TileServiceError('The existing image is unavailable. Try again later.', 'ASSET_UNAVAILABLE', 409)
-    }
+    await verifyReusableAsset(existing)
     return { asset: existing, isNew: false }
   }
 
@@ -1261,6 +1265,8 @@ export async function reuseExistingTile(tileId: string, boardId: string, userId:
   if (tile.owner_id !== userId) {
     throw new TileServiceError('Tile not found', 'TILE_NOT_FOUND', 404)
   }
+
+  await verifyReusableAsset(await resolveCoverAsset(tile))
 
   const existingBoardTile = await db.boardTile.findUnique({
     where: {
