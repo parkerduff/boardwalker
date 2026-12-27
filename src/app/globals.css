@@ -68,3 +68,10 @@ textarea:focus-visible,
 select:focus-visible {
   outline: none;
 }
+
+/* Keep iOS from zooming the page when focusing a small form field. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"], [type="radio"]), textarea, select {
+    font-size: 16px;
+  }
+}

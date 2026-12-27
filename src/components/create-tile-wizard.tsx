@@ -185,7 +185,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <h2 className="text-xl font-semibold text-gray-900">Create Tile</h2>
@@ -201,7 +201,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {!file ? (
             /* Upload View */
             <div
@@ -256,9 +256,9 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
                 <img
                   src={preview!}
                   alt="Preview"
-                  className="w-32 h-32 object-cover rounded-lg shadow"
+                  className="size-20 sm:size-32 object-cover rounded-lg shadow"
                 />
-                <div className="flex flex-col justify-center">
+                <div className="min-w-0 break-words flex flex-col justify-center">
                   <p className="text-sm text-gray-500 mb-2">{file.name}</p>
                   <button
                     onClick={() => fileInputRef.current?.click()}
@@ -344,7 +344,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
 
         {/* Footer */}
         {file && (
-          <div className="flex items-center justify-between px-6 py-4 border-t bg-gray-50">
+          <div className="flex items-center justify-between flex-wrap gap-2 px-3 sm:px-6 py-4 border-t bg-gray-50">
             <button
               onClick={onClose}
               disabled={isSaving}
@@ -352,12 +352,12 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
             >
               Cancel
             </button>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-2">
               {duplicateInfo && (
                 <button
                   onClick={handleUseExisting}
                   disabled={!selectedBoardId || isSaving}
-                  className="px-5 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 disabled:opacity-50"
+                  className="px-3 sm:px-5 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 disabled:opacity-50"
                 >
                   Use existing tile
                 </button>
@@ -365,7 +365,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
               <button
                 onClick={handleCreateNew}
                 disabled={!canSave || isSaving}
-                className="px-6 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                className="px-3 sm:px-6 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {isSaving && <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />}
                 {duplicateInfo ? 'Create new tile' : 'Save'}

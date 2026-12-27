@@ -166,7 +166,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
           setIsOpen(!isOpen)
           setShowAddToBoard(false)
         }}
-        className="p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
+        className="p-3 md:p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
       >
         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
           <circle cx="6" cy="12" r="2" />
@@ -176,7 +176,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-8 z-50 w-48 bg-white rounded-lg shadow-xl py-1 overflow-hidden">
+        <div className="absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {!showAddToBoard ? (
             <>
               <button
@@ -229,7 +229,8 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
                     e.stopPropagation()
                     setShowAddToBoard(false)
                   }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Back to tile actions"
+                  className="p-2 text-gray-500 hover:text-gray-600 rounded"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />

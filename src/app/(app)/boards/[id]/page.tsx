@@ -40,7 +40,7 @@ const getBoardForPage = cache(async (id: string, cursor: string | undefined) => 
 // Loading skeleton shown while tiles stream in
 function TilesLoadingSkeleton() {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5 animate-pulse">
+    <div className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-1.5 animate-pulse">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
       ))}
@@ -191,10 +191,10 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
   return (
     <>
       {/* Inline board header - renders immediately */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex items-start justify-between gap-2 mb-4 md:mb-6">
             <div className="min-w-0">
-              <div className="flex items-center gap-3">
-                <h1 className="text-3xl tracking-tight font-semibold truncate">
+              <div className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3">
+                <h1 className="max-md:w-full text-2xl md:text-3xl tracking-tight font-semibold truncate">
                   {board.name}
                 </h1>
                 {!isPersonal && <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
@@ -203,7 +203,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
                 <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
               </div>
               {board.description && (
-                <p className="mt-1 text-sm text-gray-500">{board.description}</p>
+                <p className="mt-1 break-words text-sm text-gray-500">{board.description}</p>
               )}
             </div>
             {board.isOwner && (

@@ -234,7 +234,7 @@ export function BoardMenu({
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
           <form
             onSubmit={handleEditSubmit}
-            className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md"
+            className="bg-white rounded-lg shadow-xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6 w-full max-w-md"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-medium text-gray-900 mb-4">Edit Board</h3>
@@ -309,7 +309,7 @@ export function BoardMenu({
       {/* Share Modal */}
       {showShare && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h3 className="text-lg font-medium text-gray-900">Share board</h3>
               <button aria-label="Close sharing" onClick={closeAll} className="text-gray-400 hover:text-gray-600">
@@ -319,7 +319,7 @@ export function BoardMenu({
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
               <div className="text-sm text-stone-700 mb-4">
                 {initialVisibility === 'public' ? (
                   <p>Anyone can view this board without signing in. Saved share links resume if you return to Link only.</p>
@@ -417,7 +417,7 @@ export function BoardMenu({
       {/* Delete Confirmation */}
       {showDelete && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
-          <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-lg shadow-xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-medium text-gray-900 mb-2">Delete Board</h3>
             <p className="text-sm text-gray-600 mb-4">
               Move &ldquo;{boardName}&rdquo; to Trash? You can restore it{personal ? ' from Trash' : ' for 30 days'}.

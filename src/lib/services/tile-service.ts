@@ -517,6 +517,10 @@ async function getOrCreateAsset(
     where: { owner_id: userId, image_hash: hash, purge_pending: false },
   })) as MediaAssetRow | null
   if (existing) {
+    // Check storage before committing a new placement for a reused asset.
+    if (!await refreshAssetSignedUrls(existing.id, existing.image_sizes)) {
+      throw new TileServiceError('The existing image is unavailable. Try again later.', 'ASSET_UNAVAILABLE', 409)
+    }
     return { asset: existing, isNew: false }
   }
 

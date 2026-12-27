@@ -3,8 +3,7 @@
 /**
  * Sidebar Component
  * 
- * Collapsible left navigation. Collapsed by default, showing only icons.
- * On small screens, expands as an overlay with backdrop.
+ * Bottom navigation on phones and an icon rail on desktop.
  */
 
 import Link from 'next/link'
@@ -20,11 +19,11 @@ export function Sidebar() {
   const pathname = usePathname()
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-14 flex-col items-center border-r border-stone-200 bg-bg">
-      <Link href="/dashboard" aria-label="Boardwalker" className="my-4 grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
+    <aside className="fixed bottom-0 inset-x-0 z-40 flex pb-[env(safe-area-inset-bottom)] border-t md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
+      <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
-      <nav aria-label="Main" className="flex flex-1 flex-col gap-2 py-4">
+      <nav aria-label="Main" className="flex flex-1 justify-around md:flex-col gap-2 py-1 md:py-4">
         {navItems.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href === '/dashboard' && pathname.startsWith('/boards/'))
           return (
@@ -33,12 +32,13 @@ export function Sidebar() {
               href={href}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
-              className={`group relative grid size-10 place-items-center rounded-lg hover:bg-stone-200/70
-                ${href === '/trash' ? 'mt-auto' : ''}
+              className={`group relative grid w-20 h-12 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
+                ${href === '/trash' ? 'md:mt-auto' : ''}
                 ${active ? 'bg-teal-50 text-teal-800' : 'text-stone-600'}`}
             >
               <Icon className="size-5" />
-              <span className="pointer-events-none absolute left-full ml-3 rounded bg-stone-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="text-xs md:hidden">{label}</span>
+              <span aria-hidden="true" className="hidden md:block pointer-events-none absolute left-full ml-3 rounded bg-stone-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
                 {label}
               </span>
             </Link>

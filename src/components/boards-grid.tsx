@@ -58,7 +58,7 @@ function FilterDropdown({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
         <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -70,7 +70,7 @@ function FilterDropdown({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-1 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
+        <div className="absolute left-0 md:left-auto md:right-0 mt-1 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
           {options.map((opt) => {
             const count = counts[opt.value]
             return (
@@ -133,7 +133,7 @@ function SortDropdown({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
         <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
@@ -145,7 +145,7 @@ function SortDropdown({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-1 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
+        <div className="absolute left-0 md:left-auto md:right-0 mt-1 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
           {options.map((opt) => (
             <button
               key={opt.value}
@@ -242,10 +242,10 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        <h1 className="mr-auto text-3xl font-semibold tracking-tight">{personal ? 'My library' : 'Your boards'}</h1>
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        <h1 className="mr-auto text-2xl md:text-3xl font-semibold tracking-tight">{personal ? 'My library' : 'Your boards'}</h1>
         {showFilters && boards.length > 0 && (
-          <>
+          <div className="flex flex-wrap gap-2 max-md:order-last max-md:w-full">
             {!personal && (
               <FilterDropdown
                 value={visibilityFilter}
@@ -259,7 +259,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
               onChange={setSortBy}
               options={sortOptions}
             />
-          </>
+          </div>
         )}
         <AddMenu boards={wizardBoards} />
       </div>
@@ -274,7 +274,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-5 md:gap-x-6 md:gap-y-8">
         {visibleBoards.map((board, index) => (
           <article key={board.id} className="relative min-w-0">
             <Link

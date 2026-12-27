@@ -17,7 +17,7 @@ import { BoardTilesView } from '@/components/board-tiles-view'
 // Loading skeleton shown while tiles stream in
 function TilesLoadingSkeleton() {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5 animate-pulse">
+    <div className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-1.5 animate-pulse">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
       ))}
@@ -117,8 +117,8 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
       {/* Board header - read-only for shared view, renders immediately */}
       <div className="flex items-start justify-between mb-6">
         <div className="min-w-0">
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl tracking-tight font-semibold truncate">
+          <div className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3">
+            <h1 className="max-md:w-full text-2xl md:text-3xl tracking-tight font-semibold truncate">
               {board.name}
             </h1>
             <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">

@@ -81,7 +81,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
               key={mode}
               aria-pressed={layout === mode}
               onClick={() => selectLayout(mode)}
-              className="flex items-center gap-2 rounded-md px-3 py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white aria-pressed:text-teal-800"
+              className="flex items-center gap-2 rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white aria-pressed:text-teal-800"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
                 <path d={mode === 'grid'
@@ -94,7 +94,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
         </div>
       </div>
       {layout === 'grid' ? (
-        <ul aria-label="Board tiles" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5">
+        <ul aria-label="Board tiles" className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-1.5">
           {tiles.map((tile, index) => (
             <li key={tile.id} className="group relative aspect-square min-w-0">
               <button
@@ -120,7 +120,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
                 )}
               </button>
               {isOwner && (
-                <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                <div className="hidden md:block absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                   <TileMenu tileId={tile.id} currentBoardId={boardId} />
                 </div>
               )}

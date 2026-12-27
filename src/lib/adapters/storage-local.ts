@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { libraryOwnerId } from '@/lib/personal'
 import type { StorageAdapter } from './storage'
@@ -37,6 +37,7 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 
   async getSignedUrl(bucket: string, path: string) {
+    await access(this.filename(bucket, path))
     return this.getAuthenticatedUrl(bucket, path)
   }
 }

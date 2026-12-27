@@ -20,16 +20,16 @@ export default function AppLayout({
     <PersonalLibraryProvider value={isPersonal}>
       <div className="min-h-screen bg-bg">
         <Sidebar />
-        <div className="ml-14">
+        <div className="md:ml-14 max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
           {/* Header with centered global search */}
           <header className="sticky top-0 z-20 bg-bg/90 backdrop-blur-sm border-b border-gray-200">
-            <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-center">
+            <div className="max-w-6xl mx-auto px-3 md:px-6 h-14 flex items-center justify-center">
               <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
                 <GlobalSearch />
               </Suspense>
             </div>
           </header>
-          <main id="main-content" className="max-w-6xl mx-auto py-8 px-6">
+          <main id="main-content" className="max-w-6xl mx-auto py-4 md:py-8 px-6">
             {children}
           </main>
         </div>

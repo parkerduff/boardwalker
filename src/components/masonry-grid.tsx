@@ -272,7 +272,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
             </Link>
           )}
           {isOwner && (
-            <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+            <div className="hidden md:block absolute top-2 right-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
               <TileMenu tileId={tile.id} currentBoardId={boardId} />
             </div>
           )}
