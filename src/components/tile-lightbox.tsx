@@ -63,9 +63,10 @@ interface LightboxImageProps {
   active: boolean
   album: boolean
   preview: string | null
+  onRetry: () => void
 }
 
-function LightboxImage({ src, alt, preview, active, album }: LightboxImageProps) {
+function LightboxImage({ src, alt, preview, active, album, onRetry }: LightboxImageProps) {
   const [status, setStatus] = useState<ImageStatus>(() => initialImageStatus(active, album && preview !== src))
   const image = viewerImage(status, active)
   const thumbnail = preview && preview !== src ? preview : null
@@ -103,7 +104,10 @@ function LightboxImage({ src, alt, preview, active, album }: LightboxImageProps)
         />
       )}
       {image.retry && (
-        <button type="button" onClick={() => setStatus('loading')}
+        <button type="button" onClick={() => {
+          onRetry()
+          setStatus('loading')
+        }}
           className="absolute bottom-2 min-h-11 rounded-full bg-black/80 px-4 text-sm font-medium text-white">
           <span role="status">{thumbnail ? 'Full photo unavailable.' : 'Image unavailable.'}</span> Retry
         </button>
@@ -302,7 +306,8 @@ export function TileLightbox({
         {src ? (
           <div className="viewer-image relative flex items-center justify-center size-full min-h-0" style={{ aspectRatio: `${width} / ${height}` }}>
             <LightboxImage key={src} src={src} active={active} album={!!photo || (item.mediaCount ?? 1) > 1}
-              alt={active ? item.title || '' : ''} preview={preview} />
+              alt={active ? item.title || '' : ''} preview={preview}
+              onRetry={() => done.current?.focus({ preventScroll: true })} />
           </div>
         ) : (
           <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
