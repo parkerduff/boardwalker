@@ -14,9 +14,10 @@ interface Board {
 
 interface AddMenuProps {
   boards: Board[]
+  hasBoards: boolean
 }
 
-export function AddMenu({ boards }: AddMenuProps) {
+export function AddMenu({ boards, hasBoards }: AddMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const picker = useTilePicker()
   const [boardOpener, setBoardOpener] = useState<'dock' | 'menu' | null>(null)
@@ -46,9 +47,9 @@ export function AddMenu({ boards }: AddMenuProps) {
 
   return (
     <>
-      <button ref={dock} aria-label={boards.length ? 'Add photo' : 'Create your first board'}
+      <button ref={dock} aria-label={hasBoards ? 'Add photo' : 'Create your first board'}
         className="dock-picker mobile-toolbar md:hidden"
-        onClick={() => boards.length ? picker.open() : setBoardOpener('dock')}>
+        onClick={() => hasBoards ? picker.open() : setBoardOpener('dock')}>
         <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <path d="M12 4v16M4 12h16" />
         </svg>
