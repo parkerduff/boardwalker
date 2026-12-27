@@ -36,6 +36,10 @@ interface BoardTilesViewProps {
   basePath?: string // e.g. "/boards/abc" or "/b/token123"
 }
 
+// Eight phone grid rows, including a buffer for the first scroll. Native lazy
+// loading alone can queue the entire board on a slow connection.
+const INITIAL_COVERS = 24
+
 export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const home = !boardId
   const [savedLayout, setLayout] = useState<'grid' | 'masonry' | null>(null)
@@ -44,6 +48,38 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   const preference = home ? 'data-home-grid' : 'data-board-masonry'
   const scope = home ? 'home' : 'board'
   const gallery = useRef<HTMLUListElement>(null)
+  const [expanded, setExpanded] = useState(false)
+
+  useEffect(() => {
+    const list = gallery.current
+    if (!list || expanded || tiles.length <= INITIAL_COVERS) return
+
+    // Hand off to native lazy loading on scroll or when the first batch
+    // finishes, but don't start the next batch behind an open photo.
+    function expand() {
+      if (!document.querySelector('dialog.viewer[open]')) setExpanded(true)
+    }
+    const check = () => {
+      if (Array.from(list.querySelectorAll('img')).every(image => image.complete)) expand()
+    }
+    const next = list.children[INITIAL_COVERS]
+    if (window.scrollY || next.getBoundingClientRect().top < window.innerHeight) expand()
+    else check()
+
+    window.addEventListener('scroll', expand)
+    window.addEventListener('resize', expand)
+    document.addEventListener('close', expand, true)
+    list.addEventListener('load', check, true)
+    list.addEventListener('error', check, true)
+    return () => {
+      window.removeEventListener('scroll', expand)
+      window.removeEventListener('resize', expand)
+      document.removeEventListener('close', expand, true)
+      list.removeEventListener('load', check, true)
+      list.removeEventListener('error', check, true)
+    }
+  }, [expanded, tiles, layout])
+
   const anchor = useRef<{ index: number; top: number } | null>(null)
   function rememberPosition() {
     const edge = document.querySelector('.layout-tabs')?.getBoundingClientRect().bottom ?? 0
@@ -148,7 +184,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                       <span className={`gallery-image relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
                         style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
                         <Suspense fallback={null}>
-                          <Cover tile={tile} index={index} masonry={masonry} />
+                          {(expanded || index < INITIAL_COVERS) && <Cover tile={tile} index={index} masonry={masonry} />}
                         </Suspense>
                         {count > 1 && <CarouselBadge count={count} />}
                       </span>
