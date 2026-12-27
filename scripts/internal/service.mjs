@@ -1,4 +1,5 @@
 import { existsSync, unlinkSync, writeFileSync, realpathSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { get } from 'node:http'
 import { once } from 'node:events'
 import { join } from 'node:path'
@@ -89,9 +90,20 @@ function request(port, path) {
   })
 }
 
+async function availablePort(number) {
+  const socket = createServer()
+  socket.listen(number, '127.0.0.1')
+  await once(socket, 'listening')
+  const address = socket.address()
+  socket.close()
+  await once(socket, 'close')
+  return address.port
+}
+
 export async function probe(r, env, sample) {
   // Use a private candidate port. The normal browser host stays fixed in middleware.
-  const testPort = Number(process.env.BW_INTERNAL_PROBE_PORT || 35481)
+  await availablePort(port)
+  const testPort = await availablePort(0)
   const child = start(r, env, testPort)
   try {
     for (let i = 0; i < 60; i++) {
