@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ImageActions } from './image-actions'
 import { useToast } from './toast'
+import { BoardPicker } from './board-picker'
 import { Spinner } from './ui/spinner'
 
 interface Board {
@@ -41,7 +42,6 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
   const [showDetails, setShowDetails] = useState(false)
   const [removing, setRemoving] = useState<(Board & { isLastBoard: boolean }) | null>(null)
   const [showSharePanel, setShowSharePanel] = useState(false)
-  const [boards, setBoards] = useState<Board[]>([])
   const [tileBoards, setTileBoards] = useState<Array<Board & { owned: boolean }>>([])
   const [tileVisibility, setTileVisibility] = useState<'private' | 'public' | null>(null)
   const [tileDetails, setTileDetails] = useState<{
@@ -54,8 +54,6 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
   const [copied, setCopied] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingData, setIsLoadingData] = useState(false)
-  const [boardSearch, setBoardSearch] = useState('')
-
   // Close menu when clicking outside or pressing Escape
   useEffect(() => {
     if (!isOpen) return
@@ -98,22 +96,10 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
     setTileDetails(null)
     setTileBoards([])
     try {
-      await Promise.all([fetchBoards(), fetchTileDetails()])
+      await fetchTileDetails()
     } finally {
       loading.current = false
       setIsLoadingData(false)
-    }
-  }
-
-  const fetchBoards = async () => {
-    try {
-      const res = await fetch('/api/boards?filter=owned')
-      if (res.ok) {
-        const data = await res.json()
-        setBoards(data.data || [])
-      }
-    } catch (err) {
-      console.error('Failed to fetch boards:', err)
     }
   }
 
@@ -192,36 +178,6 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
     }
   }
 
-  const handleAddToBoard = async (boardId: string) => {
-    setIsLoading(true)
-    try {
-      const res = await fetch(`/api/boards/${boardId}/tiles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tile_id: tileId }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error?.message || 'Failed to add to board')
-      }
-
-      const added = boards.find(board => board.id === boardId)
-      if (added) setTileBoards(current => [...current, { ...added, owned: true }])
-      toast({ message: 'Added to board!', type: 'success' })
-      setIsOpen(false)
-      setShowAddToBoard(false)
-      router.refresh()
-    } catch (err) {
-      toast({
-        message: err instanceof Error ? err.message : 'Failed to add',
-        type: 'error',
-      })
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
   const handleRemoveFromBoard = async () => {
     if (!removing) return
     
@@ -279,9 +235,6 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
     }
   }
 
-  const availableBoards = boards.filter(board =>
-    board.id !== currentBoardId && !tileBoards.some(existing => existing.id === board.id)
-  )
   // The board page already verified ownership. Metadata should never shift the main menu.
   const currentBoard = currentBoardId && boardName ? { id: currentBoardId, name: boardName } : null
   function confirmRemoval(board: Board) {
@@ -314,7 +267,14 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
         </svg>
       </button>
 
-      {isOpen && (
+      {isOpen && showAddToBoard && (
+        <BoardPicker tileId={tileId} memberIds={tileBoards.map(board => board.id)} loadingMemberships={isLoadingData}
+          close={saved => {
+            setShowAddToBoard(false)
+            if (saved) setIsOpen(false)
+          }} />
+      )}
+      {isOpen && !showAddToBoard && (
         <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {removing ? (
             <div className="p-3">
@@ -362,7 +322,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                 </button>
               </div>
             </div>
-          ) : !showAddToBoard && !showDetails && !showSharePanel ? (
+          ) : !showDetails && !showSharePanel ? (
             <>
               {currentBoard && (
                 <>
@@ -445,60 +405,6 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                 Add to board...
               </button>
             </>
-          ) : showAddToBoard ? (
-            <div className="max-h-72 flex flex-col">
-              <div className="flex items-center gap-2 px-3 py-2 border-b">
-                <button
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setShowAddToBoard(false)
-                    setBoardSearch('')
-                  }}
-                  aria-label="Back to tile actions" className="p-1 text-gray-400 hover:text-gray-600 rounded"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <span className="text-xs font-medium text-gray-500">Add to board</span>
-              </div>
-              <div className="px-3 py-2 border-b">
-                <input
-                  type="text"
-                  placeholder="Search boards..."
-                  value={boardSearch}
-                  onChange={(e) => setBoardSearch(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full px-2 py-1 text-sm border border-gray-200 rounded focus:outline-none focus:border-teal-500"
-                  aria-label="Search boards"
-                />
-              </div>
-              <div className="overflow-y-auto flex-1">
-                {isLoadingData ? (
-                  <div className="px-4 py-3 text-sm text-gray-500">Loading...</div>
-                ) : availableBoards.length === 0 ? (
-                  <div className="px-4 py-3 text-sm text-gray-500">No other boards</div>
-                ) : (
-                  availableBoards
-                    .filter((b) => b.name.toLowerCase().includes(boardSearch.toLowerCase()))
-                    .map((board) => (
-                      <button
-                        key={board.id}
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          handleAddToBoard(board.id)
-                        }}
-                        disabled={isLoading}
-                        className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                      >
-                        {board.name}
-                      </button>
-                    ))
-                )}
-              </div>
-            </div>
           ) : showSharePanel ? (
             <div className="p-3">
               <div className="flex items-center gap-2 mb-3">

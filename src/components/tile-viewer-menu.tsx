@@ -7,16 +7,10 @@
  * Actions: Copy link, Download, Add to my board.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, useRef } from 'react'
 import { ImageActions } from './image-actions'
 import { useToast } from './toast'
-import { Spinner } from './ui/spinner'
-
-interface Board {
-  id: string
-  name: string
-}
+import { BoardPicker } from './board-picker'
 
 interface TileViewerMenuProps {
   onDetails?: () => void
@@ -26,16 +20,11 @@ interface TileViewerMenuProps {
 }
 
 export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileViewerMenuProps) {
-  const router = useRouter()
   const { toast } = useToast()
   const menuRef = useRef<HTMLDivElement>(null)
   
   const [isOpen, setIsOpen] = useState(false)
   const [showAddToBoard, setShowAddToBoard] = useState(false)
-  const [boards, setBoards] = useState<Board[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [isLoadingBoards, setIsLoadingBoards] = useState(false)
-
   useEffect(() => {
     if (!isOpen) return
     const handleClickOutside = (e: MouseEvent) => {
@@ -60,29 +49,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
     }
   }, [isOpen])
 
-  const fetchBoards = useCallback(async () => {
-    if (boards.length > 0) return
-    setIsLoadingBoards(true)
-    try {
-      const res = await fetch('/api/boards?filter=owned')
-      if (res.status === 401) {
-        // Not logged in - redirect to login
-        setIsOpen(false)
-        setShowAddToBoard(false)
-        router.push('/login?redirect=' + encodeURIComponent(window.location.pathname))
-        return
-      }
-      if (res.ok) {
-        const data = await res.json()
-        setBoards(data.data || [])
-      }
-    } catch (err) {
-      console.error('Failed to fetch boards:', err)
-    } finally {
-      setIsLoadingBoards(false)
-    }
-  }, [boards.length, router])
-
   const handleCopyLink = async () => {
     // For shared boards (/b/token), copy board URL with tile param
     // For regular boards or tiles, copy tile URL
@@ -98,37 +64,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
       setIsOpen(false)
     } catch {
       toast({ message: 'Failed to copy', type: 'error' })
-    }
-  }
-
-  const handleAddToBoard = async (boardId: string) => {
-    setIsLoading(true)
-    try {
-      // Use copy endpoint - creates a full duplicate owned by current user.
-      // If viewing via a share token, pass it so the server can verify access.
-      const shareToken = boardPath?.startsWith('/b/') ? boardPath.slice(3) : undefined
-      const res = await fetch('/api/tiles/copy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tile_id: tileId, board_id: boardId, ...(shareToken && { share_token: shareToken }) }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error?.message || 'Failed to save to board')
-      }
-
-      toast({ message: 'Saved to your board!', type: 'success' })
-      setIsOpen(false)
-      setShowAddToBoard(false)
-      router.refresh()
-    } catch (err) {
-      toast({
-        message: err instanceof Error ? err.message : 'Failed to save',
-        type: 'error',
-      })
-    } finally {
-      setIsLoading(false)
     }
   }
 
@@ -152,10 +87,15 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
         </svg>
       </button>
 
-      {isOpen && (
+      {isOpen && showAddToBoard && (
+        <BoardPicker tileId={tileId} copy boardPath={boardPath}
+          close={saved => {
+            setShowAddToBoard(false)
+            if (saved) setIsOpen(false)
+          }} />
+      )}
+      {isOpen && !showAddToBoard && (
         <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
-          {!showAddToBoard ? (
-            <>
               {onDetails && (
                 <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
                   setIsOpen(false)
@@ -186,7 +126,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
                   e.preventDefault()
                   e.stopPropagation()
                   setShowAddToBoard(true)
-                  fetchBoards()
                 }}
                 className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
               >
@@ -195,52 +134,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
                 </svg>
                 Save to my board
               </button>
-            </>
-          ) : (
-            <div className="max-h-64 overflow-y-auto">
-              <div className="flex items-center gap-2 px-3 py-2 border-b">
-                <button
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setShowAddToBoard(false)
-                  }}
-                  aria-label="Back to tile actions"
-                  className="p-2 text-gray-500 hover:text-gray-600 rounded"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <span className="text-xs font-medium text-gray-500">Save to board</span>
-              </div>
-              {isLoadingBoards ? (
-                <div className="px-4 py-3 text-sm text-gray-500 flex items-center gap-2">
-                  <Spinner className="w-4 h-4" />
-                  Loading...
-                </div>
-              ) : boards.length === 0 ? (
-                <div className="px-4 py-3 text-sm text-gray-500">
-                  No boards yet. Create one first!
-                </div>
-              ) : (
-                boards.map((board) => (
-                  <button
-                    key={board.id}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      handleAddToBoard(board.id)
-                    }}
-                    disabled={isLoading}
-                    className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                  >
-                    {board.name}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>
