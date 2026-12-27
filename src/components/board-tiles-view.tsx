@@ -53,9 +53,10 @@ const coverBootstrap = `(() => {
   const list = document.currentScript.parentElement
   if (window.scrollY || !window.IntersectionObserver) return
   const observer = new IntersectionObserver(entries => {
-    if (entries.some(entry => entry.isIntersecting)) {
-      list.removeAttribute('data-limit')
-      observer.disconnect()
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      entry.target.removeAttribute('data-later')
+      observer.unobserve(entry.target)
     }
   })
   list.querySelectorAll('[data-later]').forEach(card => observer.observe(card))
@@ -76,7 +77,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   // before the first paint, never when switching layouts on a mounted board.
   useLayoutEffect(() => {
     const list = gallery.current
-    if (list && !list.hasAttribute('data-limit') && canLimitCovers(list)) {
+    if (list && window.IntersectionObserver && !list.hasAttribute('data-limit') && canLimitCovers(list)) {
       list.setAttribute('data-limit', '')
     }
   }, [])
@@ -86,34 +87,56 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
     if (!list?.hasAttribute('data-limit')) return
     list.dispatchEvent(new Event('gallery-hydrated'))
 
-    // Hand off to native lazy loading on scroll or when the first batch
-    // finishes, but don't start the next batch behind an open photo.
+    // Resume native lookahead after the exposed covers finish, not behind a viewer.
     const controller = new AbortController()
     const { signal } = controller
-    const expand = () => {
-      const viewer = document.querySelector('dialog.viewer[open]')
-      // The dialog is detached before its queued close event bubbles.
-      if (viewer) viewer.addEventListener('close', expand, { once: true, signal })
-      else {
-        list.removeAttribute('data-limit')
-        controller.abort()
-      }
+    const reveal = (card: Element) => {
+      card.removeAttribute('data-later')
+      visible.unobserve(card)
     }
+    let warmed = false
     const check = () => {
       if (list.querySelector('li:not([data-later]) [data-pending-cover]')) return
       const images = list.querySelectorAll<HTMLImageElement>('li:not([data-later]) img')
-      if (Array.from(images).every(image => image.complete)) expand()
+      if (Array.from(images).some(image => !image.complete)) return
+
+      const viewer = document.querySelector('dialog.viewer[open]')
+      // The dialog is detached before its queued close event bubbles.
+      if (viewer) {
+        viewer.addEventListener('close', check, { once: true, signal })
+        return
+      }
+
+      // If still at the top, give the next screen a head start over the tail.
+      const later = list.querySelectorAll('[data-later]')
+      if (!warmed && !window.scrollY && later.length > INITIAL_COVERS) {
+        warmed = true
+        Array.from(later).slice(0, INITIAL_COVERS).forEach(reveal)
+        check()
+        return
+      }
+      list.removeAttribute('data-limit')
+      controller.abort()
     }
     // A pending URL may resolve to a cached image or no image, without a load event.
     const observer = new MutationObserver(check)
     observer.observe(list, { childList: true, subtree: true })
-    window.addEventListener('scroll', expand, { signal })
-    window.addEventListener('resize', expand, { signal })
+    // Keep the bootstrap's per-card behavior across hydration. A jump shouldn't
+    // make newly visible images compete with every remaining thumbnail.
+    const visible = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) reveal(entry.target)
+      }
+      check()
+    })
+    list.querySelectorAll('[data-later]').forEach(card => visible.observe(card))
     list.addEventListener('load', check, { capture: true, signal })
     list.addEventListener('error', check, { capture: true, signal })
-    signal.addEventListener('abort', () => observer.disconnect())
-    if (!canLimitCovers(list)) expand()
-    else check()
+    signal.addEventListener('abort', () => {
+      observer.disconnect()
+      visible.disconnect()
+    })
+    check()
     return () => controller.abort()
   }, [tiles, layout])
 
@@ -209,7 +232,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                 const name = tile.title || tile.caption || `Tile ${index + 1}`
                 const count = tile.mediaCount ?? 1
                 return (
-                  <li key={tile.id} data-later={index >= INITIAL_COVERS || undefined} style={styles[index]} className="group relative min-w-0">
+                  <li key={tile.id} suppressHydrationWarning data-later={index >= INITIAL_COVERS || undefined} style={styles[index]} className="group relative min-w-0">
                     <button
                       onClick={() => handleTileClick(tile.id)}
                       data-testid={`tile-card-${tile.id}`}
