@@ -25,7 +25,8 @@ function sample(start: Drag, delta: number, time: number) {
   }
 }
 
-export function useViewerSwipe(position: string, move: (key: string) => boolean) {
+export function useViewerSwipe(position: string, move: (key: string) => boolean, onHold: () => void) {
+  const holdTimer = useRef<number | undefined>(undefined)
   const strip = useRef<HTMLDivElement>(null)
   const progress = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -54,12 +55,14 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
     pending.current = null
     if (start) settle(start, true)
     return () => {
+      window.clearTimeout(holdTimer.current)
       animation.current?.cancel()
       drag.current = null
     }
   }, [position])
 
   function cancel() {
+    window.clearTimeout(holdTimer.current)
     if (drag.current) settle(drag.current)
     drag.current = null
   }
@@ -70,8 +73,15 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
         cancel()
         return
       }
+      window.clearTimeout(holdTimer.current)
       animation.current?.cancel()
       const touch = event.touches[0]
+      if ((event.target as Element).matches('img[data-active-photo]')) {
+        holdTimer.current = window.setTimeout(() => {
+          drag.current = null
+          onHold()
+        }, 450)
+      }
       drag.current = {
         x: touch.clientX, y: touch.clientY, axis: null,
         time: event.timeStamp, velocity: 0, offset: 0, delta: 0,
@@ -85,6 +95,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       const touch = event.touches[0]
       const dy = touch.clientY - start.y
       const dx = touch.clientX - start.x
+      if (Math.hypot(dx, dy) >= 10) window.clearTimeout(holdTimer.current)
       start.axis ??= swipeAxis(dx, dy)
       if (!start.axis) return
       const horizontal = start.axis === 'horizontal'
@@ -108,6 +119,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
     },
     onTouchCancel: cancel,
     onTouchEnd(event: React.TouchEvent<HTMLElement>) {
+      window.clearTimeout(holdTimer.current)
       const start = drag.current
       const track = strip.current
       if (!start || !track || event.touches.length || (window.visualViewport?.scale ?? 1) > 1.01) {

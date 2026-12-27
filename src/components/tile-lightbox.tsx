@@ -7,6 +7,7 @@
  * Supports keyboard navigation (left/right for photos, up/down for tiles).
  */
 
+import { PhotoActionsDialog } from './image-actions'
 import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
 import { useViewerSwipe } from './use-viewer-swipe'
 import { destination } from './gallery-navigation'
@@ -86,6 +87,10 @@ function LightboxImage({ src, alt, preview }: LightboxImageProps) {
         </div>
       )}
       <img
+        data-active-photo={status === 'loaded' || undefined}
+        onContextMenu={event => {
+          if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault()
+        }}
         ref={checkImage}
         src={src}
         alt={alt}
@@ -182,7 +187,9 @@ export function TileLightbox({
     return true
   }
 
-  const { strip, progress, handlers } = useViewerSwipe(`${tile.id}:${mediaIndex}`, move)
+  const position = `${tile.id}:${mediaIndex}`
+  const [heldPhoto, setHeldPhoto] = useState<string | null>(null)
+  const { strip, progress, handlers } = useViewerSwipe(position, move, () => setHeldPhoto(position))
 
   function neighbor(edge: string, key: string, transform: string) {
     const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
@@ -286,6 +293,7 @@ export function TileLightbox({
     <dialog
       ref={dialog}
       onKeyDown={event => {
+        if (heldPhoto === position) return
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         if ((event.target as Element).closest('input, textarea, select, [contenteditable], #tile-details')) return
         if (dialog.current?.querySelector('[data-tile-menu] [aria-expanded=true]')) return
@@ -305,6 +313,9 @@ export function TileLightbox({
     >
       {/* A modal sits above the document's toast container. */}
       <ToastProvider>
+        {heldPhoto === position && imageUrl && (
+          <PhotoActionsDialog key={imageUrl} src={imageUrl} close={() => setHeldPhoto(null)} />
+        )}
         <div className="viewer-content" onClick={event => event.stopPropagation()}>
           <div
             {...handlers}

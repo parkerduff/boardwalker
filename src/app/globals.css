@@ -210,7 +210,26 @@ select:focus-visible {
   gap: .5rem;
   overflow: auto;
 }
-.viewer-stage img { -webkit-touch-callout: default; }
+.viewer-stage img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.photo-actions {
+  position: fixed;
+  inset: auto max(1rem, env(safe-area-inset-right)) calc(5rem + env(safe-area-inset-bottom)) auto;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.photo-actions::backdrop { background: #0002; }
+dialog.photo-actions .tile-actions {
+  width: min(12rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 6rem);
+  overflow: auto;
+}
 .viewer-stage, .viewer-details { grid-area: 1 / 1; }
 .viewer-tools { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .viewer-details { z-index: 1; width: min(100%, 28rem); justify-self: center; }
@@ -267,7 +286,7 @@ select:focus-visible {
   bottom: calc(100% + 4px);
   max-height: calc(100dvh - 14rem);
 }
-.viewer-tools .tile-actions {
+:is(.viewer-tools, .photo-actions) .tile-actions {
   color-scheme: dark;
   background: var(--glass-dark);
   color: white;
@@ -275,7 +294,7 @@ select:focus-visible {
   padding: .5rem;
   box-shadow: inset 0 0 0 1px #ffffff20, 0 8px 28px #0004;
 }
-.viewer-tools .tile-actions > :is(button, a) {
+:is(.viewer-tools, .photo-actions) .tile-actions > :is(button, a) {
   color: white;
   min-height: 48px;
   padding-inline: .875rem;
@@ -323,7 +342,7 @@ select:focus-visible {
 .viewer-tools .tile-actions > div button:not([role="switch"]):is(:hover, :active) { background: #ffffff1a; }
 .viewer-tools .tile-actions button[role="switch"]:not([aria-checked="true"]) { background: #65656b; }
 .viewer-tools .tile-actions > button .text-teal-600 { color: #baf4df; }
-.viewer-tools .tile-actions > :is(button, a):is(:hover, :focus-visible, :active) { background: #ffffff25; }
+:is(.viewer-tools, .photo-actions) .tile-actions > :is(button, a):is(:hover, :focus-visible, :active) { background: #ffffff25; }
 .viewer-pair button { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .viewer-control:disabled { opacity: .4; cursor: default; }
 .viewer-done { background: #f4f4f6; color: #171719; }
