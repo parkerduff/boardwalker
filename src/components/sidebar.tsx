@@ -22,6 +22,11 @@ const navItems = [
 export function Sidebar() {
   const [searching, setSearching] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const dismiss = useCallback(() => {
+    setSearching(false)
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
+  }, [])
   const close = useCallback(() => setSearching(false), [])
   const open = useCallback(() => {
     // Reveal and focus within the same tap so Safari opens its keyboard.
@@ -51,11 +56,11 @@ export function Sidebar() {
 
   return (
     <>
-      <Navigation onSearch={open} searching={searching} />
+      <Navigation trigger={trigger} onSearch={open} searching={searching} />
       <header className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
           <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
-            <GlobalSearch inputRef={input} onOpen={open} onClose={close} />
+            <GlobalSearch onDismiss={dismiss} inputRef={input} onOpen={open} onClose={close} />
           </Suspense>
         </div>
       </header>
@@ -63,7 +68,13 @@ export function Sidebar() {
   )
 }
 
-function Navigation({ onSearch, searching }: { onSearch: () => void; searching: boolean }) {
+interface NavigationProps {
+  trigger: React.RefObject<HTMLButtonElement | null>
+  onSearch: () => void
+  searching: boolean
+}
+
+function Navigation({ trigger, onSearch, searching }: NavigationProps) {
   const pathname = usePathname()
 
   return (
@@ -75,7 +86,7 @@ function Navigation({ onSearch, searching }: { onSearch: () => void; searching: 
         {navItems.map(({ href, label, icon: Icon }) => {
           if (href === '/search') {
             return (
-              <button key={href} onClick={onSearch} className="md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
+              <button key={href} ref={trigger} onClick={onSearch} className="md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
                 <Icon className="size-6" />
                 <span className="text-[11px] font-medium">Search</span>
               </button>

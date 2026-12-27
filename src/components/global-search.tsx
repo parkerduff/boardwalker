@@ -44,11 +44,12 @@ const MIN_QUERY_LENGTH = 3
 
 interface GlobalSearchProps {
   inputRef: React.RefObject<HTMLInputElement | null>
+  onDismiss: () => void
   onOpen: () => void
   onClose: () => void
 }
 
-export function GlobalSearch({ inputRef, onOpen, onClose }: GlobalSearchProps) {
+export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSearchProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -165,13 +166,18 @@ export function GlobalSearch({ inputRef, onOpen, onClose }: GlobalSearchProps) {
     onClose()
   }, [onClose, urlQuery])
 
+  const dismissSearch = useCallback(() => {
+    setIsOpen(false)
+    setQuery(urlQuery)
+    inputRef.current?.blur()
+    onDismiss()
+  }, [inputRef, onDismiss, urlQuery])
+
   // Input-level keyboard handling: arrow keys, enter, escape
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Escape') {
-        setIsOpen(false)
-        inputRef.current?.blur()
-        onClose()
+        dismissSearch()
         return
       }
 
@@ -201,7 +207,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose }: GlobalSearchProps) {
         }
       }
     },
-    [isOpen, selectableItems, selectedIndex, query, router, handleSelect, inputRef, onClose]
+    [isOpen, selectableItems, selectedIndex, query, router, handleSelect, dismissSearch, onClose]
   )
 
   const trimmedLength = query.trim().length
@@ -222,7 +228,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose }: GlobalSearchProps) {
         type="button"
         aria-label="Close search"
         className="md:hidden order-last size-11 shrink-0 grid place-items-center"
-        onClick={handleSelect}
+        onClick={dismissSearch}
       >
         <ClearIcon className="size-5" />
       </button>
