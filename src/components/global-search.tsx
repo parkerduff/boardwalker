@@ -60,7 +60,10 @@ export function GlobalSearch() {
   // Sync input with URL when navigating to /search
   useEffect(() => {
     setQuery(urlQuery)
-  }, [urlQuery])
+    if (pathname === '/search' && !urlQuery && window.matchMedia('(width < 48rem)').matches) {
+      inputRef.current?.focus()
+    }
+  }, [pathname, urlQuery])
 
   // Debounced search
   useEffect(() => {
@@ -142,13 +145,17 @@ export function GlobalSearch() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
+        if (pathname !== '/search' && window.matchMedia('(width < 48rem)').matches) {
+          router.push('/search')
+          return
+        }
         inputRef.current?.focus()
         setIsOpen(true)
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [pathname, router])
 
   const handleSelect = useCallback(() => {
     setIsOpen(false)
@@ -205,7 +212,7 @@ export function GlobalSearch() {
   const indexOfViewAll = () => selectableItems.findIndex((it) => it.type === 'view-all')
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-xl">
+    <div ref={containerRef} data-search-page={pathname === '/search' || undefined} className="relative w-full max-w-xl">
       <div className="relative group">
         <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
         <input

@@ -11,6 +11,7 @@ import { usePathname } from 'next/navigation'
 
 const navItems = [
   { href: '/dashboard', label: 'Boards', icon: BoardsIcon },
+  { href: '/search', label: 'Search', icon: SearchIcon },
   { href: '/trash', label: 'Trash', icon: TrashIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
@@ -19,11 +20,11 @@ export function Sidebar() {
   const pathname = usePathname()
 
   return (
-    <aside className="fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full max-md:bg-white/85 max-md:backdrop-blur-xl max-md:border max-md:border-black/5 max-md:shadow-[0_3px_24px_#0002] z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
+    <aside className="fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full max-md:bg-white/75 max-md:backdrop-blur-xl max-md:border max-md:border-white/80 max-md:shadow-[0_3px_24px_#0002] z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
       <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
-      <nav aria-label="Main" className="flex flex-1 justify-around md:flex-col gap-2 py-1 md:py-4">
+      <nav aria-label="Main" className="flex flex-1 justify-around md:flex-col max-md:px-1 gap-1 md:gap-2 py-1 md:py-4">
         {navItems.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href === '/dashboard' && pathname.startsWith('/boards/'))
           return (
@@ -32,7 +33,8 @@ export function Sidebar() {
               href={href}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
-              className={`group relative grid w-20 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
+              className={`group relative grid w-20 max-md:flex-1 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
+                ${href === '/search' ? 'md:hidden' : ''}
                 ${href === '/trash' ? 'md:mt-auto' : ''}
                 ${active ? 'bg-teal-50 text-teal-800' : 'text-stone-600'}`}
             >
@@ -46,6 +48,15 @@ export function Sidebar() {
         })}
       </nav>
     </aside>
+  )
+}
+
+function SearchIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+      <circle cx="10.5" cy="10.5" r="7" />
+      <path d="M16 16l5 5" strokeLinecap="round" />
+    </svg>
   )
 }
 

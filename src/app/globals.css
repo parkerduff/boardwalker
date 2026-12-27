@@ -89,12 +89,6 @@ select:focus-visible {
     --color-gray-100: #f2f2f7;
   }
 
-  h1:is(#main-content *, .auth-page *) {
-    font-size: clamp(1.875rem, 8.7vw, 2.125rem);
-    line-height: 1.12;
-    letter-spacing: -0.04em;
-    font-weight: 700;
-  }
 
   .mobile-add {
     width: 44px;

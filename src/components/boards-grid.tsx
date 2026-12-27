@@ -176,6 +176,7 @@ interface BoardsGridProps {
 
 export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: BoardsGridProps) {
   const personal = usePersonalLibrary()
+  const [expanded, setExpanded] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [addToBoardId, setAddToBoardId] = useState<string | null>(null)
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all')
@@ -242,10 +243,20 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 mb-5">
-        <h1 className="mr-auto text-2xl md:text-3xl font-semibold tracking-tight">{personal ? 'My library' : 'Your boards'}</h1>
+      <div className="flex flex-wrap items-center gap-2 mb-2 md:mb-5">
+        <h1 className="max-md:sr-only mr-auto text-2xl md:text-3xl font-semibold tracking-tight">{personal ? 'My library' : 'Your boards'}</h1>
+        <button
+          className="md:hidden mr-auto h-11 flex items-center gap-1 text-sm font-semibold"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Collapse' : 'All boards'}
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d={expanded ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+        </button>
         {showFilters && boards.length > 0 && (
-          <div className="flex flex-wrap gap-2 max-md:order-last max-md:w-full">
+          <div className={`flex flex-wrap gap-2 max-md:order-last max-md:w-full ${expanded ? '' : 'max-md:hidden'}`}>
             {!personal && (
               <FilterDropdown
                 value={visibilityFilter}
@@ -274,9 +285,11 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-5 md:gap-x-6 md:gap-y-8">
+      <div className={`grid grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-5 md:gap-x-6 md:gap-y-8 ${
+        expanded ? '' : 'max-md:flex max-md:overflow-x-auto max-md:snap-x max-md:-mx-4 max-md:px-4 max-md:scroll-px-4 max-md:[scrollbar-width:none]'
+      }`}>
         {visibleBoards.map((board, index) => (
-          <article key={board.id} className="relative min-w-0">
+          <article key={board.id} className={`relative min-w-0 ${expanded ? '' : 'max-md:w-28 max-md:shrink-0 max-md:snap-start'}`}>
             <Link
               href={`/boards/${board.id}`}
               className="group block"
@@ -293,7 +306,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
                 )}
               </div>
               <div className="mt-2 md:mt-3 md:flex items-baseline justify-between gap-2">
-                <h2 className="font-semibold tracking-tight line-clamp-2 break-words md:block md:truncate group-hover:text-teal-700">{board.name}</h2>
+                <h2 className="max-md:text-sm font-semibold tracking-tight line-clamp-2 break-words md:block md:truncate group-hover:text-teal-700">{board.name}</h2>
                 <span className="text-[13px] text-gray-500 md:text-sm md:text-stone-600 shrink-0">
                   {board._count.board_tiles} {board._count.board_tiles === 1 ? 'tile' : 'tiles'}
                 </span>
@@ -322,7 +335,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
       {hasMore && !showAll && (
         <button
           onClick={() => setShowAll(true)}
-          className="mt-4 w-full py-2 text-sm text-gray-500 hover:text-gray-700 transition-colors"
+          className={`mt-4 w-full py-2 text-sm text-gray-500 hover:text-gray-700 transition-colors ${expanded ? '' : 'max-md:hidden'}`}
         >
           Show {filteredAndSortedBoards.length - initialLimit} more boards
         </button>

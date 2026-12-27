@@ -32,7 +32,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
   // Empty state: no query
   if (!query) {
     return (
-      <div className="max-w-4xl">
+      <div className="max-w-4xl max-md:sr-only">
         <h1 className="text-2xl font-semibold text-gray-900 mb-2">Search</h1>
         <p className="text-sm text-gray-500">
           Use the search bar above to find boards and tiles.
