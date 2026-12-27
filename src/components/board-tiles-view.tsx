@@ -178,8 +178,9 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
 function Cover({ tile, index, masonry }: { tile: Tile; index: number; masonry: boolean }) {
   const { thumbnailUrl } = tile.pending ? use(tile.pending) : tile
   return thumbnailUrl ? (
-    <img src={thumbnailUrl} alt="" loading={index < 8 ? 'eager' : 'lazy'}
-      fetchPriority={index < 4 ? 'high' : 'auto'}
+    <img src={thumbnailUrl} alt="" width={tile.image_width} height={tile.image_height}
+      loading={index < 4 ? 'eager' : 'lazy'}
+      fetchPriority={index < 2 ? 'high' : 'auto'}
       className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
   ) : 'No image'
 }
