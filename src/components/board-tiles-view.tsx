@@ -9,7 +9,6 @@
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useGalleryTitles } from './gallery-preferences'
 import { LayoutSwipe } from './layout-swipe'
 import { masonryStyles } from './masonry-grid'
 import { TileMenu } from './tile-menu'
@@ -40,7 +39,8 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   const home = !boardId
   const [layout, setLayout] = useState<'grid' | 'masonry'>(home ? 'masonry' : 'grid')
   const layoutKey = home ? 'boardwalker:home-layout' : 'boardwalker:layout'
-  const { titles } = useGalleryTitles()
+  const preference = home ? 'data-home-grid' : 'data-board-masonry'
+  const scope = home ? 'home' : 'board'
   const gallery = useRef<HTMLUListElement>(null)
   const anchor = useRef<{ index: number; top: number } | null>(null)
   function rememberPosition() {
@@ -65,18 +65,15 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
 
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(layoutKey)
-      if (saved === 'grid' || saved === 'masonry') setLayout(saved)
-    } catch {
-      // Embedded boards may not have access to browser storage.
-    }
-  }, [layoutKey])
+  useLayoutEffect(() => {
+    const override = document.documentElement.hasAttribute(preference)
+    setLayout(home !== override ? 'masonry' : 'grid')
+  }, [home, preference])
 
   function selectLayout(next: typeof layout) {
     if (next === layout) return
     rememberPosition()
+    document.documentElement.toggleAttribute(preference, home ? next === 'grid' : next === 'masonry')
     setLayout(next)
     try {
       localStorage.setItem(layoutKey, next)
@@ -98,13 +95,13 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
         onSelect={selectLayout}
         tabs={select => (
           <div className="sticky top-0 md:top-14 bg-bg z-10 flex justify-center md:justify-end max-md:-mx-4 md:mb-2">
-            <div role="group" aria-label="Board layout" className="layout-tabs flex max-md:w-full md:gap-1 md:rounded-lg md:bg-stone-200/60 md:p-1">
+            <div role="group" aria-label="Board layout" data-gallery={scope} className="layout-tabs flex max-md:w-full md:gap-1 md:rounded-lg md:bg-stone-200/60 md:p-1">
               {(['grid', 'masonry'] as const).map((mode) => (
                 <button
                   key={mode}
                   aria-pressed={layout === mode}
                   onClick={() => select(mode)}
-                  className="flex max-md:flex-1 justify-center max-md:h-12 items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 md:aria-pressed:bg-white max-md:aria-pressed:text-black md:aria-pressed:text-teal-800"
+                  className="flex max-md:flex-1 justify-center max-md:h-12 items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600"
                 >
                   <svg className="max-md:size-5" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
                     <path d={mode === 'grid'
@@ -127,17 +124,16 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
             )
           }
           const masonry = mode === 'masonry'
-          const styles = masonry ? masonryStyles(tiles.map(tile => tile.image_height / tile.image_width), titles) : null
+          const styles = masonryStyles(tiles.map(tile => tile.image_height / tile.image_width))
           return (
             <ul ref={mode === layout ? gallery : undefined} aria-label={home ? 'Recent tiles' : 'Board tiles'}
-              className={`grid items-start lg:grid-cols-4 md:mx-0 md:gap-1.5 [overflow-anchor:none] ${masonry
-                ? 'grid-cols-2 min-[600px]:grid-cols-3 gap-1.5 -mx-2'
-                : 'grid-cols-3 -mx-4 gap-0.5'}`}>
+              data-gallery={mode === layout ? scope : mode}
+              className="gallery-grid grid items-start [overflow-anchor:none]">
               {tiles.map((tile, index) => {
                 const name = tile.title || tile.caption || `Tile ${index + 1}`
                 const count = tile.mediaCount ?? 1
                 return (
-                  <li key={tile.id} style={styles?.[index]} className={`group relative min-w-0 ${masonry ? 'masonry-item' : ''}`}>
+                  <li key={tile.id} style={styles[index]} className="group relative min-w-0">
                     <button
                       onClick={() => handleTileClick(tile.id)}
                       data-testid={`tile-card-${tile.id}`}
@@ -146,7 +142,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                       aria-label={count > 1 ? `${name}, ${count} photos` : name}
                       className="block w-full scroll-mb-24 scroll-mt-16 focus-visible:-outline-offset-2"
                     >
-                      <span className={`relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
+                      <span className={`gallery-image relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
                         style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
                         {tile.thumbnailUrl ? (
                           <img src={tile.thumbnailUrl} alt="" loading={index < 8 ? 'eager' : 'lazy'}
@@ -155,7 +151,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                         ) : 'No image'}
                         {count > 1 && <CarouselBadge count={count} />}
                       </span>
-                      {titles && <span className="block truncate text-left px-1 text-xs leading-6">{name}</span>}
+                      <span className="gallery-title block truncate text-left px-1 text-xs leading-6">{name}</span>
                     </button>
                     {isOwner && !home && (
                       <div className="hidden md:block absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">

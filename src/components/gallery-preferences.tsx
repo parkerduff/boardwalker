@@ -16,6 +16,7 @@ export function GalleryPreferences({ children }: { children: React.ReactNode }) 
   }, [])
 
   function toggle() {
+    document.documentElement.toggleAttribute('data-titles', !titles)
     setTitles(!titles)
     try {
       localStorage.setItem(key, String(!titles))

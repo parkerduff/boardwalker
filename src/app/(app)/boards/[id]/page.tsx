@@ -196,7 +196,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
           </div>
         )}
         {!isPersonal && board.visibility === 'public' && (
-          <Suspense fallback={null}>
+          <Suspense fallback={<div aria-hidden className="size-11 md:w-32 md:h-9 shrink-0" />}>
             <PublicBoardOwnerControlsAsync
               boardId={board.id}
               ownerId={board.owner_id}
@@ -207,7 +207,12 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
         )}
       </BoardHeader>
 
-      <Suspense fallback={<GallerySkeleton />}>
+      <Suspense key={cursor ?? 'first'} fallback={
+        <GallerySkeleton ratios={board.board_tiles.flatMap(({ tile }) => {
+          const asset = tile.cover_media?.asset
+          return asset ? [asset.height / asset.width] : []
+        })} />
+      }>
         <BoardTilesAsync
           boardName={board.name}
           boardTiles={board.board_tiles}
@@ -215,9 +220,8 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
           ownerId={board.owner_id}
           knownIsOwner={board.isOwner}
         />
+        <BoardPagination path={`/boards/${board.id}`} cursor={cursor} nextCursor={board.nextCursor} />
       </Suspense>
-
-      <BoardPagination path={`/boards/${board.id}`} cursor={cursor} nextCursor={board.nextCursor} />
     </>
   )
 }

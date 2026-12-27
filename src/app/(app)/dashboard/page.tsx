@@ -6,9 +6,8 @@
  * in parallel.
  */
 
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import { imageFilter, imagePage, imageSort, libraryUrl, type ImageFilter, type ImageSort } from '@/lib/library-filter'
-import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
@@ -17,7 +16,7 @@ import { db } from '@/lib/db/client'
 import { getAssetSignedUrls, getTileSignedUrls } from '@/lib/services/tile-service'
 import { listDashboardBoards } from '@/lib/services/board-service'
 import { BoardsGrid } from '@/components/boards-grid'
-import { BoardsSectionSkeleton } from './loading'
+import { BoardsSectionSkeleton, LibrarySkeleton as GallerySkeleton } from './loading'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,7 +39,7 @@ export default async function DashboardPage({ searchParams }: {
   return (
     <>
       <section className="mb-0">
-        <Suspense fallback={<BoardsSectionSkeleton />}>
+        <Suspense fallback={<BoardsSectionSkeleton filtered={filter !== 'all'} />}>
           <BoardsSectionAsync userId={user.id} />
         </Suspense>
       </section>

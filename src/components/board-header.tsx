@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 
 interface BoardHeaderProps {
   board: { name: string; description: string | null; tile_count: number }

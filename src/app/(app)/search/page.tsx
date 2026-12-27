@@ -5,7 +5,7 @@
  * Initial 20 of each fetched server-side; client loads more via API.
  */
 
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import { SearchPhotos } from '@/components/search-photos'
 import { db } from '@/lib/db/client'
 import { isPersonal } from '@/lib/personal'
@@ -13,7 +13,9 @@ import { getTileSignedUrls } from '@/lib/services/tile-service'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser } from '@/lib/auth'
 import { searchBoards, searchTiles, MIN_SEARCH_WORD_LENGTH } from '@/lib/services/search-service'
-import { SearchResults } from '@/components/search-results'
+import { Suspense } from 'react'
+import { GallerySkeleton } from '@/components/gallery-skeleton'
+import { BoardResults, TileResults } from '@/components/search-results'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,43 +56,62 @@ export default async function SearchPage({ searchParams }: PageProps) {
   // Resolve user (optional - public results still shown when anonymous)
   const user = await getOptionalSessionUser()
 
-  // Fetch initial page in parallel
-  const [boardsResult, tilesResult] = await Promise.all([
-    searchBoards({ query, userId: user?.id, pageSize: PAGE_SIZE, offset: 0 }),
-    searchTiles({ query, userId: user?.id, pageSize: PAGE_SIZE, offset: 0 }),
-  ])
+  const options = { query, userId: user?.id, pageSize: PAGE_SIZE, offset: 0 }
+  const boards = searchBoards(options).catch(() => null)
+  const tiles = searchTiles(options).catch(() => null)
 
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-4xl" key={query}>
       <header className="mb-6">
         <h1 className="[overflow-wrap:anywhere] text-lg md:text-2xl font-semibold text-gray-900">
           Results for <span className="text-teal-600">&ldquo;{query}&rdquo;</span>
         </h1>
-        <p className="mt-1 text-sm text-gray-500">
-          {boardsResult.boards.length === 0 && tilesResult.tiles.length === 0
-            ? 'No results found.'
-            : `Found ${boardsResult.boards.length}${boardsResult.next_offset ? '+' : ''} board${
-                boardsResult.boards.length === 1 ? '' : 's'
-              } and ${tilesResult.tiles.length}${
-                tilesResult.next_offset ? '+' : ''
-              } tile${tilesResult.tiles.length === 1 ? '' : 's'}.`}
+        <p role="status" className="mt-1 text-sm text-gray-500">
+          <Suspense fallback="Searching…">
+            <Summary boards={boards} tiles={tiles} />
+          </Suspense>
         </p>
       </header>
 
-      <SearchResults
-        key={query}
-        query={query}
-        initialBoards={boardsResult.boards}
-        initialBoardsNextOffset={boardsResult.next_offset}
-        initialTiles={tilesResult.tiles.map(({ id, title, image }) => ({
-          id,
-          title,
-          image: image ? { thumbnail_url: image.thumbnail_url } : null,
-        }))}
-        initialTilesNextOffset={tilesResult.next_offset}
-      />
+      {/* Start both reads together. Never insert late board rows above visible photos. */}
+      <Suspense fallback={<GallerySkeleton search />}>
+        <div className="space-y-10">
+          <BoardGroup query={query} results={boards} />
+          <Suspense fallback={<GallerySkeleton search />}>
+            <TileGroup query={query} results={tiles} />
+          </Suspense>
+        </div>
+      </Suspense>
     </div>
   )
+}
+
+type Boards = Promise<Awaited<ReturnType<typeof searchBoards>> | null>
+type Tiles = Promise<Awaited<ReturnType<typeof searchTiles>> | null>
+
+async function Summary({ boards, tiles }: { boards: Boards; tiles: Tiles }) {
+  const [b, t] = await Promise.all([boards, tiles])
+  if (!b || !t) return 'Board and tile results'
+  if (!b.boards.length && !t.tiles.length && t.next_offset == null) {
+    return 'No results found. Try different keywords or check your spelling.'
+  }
+  return `Found ${b.boards.length}${b.next_offset ? '+' : ''} board${b.boards.length === 1 ? '' : 's'} and ${t.tiles.length}${t.next_offset ? '+' : ''} tile${t.tiles.length === 1 ? '' : 's'}.`
+}
+
+async function BoardGroup({ query, results }: { query: string; results: Boards }) {
+  const page = await results
+  if (!page) return <BoardResults query={query} initial={[]} offset={0} />
+  const { boards, next_offset } = page
+  return <BoardResults query={query} initial={boards} offset={next_offset} />
+}
+
+async function TileGroup({ query, results }: { query: string; results: Tiles }) {
+  const page = await results
+  if (!page) return <TileResults query={query} initial={[]} offset={0} />
+  const { tiles, next_offset } = page
+  return <TileResults query={query} offset={next_offset} initial={tiles.map(({ id, title, image }) => ({
+    id, title, image: image ? { thumbnail_url: image.thumbnail_url } : null,
+  }))} />
 }
 
 async function SearchStart({ userId }: { userId: string }) {

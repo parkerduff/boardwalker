@@ -14,7 +14,16 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Resolve only display preferences before streamed cards can paint. */}
+        <script dangerouslySetInnerHTML={{ __html: `try {
+          const root = document.documentElement
+          root.toggleAttribute('data-board-masonry', localStorage.getItem('boardwalker:layout') === 'masonry')
+          root.toggleAttribute('data-home-grid', localStorage.getItem('boardwalker:home-layout') === 'grid')
+          root.toggleAttribute('data-titles', localStorage.getItem('boardwalker:titles') === 'true')
+        } catch {}` }} />
+      </head>
       <body className="antialiased">
         <a
           href="#main-content"

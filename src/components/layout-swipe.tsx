@@ -133,7 +133,8 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
         <div ref={track} className="layout-track grid grid-cols-1 items-start">
           {(['grid', 'masonry'] as const).map(mode => (
             <div
-              key={mode}
+              // Keep the server-rendered images mounted when restoring a saved layout.
+              key={mode === layout ? 'active' : 'preview'}
               inert={layout !== mode}
               className="col-start-1 row-start-1 min-w-0 max-md:px-4"
             >
