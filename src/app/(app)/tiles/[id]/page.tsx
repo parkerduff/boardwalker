@@ -10,7 +10,7 @@ import { isPersonal } from '@/lib/personal'
 
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import type { Metadata } from 'next'
 import { db } from '@/lib/db/client'
 import { getOptionalSessionUser, NotFoundError, requireTileAccess } from '@/lib/auth'

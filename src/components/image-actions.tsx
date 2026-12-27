@@ -36,6 +36,7 @@ interface ImageActionProps {
 
 export function PhotoActionsDialog({ src, close }: ImageActionProps) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const pressedAction = useRef<Element | null>(null)
   useLayoutEffect(() => {
     const element = dialog.current!
     const viewport = window.visualViewport
@@ -68,7 +69,19 @@ export function PhotoActionsDialog({ src, close }: ImageActionProps) {
         close()
       }}
       onPointerDown={event => {
+        pressedAction.current = (event.target as Element).closest('button, a')
         if (event.target === event.currentTarget) close()
+      }}
+      onPointerCancel={() => { pressedAction.current = null }}
+      onClickCapture={event => {
+        // The opening touch began on the photo. Ignore its release over a
+        // newly mounted action, but allow keyboard and assistive clicks.
+        const pressed = pressedAction.current
+        pressedAction.current = null
+        if (event.detail && !pressed?.contains(event.target as Node)) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
       }}>
       <div className="tile-actions">
         <ImageActions src={src} close={close} compact />
@@ -83,9 +96,15 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
   const [fallback, setFallback] = useState(false)
 
   const [file, setFile] = useState<File | null>(null)
+  // iOS downloads go to Files. Photos is available through the share sheet.
+  // iPadOS can report a desktop user agent.
+  const saveViaShare = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
   // Prepare the file before the tap so Safari retains transient user activation.
   useLayoutEffect(() => {
-    if (!compact) return
+    if (!compact && !saveViaShare) return
     if (!navigator.canShare || !navigator.share) {
       setFallback(true)
       return
@@ -100,7 +119,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
       if (active) setFallback(true)
     })
     return () => { active = false }
-  }, [compact, src])
+  }, [compact, saveViaShare, src])
 
   async function share() {
     if (!file) return
@@ -154,23 +173,25 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
   }
 
   const row = 'flex items-center w-full text-sm hover:bg-gray-100 disabled:opacity-50'
+  const shareButton = (!fallback || file) && (
+    <button className={row} onClick={share} disabled={busy || !file}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <path d="M12 15V2m-5 5 5-5 5 5M7 10H4v11h16V10h-3" />
+      </svg>
+      {compact ? 'Share or save…' : 'Share or save image…'}
+    </button>
+  )
   return (
     <>
-      {compact && (!fallback || file) && (
-        <button className={row} onClick={share} disabled={busy || !file}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <path d="M12 15V2m-5 5 5-5 5 5M7 10H4v11h16V10h-3" />
-          </svg>
-          Share
-        </button>
-      )}
+      {compact && shareButton}
       <button className={row} onClick={copy} disabled={busy}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M5 16H3V3h13v2" />
         </svg>
         {compact ? 'Copy' : 'Copy image'}
       </button>
-      {!compact && <button className={row} onClick={save} disabled={busy}>
+      {!compact && saveViaShare && shareButton}
+      {!compact && !saveViaShare && <button className={row} onClick={save} disabled={busy}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
         </svg>

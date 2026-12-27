@@ -479,11 +479,8 @@ async function getOrCreateAsset(
     BigInt(variants.display?.length ?? 0)
   await checkStorageQuota(userId, totalBytes)
 
-  // Derive the original's extension and MIME from the *actual* output format.
-  // `generateVariants` converts AVIF/TIFF (and anything else hitting the default
-  // branch) to WebP, so we must label the stored bytes as `image/webp` rather
-  // than re-using `variants.metadata.format`. Computing extension first and
-  // mapping back to MIME keeps path and Content-Type in sync.
+  // Compression can change the format. Use the encoder's output for both
+  // the storage extension and the Content-Type.
   let originalExt: string
   if (variants.metadata.animated) {
     originalExt = variants.metadata.format === 'gif' ? 'gif' : 'webp'
@@ -765,6 +762,13 @@ export async function purgeOrphanAssets(
   for (const asset of candidates) {
     try {
       const markedForPurge = await db.$transaction(async (tx) => {
+        // A concurrent tile insert may hold the asset lock. Acquire it first
+        // so the next statement sees references committed while we waited.
+        await tx.$queryRaw`
+          SELECT id FROM "MediaAsset"
+          WHERE id = ${asset.id}::uuid AND owner_id = ${userId}::uuid
+          FOR UPDATE
+        `
         const marked = await tx.mediaAsset.updateMany({
           where: {
             id: asset.id,
@@ -842,38 +846,32 @@ export async function purgeOrphanAssets(
   return result
 }
 
-/**
- * Multi-image variant: create ONE tile that references N media in order.
- * Used by URL ingest with multi=true (Instagram-style carousel) and by
- * future multi-file uploads. Per-buffer fetch/process failures are
- * skipped silently to match existing multi-ingest behavior.
- */
+// Fetch and store one image at a time so only asset references accumulate.
 async function processAndStoreMultiTile(
   userId: string,
-  buffers: Buffer[],
-  options: {
-    sourceUrl?: string
-    metadata?: TileMetadata
-    title?: string
-    caption?: string
-    boardId?: string
-  }
+  images: ExtractedImage[],
+  options: { sourceUrl: string; metadata: TileMetadata; boardId?: string }
 ): Promise<TileModel> {
-  if (buffers.length === 0) {
-    throw new TileServiceError('No images to process', 'NO_VALID_IMAGES', 400)
-  }
-
+  let cover: ExtractedImage | undefined
   const collected: MediaAssetRow[] = []
   const newAssetIds: string[] = []
   const seenAssetIds = new Set<string>()
 
-  for (const buffer of buffers) {
+  for (const image of images) {
+    let buffer: Buffer
+    try {
+      buffer = (await fetchAndValidateImage(image.src)).buffer
+    } catch {
+      // Skip unavailable or invalid images without dropping the carousel.
+      continue
+    }
     try {
       const { asset, isNew } = await getOrCreateAsset(userId, buffer)
       // Per-tile dedup: same asset cannot appear twice on one tile
       // (matches the (tile_id, asset_id) unique on TileMedia).
       if (seenAssetIds.has(asset.id)) continue
       seenAssetIds.add(asset.id)
+      cover ??= image
       collected.push(asset)
       if (isNew) newAssetIds.push(asset.id)
     } catch (err) {
@@ -881,7 +879,7 @@ async function processAndStoreMultiTile(
     }
   }
 
-  if (collected.length === 0) {
+  if (!cover) {
     throw new TileServiceError('Could not process any images from the page', 'NO_VALID_IMAGES', 400)
   }
 
@@ -890,10 +888,9 @@ async function processAndStoreMultiTile(
       userId,
       assets: collected,
       boardId: options.boardId,
-      title: options.title,
-      caption: options.caption,
+      title: cover.alt ?? undefined,
       sourceUrl: options.sourceUrl,
-      metadata: options.metadata,
+      metadata: { ...options.metadata, extracted_from: cover.src },
     })
 
     refreshTileSignedUrls(tile.id).catch((err) => {
@@ -1111,27 +1108,9 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     // Fetch qualifying images sequentially (be polite to source), capped
     // at MAX_MULTI_IMAGES to bound outbound requests and memory usage.
     const capped = qualifyingImages.slice(0, MAX_MULTI_IMAGES)
-    const buffers: Buffer[] = []
-    let coverImg: ExtractedImage | null = null
-    for (const img of capped) {
-      try {
-        const { buffer } = await fetchAndValidateImage(img.src)
-        buffers.push(buffer)
-        if (!coverImg) coverImg = img
-      } catch {
-        // Skip individual fetch failures in multi-mode
-      }
-    }
-
-    if (buffers.length === 0) {
-      throw new TileServiceError('Could not process any images from the page', 'NO_VALID_IMAGES')
-    }
-
-    // Instagram-style carousel: ONE tile that references N media in order.
-    const tile = await processAndStoreMultiTile(userId, buffers, {
+    const tile = await processAndStoreMultiTile(userId, capped, {
       sourceUrl: finalUrl,
-      metadata: { ...metadata, extracted_from: coverImg?.src ?? finalUrl },
-      title: coverImg?.alt ?? undefined,
+      metadata,
       boardId: targetBoardId,
     })
 

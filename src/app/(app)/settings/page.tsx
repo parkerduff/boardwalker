@@ -1,3 +1,5 @@
+import { Suspense } from 'react'
+import { SubmitButton } from '@/components/submit-button'
 import { isPersonal } from '@/lib/personal'
 /**
  * Settings Page
@@ -22,34 +24,10 @@ export default async function SettingsPage() {
     redirect('/login')
   }
 
-  // Fetch user's API keys
-  const apiKeys = isPersonal ? [] : await db.apiKey.findMany({
-    select: {
-      id: true,
-      name: true,
-      key_prefix: true,
-      created_at: true,
-      last_used_at: true,
-      revoked_at: true,
-    },
-    where: { user_id: user.id },
-    orderBy: { created_at: 'desc' },
-  })
-
   // Calculate storage usage
   const storageUsedGB = Number(user.storage_used) / (1024 * 1024 * 1024)
   const storageLimitGB = Number(env.STORAGE_LIMIT_BYTES) / (1024 * 1024 * 1024)
   const storagePercent = (storageUsedGB / storageLimitGB) * 100
-
-  // Serialize API keys for client component
-  const serializedKeys = apiKeys.map((key) => ({
-    id: key.id,
-    name: key.name,
-    key_prefix: key.key_prefix,
-    created_at: key.created_at.toISOString(),
-    last_used_at: key.last_used_at?.toISOString() ?? null,
-    revoked_at: key.revoked_at?.toISOString() ?? null,
-  }))
 
   return (
     <>
@@ -58,12 +36,11 @@ export default async function SettingsPage() {
         <h1 className="text-lg font-semibold text-gray-900">Settings</h1>
         {!isPersonal && (
           <form action={logout}>
-            <button
-              type="submit"
+            <SubmitButton
               className="action action-secondary"
             >
               Sign out
-            </button>
+            </SubmitButton>
           </form>
         )}
       </div>
@@ -121,9 +98,39 @@ export default async function SettingsPage() {
           <p className="text-sm text-gray-500 mb-4">
             API keys allow you to access Boardwalker programmatically. Keep them secret!
           </p>
-          <ApiKeyManager initialKeys={serializedKeys} />
+          <Suspense fallback={<div role="status" aria-label="Loading API keys" className="loading-frame h-11 rounded-xl bg-stone-100" />}>
+            <ApiKeys userId={user.id} />
+          </Suspense>
         </section>)}
       </div>
     </>
   )
+}
+
+async function ApiKeys({ userId }: { userId: string }) {
+  // Fetch user's API keys
+  const apiKeys = await db.apiKey.findMany({
+    select: {
+      id: true,
+      name: true,
+      key_prefix: true,
+      created_at: true,
+      last_used_at: true,
+      revoked_at: true,
+    },
+    where: { user_id: userId },
+    orderBy: { created_at: 'desc' },
+  })
+
+  // Serialize API keys for client component
+  const serializedKeys = apiKeys.map((key) => ({
+    id: key.id,
+    name: key.name,
+    key_prefix: key.key_prefix,
+    created_at: key.created_at.toISOString(),
+    last_used_at: key.last_used_at?.toISOString() ?? null,
+    revoked_at: key.revoked_at?.toISOString() ?? null,
+  }))
+
+  return <ApiKeyManager initialKeys={serializedKeys} />
 }

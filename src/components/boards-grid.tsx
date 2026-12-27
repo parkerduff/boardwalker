@@ -2,11 +2,11 @@
 
 import { usePersonalLibrary } from './library-mode'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { imageFilter, imageFilters, imageSort, imageSorts, libraryUrl } from '@/lib/library-filter'
 import { AddMenu } from './add-menu'
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import { useTilePicker } from './use-tile-picker'
 import { CreateTileWizard } from './lazy-create-tile-wizard'
 
@@ -33,6 +33,7 @@ interface BoardsGridProps {
 
 export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: BoardsGridProps) {
   const router = useRouter()
+  const [pending, navigate] = useTransition()
   const params = useSearchParams()
   const filter = imageFilter(params.get('filter'))
   const sort = imageSort(params.get('sort'))
@@ -104,29 +105,29 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
 
   return (
     <>
-      <div className="home-toolbar flex flex-wrap items-center gap-2 max-[360px]:gap-1 mb-2">
+      <div aria-busy={pending} className="aria-busy:opacity-65 home-toolbar flex flex-wrap items-center gap-2 max-[360px]:gap-1 mb-2">
         <h1 className="sr-only">Library</h1>
-        <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full focus-within:ring-2">
+        <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4" />
           </svg>
           {{ newest: 'Newest', oldest: 'Oldest', edited: 'Edited', title: 'A–Z' }[sort]}
           <select aria-label="Sort images" value={sort}
-            onChange={event => router.push(libraryUrl(filter, imageSort(event.target.value)))}
+            onChange={event => navigate(() => router.push(libraryUrl(filter, imageSort(event.target.value))))}
             className="absolute inset-0 size-full opacity-0 cursor-pointer text-base">
             {Object.entries(imageSorts).map(([value, name]) => (
               <option key={value} value={value}>{name}</option>
             ))}
           </select>
         </label>
-        <label className="mobile-toolbar mr-auto relative flex items-center justify-center gap-2 size-11 md:w-auto md:px-3 text-sm rounded-full focus-within:ring-2">
+        <label className="mobile-toolbar mr-auto relative flex items-center justify-center gap-2 size-11 md:w-auto md:px-3 text-sm rounded-full">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
             <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
             <circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" />
           </svg>
           <span className="hidden md:inline">{filter === 'all' ? 'Filter' : imageFilters[filter]}</span>
           <select aria-label="Filter images" value={filter}
-            onChange={event => router.push(libraryUrl(imageFilter(event.target.value), sort))}
+            onChange={event => navigate(() => router.push(libraryUrl(imageFilter(event.target.value), sort)))}
             className="absolute inset-0 size-full opacity-0 cursor-pointer text-base">
             {Object.entries(imageFilters).map(([value, name]) => (
               <option key={value} value={value}>{name}</option>
@@ -178,7 +179,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         )}
       </div>
       {boards.length === 0 && (
-        <p className="py-12 text-center text-stone-600">Create your first board to start saving images.</p>
+        <p className="flex min-h-12 items-center justify-center text-center text-sm text-stone-600">Create your first board to start saving images.</p>
       )}
 
       {/* Empty state for filtered results */}

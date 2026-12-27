@@ -1,4 +1,4 @@
-import { GallerySkeleton } from '@/components/gallery-skeleton'
+import { GallerySkeleton as GalleryPlaceholder } from '@/components/gallery-skeleton'
 /**
  * Shared Board View Page
  *
@@ -86,6 +86,12 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
   if (!board || board.deleted_at || board.visibility !== 'link_shared') {
     notFound()
   }
+
+  const ratios = board.board_tiles.flatMap(({ tile }) => {
+    const asset = tile.cover_media?.asset
+    return asset ? [asset.height / asset.width] : []
+  })
+  const GallerySkeleton = () => <GalleryPlaceholder ratios={ratios} />
 
   return (
     <>
