@@ -611,7 +611,12 @@ dialog.photo-actions .tile-actions {
     bottom: auto;
     max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom));
   }
-  .viewer-details { z-index: 3; }
+  .viewer-content .viewer-details {
+    z-index: 3;
+    margin-top: 52px;
+    max-height: calc(100% - 52px);
+    max-width: calc(100% - 2 * var(--viewer-inset));
+  }
 }
 
 /* Use the space beside tall photos for controls and text, freeing the
