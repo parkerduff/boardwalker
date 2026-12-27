@@ -38,8 +38,26 @@ export function PhotoActionsDialog({ src, close }: ImageActionProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const element = dialog.current!
+    const viewport = window.visualViewport
+    function positionMenu() {
+      if (!viewport || viewport.scale <= 1.01) {
+        element.removeAttribute('style')
+        return
+      }
+      element.style.inset = `${viewport.offsetTop + viewport.height / 2}px auto auto ${viewport.offsetLeft + viewport.width / 2}px`
+      element.style.transform = 'translate(-50%, -50%)'
+      element.style.setProperty('--visible-width', `${viewport.width}px`)
+      element.style.setProperty('--visible-height', `${viewport.height}px`)
+    }
+    positionMenu()
     element.showModal()
-    return () => element.close()
+    viewport?.addEventListener('resize', positionMenu)
+    viewport?.addEventListener('scroll', positionMenu)
+    return () => {
+      viewport?.removeEventListener('resize', positionMenu)
+      viewport?.removeEventListener('scroll', positionMenu)
+      element.close()
+    }
   }, [])
 
   return (
