@@ -483,7 +483,6 @@ dialog.photo-actions .tile-actions {
     /* Keep the slide's centered layout tied to the two-line preview. */
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
     max-height: 2lh;
     position: relative;
     flex: none;
@@ -495,10 +494,23 @@ dialog.photo-actions .tile-actions {
     text-align: left;
   }
   .viewer-caption > * { flex: none; }
+  .viewer-caption:has(button[aria-expanded="true"]) {
+    height: 2lh;
+  }
   .viewer-caption:has(button[aria-expanded="true"]) > div {
-    background: #090909ed;
-    box-shadow: 0 0 0 .75rem #090909ed;
-    border-radius: .25rem;
+    max-height: max(2lh, var(--caption-space, 2lh) - 44px);
+    touch-action: pan-y pinch-zoom;
+  }
+  /* When a tall photo leaves only the preview rows, put Less beside the text. */
+  .viewer-caption[data-compact]:has(button[aria-expanded="true"]) > div {
+    max-height: var(--caption-space);
+    margin-right: 3.5rem;
+  }
+  .viewer-caption[data-compact] button[aria-expanded="true"] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-height: min(44px, var(--caption-space));
   }
   .viewer-caption button {
     display: block;
@@ -637,6 +649,14 @@ dialog.photo-actions .tile-actions {
     bottom: .5rem;
     right: calc(var(--viewer-inset) + 1rem);
     width: 9rem;
+    justify-content: flex-end;
+  }
+  .viewer-slide[data-portrait] .viewer-caption:has(button[aria-expanded="true"]) > div {
+    max-height: 35dvh;
+    margin-right: 0;
+  }
+  .viewer-slide[data-portrait] .viewer-caption button[aria-expanded="true"] {
+    position: static;
   }
 }
 

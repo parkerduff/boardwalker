@@ -139,6 +139,23 @@ function ViewerCaption({ title, description, active }: {
   }, [])
 
   const open = expanded && overflows
+  useLayoutEffect(() => {
+    if (!open) return
+    const caption = text.current!.closest<HTMLElement>('.viewer-caption')!
+    const slide = caption.parentElement!
+    const measure = () => {
+      const available = slide.getBoundingClientRect().bottom - caption.getBoundingClientRect().top
+      caption.style.setProperty('--caption-space', `${available}px`)
+      caption.toggleAttribute('data-compact', available < 3 * parseFloat(getComputedStyle(caption).lineHeight) + 44)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(slide)
+    observer.observe(caption)
+    observer.observe(caption.previousElementSibling!)
+    return () => observer.disconnect()
+  }, [open])
+
   return (
     <div className="viewer-caption hidden" onTouchStart={event => {
       if (open || (event.target as Element).closest('button')) event.stopPropagation()
@@ -152,7 +169,7 @@ function ViewerCaption({ title, description, active }: {
       }
     }}>
       <div tabIndex={open ? 0 : undefined}
-        className={open ? 'max-h-[25dvh] overflow-y-auto overscroll-contain' : 'max-h-[2lh] overflow-clip'}>
+        className={open ? 'overflow-y-auto overscroll-contain' : 'max-h-[2lh] overflow-clip'}>
         <p ref={text} className="whitespace-pre-line [overflow-wrap:anywhere]">
           {title && <strong className="text-white">{title}</strong>}
           {title && description && ' '}
