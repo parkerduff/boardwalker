@@ -21,6 +21,10 @@ The launcher starts a dedicated PostgreSQL 16 container on loopback port 55438, 
 
 Use the default web mode with a separate database, Supabase authentication and private Storage bucket, and the variables in `.env.example`. Configure the public site URL for generated links. Run `npm ci`, `npm run db:generate`, `npx prisma migrate deploy`, `npm run build` and `npm start`. The personal launcher sets `BOARDWALKER_MODE=personal` only for its own processes. Web accounts and their data stay separate from the personal library.
 
+## Agent and phone capture
+
+[Connect an MCP client, use the command line, or build an iPhone Shortcut](CAPTURE.md) to save images directly to an existing board. Run `npm run --silent capture -- boards` to list destinations and `npm run --silent mcp` to serve tools over stdio.
+
 ## Pieces
 
 1. Tile
