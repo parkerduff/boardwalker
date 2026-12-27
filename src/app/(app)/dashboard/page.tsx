@@ -7,7 +7,7 @@
  */
 
 import Link from 'next/link'
-import { imageFilter, imageSort, libraryUrl, type ImageFilter, type ImageSort } from '@/lib/library-filter'
+import { imageFilter, imagePage, imageSort, libraryUrl, type ImageFilter, type ImageSort } from '@/lib/library-filter'
 import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
@@ -36,8 +36,7 @@ export default async function DashboardPage({ searchParams }: {
   const params = await searchParams
   const filter = imageFilter(params.filter)
   const sort = imageSort(params.sort)
-  const requested = Number(params.page)
-  const page = Number.isInteger(requested) && requested > 0 && requested <= 1_000_000 ? requested : 1
+  const page = imagePage(params.page)
   return (
     <>
       <section className="mb-0">
@@ -164,7 +163,7 @@ async function LibraryTilesAsync({ userId, filter, sort, page }: {
           <Link href={libraryUrl('all', sort)} className="inline-block py-4 underline">Show all images</Link>
         </div>
       ) : (
-        <BoardTilesView tiles={tilesWithUrls} isOwner basePath="/dashboard" />
+        <BoardTilesView tiles={tilesWithUrls} isOwner basePath={libraryUrl(filter, sort, page)} />
       )}
       {(page > 1 || tiles.length > pageSize) && (
         <nav aria-label="Image pages" className="flex justify-center gap-6 text-sm font-medium">

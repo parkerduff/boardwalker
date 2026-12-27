@@ -1,3 +1,4 @@
+import { imageFilter, imagePage, imageSort, libraryUrl } from '@/lib/library-filter'
 import { isPersonal } from '@/lib/personal'
 /**
  * Tile View Page
@@ -22,7 +23,7 @@ import { TileShareToggle } from '@/components/tile-share-toggle'
 
 interface PageProps {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string; photo?: string }>
+  searchParams: Promise<{ from?: string; photo?: string; filter?: string; sort?: string; page?: string }>
 }
 
 // Metadata and content must use the same request-scoped access decision.
@@ -53,7 +54,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function TileViewPage({ params, searchParams }: PageProps) {
-  const [{ id }, { from: fromBoardId, photo }] = await Promise.all([params, searchParams])
+  const [{ id }, { from: fromBoardId, photo, filter, sort, page }] = await Promise.all([params, searchParams])
 
   const { user, tile, isOwner, visibleBoards, username } = await getTileForPage(id).catch((error) => {
     if (error instanceof NotFoundError) notFound()
@@ -78,7 +79,7 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
   return (
     <article className="photo-page">
       <header className="mb-3 flex items-center gap-3">
-        <Link href={fromBoard ? `/boards/${fromBoard.id}` : '/dashboard'}
+        <Link href={fromBoard ? `/boards/${fromBoard.id}` : libraryUrl(imageFilter(filter), imageSort(sort), imagePage(page))}
           className="flex items-center gap-2 min-w-0 min-h-11 font-medium text-sm">
           <svg aria-hidden="true" className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />

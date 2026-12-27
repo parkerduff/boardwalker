@@ -289,7 +289,7 @@ export function TileLightbox({
     ? activeMedia.displayUrl || activeMedia.originalUrl || activeMedia.thumbnailUrl
     : tile.displayUrl || tile.thumbnailUrl
 
-  const fullPageParams = new URLSearchParams()
+  const fullPageParams = new URLSearchParams(boardId ? '' : effectiveBasePath.split('?')[1])
   if (boardId) fullPageParams.set('from', boardId)
   if (activeMedia) fullPageParams.set('photo', activeMedia.id)
   const fullPageUrl = `/tiles/${tile.id}${fullPageParams.size ? '?' + fullPageParams : ''}`

@@ -25,6 +25,11 @@ export function imageSort(value: unknown): ImageSort {
   return typeof value === 'string' && Object.hasOwn(imageSorts, value) ? value as ImageSort : 'newest'
 }
 
+export function imagePage(value: unknown) {
+  const page = Number(value)
+  return Number.isInteger(page) && page > 0 && page <= 1_000_000 ? page : 1
+}
+
 export function libraryUrl(filter: ImageFilter, sort: ImageSort, page = 1) {
   const params = new URLSearchParams()
   if (filter !== 'all') params.set('filter', filter)
