@@ -15,7 +15,12 @@ export default function PageError({ error, reset }: { error: Error; reset: () =>
         className="mt-4 rounded-md bg-teal-700 px-4 py-2 text-white disabled:opacity-60"
         onClick={() => {
           // A router refresh reuses the rejected module promise.
-          if (error.name === 'ChunkLoadError' || document.getElementById('gallery-reload')) {
+          const retry = document.getElementById('gallery-reload')
+          if (retry) {
+            retry.click()
+            return
+          }
+          if (error.name === 'ChunkLoadError') {
             window.location.reload()
             return
           }

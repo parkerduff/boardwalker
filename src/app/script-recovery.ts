@@ -38,41 +38,61 @@ export const scriptRecovery = `(() => {
       button.type = 'button'
       button.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[1000] rounded-md bg-teal-700 px-4 py-3 text-white shadow-lg'
       button.textContent = 'Gallery couldn’t load. Reload page'
-      button.onclick = () => location.reload()
+      button.onclick = () => retry(true)
       document.body.appendChild(button)
     }
     if (document.body) showRetry()
     else document.addEventListener('DOMContentLoaded', showRetry, { once: true, signal })
 
-    // A reload (including our own) is manual-only if the failure persists.
-    const navigation = performance.getEntriesByType('navigation')[0]
-    if (!navigation || navigation.type === 'reload') return
     let probing = false
+    let manual = false
     let attempts = 0
     function reloadWhenIdle() {
-      if (leaving || leftPage() || document.querySelector('.navigation-pending, [role="search"][aria-busy="true"]')) return
+      if (leaving || leftPage() || document.querySelector('.navigation-pending, [role="search"][aria-busy="true"]')) {
+        manual = false
+        return
+      }
       if (Array.from(document.querySelectorAll(search)).some(input => input.value)) {
         window.addEventListener('boardwalker:search-cleared', reloadWhenIdle, { once: true, signal })
         return
       }
       location.reload()
     }
-    async function retry() {
-      if (probing || !navigator.onLine || leftPage()) return
+    async function retry(requested = false) {
+      if (leftPage() || manual || (!requested && (probing || !navigator.onLine))) return
       clearTimeout(timer)
+      if (requested) {
+        leaving = false
+        window.removeEventListener('boardwalker:search-cleared', reloadWhenIdle)
+      }
+      manual = requested
       probing = true
+      // WebKit can reuse a failed script on an immediate document reload.
+      // Refresh the resource first, including on a visitor's explicit retry.
+      let ready = false
       try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
+        const response = await fetch(url, {
+          cache: requested ? 'reload' : 'default',
+          signal: AbortSignal.timeout(requested ? 3000 : 15000)
+        })
         if (response.ok) {
           await response.blob()
-          reloadWhenIdle()
-          return
+          ready = true
         }
       } catch {}
+      if (manual !== requested) return
+      // Explicit retries can still get a fresh document if a deploy removed the chunk.
+      if (ready || requested) {
+        reloadWhenIdle()
+        return
+      }
       probing = false
       if (!leftPage() && ++attempts < 3) timer = setTimeout(retry, 1000 * 3 ** attempts)
     }
-    window.addEventListener('online', retry, { signal })
+    // A reload (including our own) is manual-only if the failure persists.
+    const navigation = performance.getEntriesByType('navigation')[0]
+    if (!navigation || navigation.type === 'reload') return
+    window.addEventListener('online', () => retry(), { signal })
     timer = setTimeout(retry, 1000)
   }
   // Hydration can finish before window.load, or while a probe is in flight.

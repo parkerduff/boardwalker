@@ -170,7 +170,20 @@ it('bounds probes on persistent failure and keeps manual recovery', async () => 
   await vi.runAllTimersAsync()
   expect(page.fetch).toHaveBeenCalledTimes(3)
   expect(page.reload).not.toHaveBeenCalled()
-  page.appendChild.mock.calls[0][0].onclick()
+  await page.appendChild.mock.calls[0][0].onclick()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
+it.each(['navigate', 'reload'])('fetches before immediate manual retry on %s', async type => {
+  const page = board('/b/share', type)
+  page.fail()
+  const button = page.appendChild.mock.calls[0][0]
+  button.onclick()
+  button.onclick()
+  expect(page.reload).not.toHaveBeenCalled()
+  await vi.runAllTimersAsync()
+  expect(page.fetch).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ cache: 'reload' }))
+  expect(page.fetch).toHaveBeenCalledOnce()
   expect(page.reload).toHaveBeenCalledOnce()
 })
 
