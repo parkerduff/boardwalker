@@ -143,15 +143,21 @@ select:focus-visible {
 @media (width < 48rem) {
   .mobile-search-bar {
     position: fixed;
-    inset-inline: 0;
-    top: var(--search-top, 0px);
-    padding-top: env(safe-area-inset-top);
+    inset-inline: .75rem;
+    top: calc(var(--search-top, 0px) + var(--available, 100dvh) / 2 - 1.75rem);
+    max-width: 36rem;
+    margin-inline: auto;
     z-index: 40;
-    background: white;
+  }
+
+  .mobile-search-bar:has([role="listbox"]) {
+    top: calc(var(--search-top, 0px) + env(safe-area-inset-top) + .75rem);
   }
 
   .mobile-search-bar > div {
     background: white;
+    border-radius: 1.25rem;
+    box-shadow: 0 8px 32px #0002;
   }
 }
 
