@@ -50,6 +50,39 @@ interface TileLightboxProps {
   basePath?: string
 }
 
+function LightboxImage({ src, alt }: { src: string; alt: string }) {
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
+
+  // Cached images can finish before React attaches the load handler.
+  const checkImage = useCallback((image: HTMLImageElement | null) => {
+    if (image?.complete) {
+      setStatus(image.naturalWidth > 0 ? 'loaded' : 'error')
+    }
+  }, [])
+
+  if (status === 'error') {
+    return <span className="text-sm text-white">Image unavailable</span>
+  }
+
+  return (
+    <>
+      {status === 'loading' && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
+        </div>
+      )}
+      <img
+        ref={checkImage}
+        src={src}
+        alt={alt}
+        className={`max-w-full max-h-[70vh] md:max-h-[80vh] object-contain transition-opacity ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+        onLoad={() => setStatus('loaded')}
+        onError={() => setStatus('error')}
+      />
+    </>
+  )
+}
+
 export function TileLightbox({
   tiles,
   currentIndex,
@@ -63,7 +96,6 @@ export function TileLightbox({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const router = useRouter()
   const tile = tiles[currentIndex]
-  const [imageLoaded, setImageLoaded] = useState(false)
 
   // Carousel state for multi-media tiles. Lazy-loaded when the lightbox
   // is opened on a tile whose mediaCount > 1.
@@ -91,12 +123,10 @@ export function TileLightbox({
 
   const goToMediaPrev = useCallback(() => {
     setMediaIndex((i) => Math.max(0, i - 1))
-    setImageLoaded(false)
   }, [])
 
   const goToMediaNext = useCallback(() => {
     setMediaIndex((i) => i + 1)
-    setImageLoaded(false)
   }, [])
 
   // Keyboard navigation
@@ -123,9 +153,8 @@ export function TileLightbox({
     }
   }, [])
 
-  // Reset image loaded state and per-tile carousel state when tile changes
+  // Reset carousel state when tile changes
   useEffect(() => {
-    setImageLoaded(false)
     setMediaIndex(0)
     setMedia(null)
   }, [tile.id])
@@ -275,19 +304,7 @@ export function TileLightbox({
             </button>
           </div>
           {imageUrl ? (
-            <>
-              {!imageLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
-                </div>
-              )}
-              <img
-                src={imageUrl}
-                alt={tile.title || ''}
-                className={`max-w-full max-h-[70vh] md:max-h-[80vh] object-contain transition-opacity ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
-                onLoad={() => setImageLoaded(true)}
-              />
-            </>
+            <LightboxImage key={imageUrl} src={imageUrl} alt={tile.title || ''} />
           ) : (
             <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
               <span className="text-[--color-text-faint]">No image</span>
