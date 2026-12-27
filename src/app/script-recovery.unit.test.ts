@@ -146,6 +146,21 @@ it('does not interrupt pending navigation', async () => {
   expect(page.appendChild.mock.calls[0][0].remove).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['/dashboard', false, 0],
+  ['/dashboard', true, 1],
+  ['/boards/123', false, 1],
+] as const)('respects a native click to %s (new tab: %s)', async (pathname, ctrlKey, reloads) => {
+  const page = board()
+  page.fail()
+  const click = Object.assign(new Event('click'), { button: 0, ctrlKey })
+  const link = { origin: page.location.origin, pathname, search: '' }
+  Object.defineProperty(click, 'target', { value: { closest: () => link } })
+  page.window.dispatchEvent(click)
+  await vi.runAllTimersAsync()
+  expect(page.reload).toHaveBeenCalledTimes(reloads)
+})
+
 it('bounds probes on persistent failure and keeps manual recovery', async () => {
   const page = board()
   page.fetch.mockRejectedValue(new TypeError('network'))

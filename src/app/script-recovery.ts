@@ -6,6 +6,7 @@ export const scriptRecovery = `(() => {
   const controller = new AbortController()
   const { signal } = controller
   const search = 'input[enterkeyhint="search"], input[type="search"]'
+  let leaving = false
   let button
   let timer
   function cancel() {
@@ -49,7 +50,7 @@ export const scriptRecovery = `(() => {
     let probing = false
     let attempts = 0
     function reloadWhenIdle() {
-      if (leftPage() || document.querySelector('.navigation-pending, [role="search"][aria-busy="true"]')) return
+      if (leaving || leftPage() || document.querySelector('.navigation-pending, [role="search"][aria-busy="true"]')) return
       if (Array.from(document.querySelectorAll(search)).some(input => input.value)) {
         window.addEventListener('boardwalker:search-cleared', reloadWhenIdle, { once: true, signal })
         return
@@ -76,6 +77,14 @@ export const scriptRecovery = `(() => {
   }
   // Hydration can finish before window.load, or while a probe is in flight.
   window.addEventListener('boardwalker:gallery-ready', cancel, { signal })
+  // A native link can be waiting on its destination before pagehide fires.
+  // Keep the manual button if navigation fails or the visitor returns via Back.
+  window.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = event.target.closest?.('a[href]:not([download])')
+    if (!link || (link.target && link.target !== '_self')) return
+    if (link.origin !== location.origin || link.pathname + link.search !== page) leaving = true
+  }, { signal })
   window.addEventListener('input', event => {
     if (!event.target.matches?.(search)) cancel()
   }, { capture: true, signal })
