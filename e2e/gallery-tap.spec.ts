@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-// Use a populated local board or share path. Hold the client bundles so
+// Use a local board or share path with single-photo cards. Hold the bundles so
 // even a fast machine exercises the gap between SSR and hydration.
 const board = process.env.TEST_GALLERY_PATH
 test.skip(!board, 'Set TEST_GALLERY_PATH to a local gallery with two photos')
@@ -12,14 +12,14 @@ test('releases pressed feedback if the client scripts never load', async ({ page
   const card = page.locator('[data-tile-id]').nth(1)
   await expect(card.locator('img')).toBeVisible()
   await card.tap()
-  await expect(card).toHaveCSS('opacity', '0.65')
   await expect(card).toHaveCSS('opacity', '1')
   await expect(page.locator('.layout-tabs [aria-pressed]')).toHaveCount(0)
-  await expect(page.locator('dialog.viewer[open]')).toHaveCount(0)
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
 })
 
-for (const layout of ['grid', 'masonry']) {
-  test(`opens a pre-hydration ${layout} tap once`, async ({ page, baseURL }) => {
+for (const action of ['grid', 'masonry', 'dismiss']) {
+  test(`pre-hydration photo preview: ${action}`, async ({ page, baseURL }) => {
+    const layout = action === 'dismiss' ? 'grid' : action
     await page.addInitScript(mode => localStorage.setItem('boardwalker:layout', mode), layout)
     let release!: () => void
     const ready = new Promise<void>(resolve => { release = resolve })
@@ -42,12 +42,24 @@ for (const layout of ['grid', 'masonry']) {
     selected.searchParams.set('tile', (await card.getAttribute('data-tile-id'))!)
     selected.searchParams.delete('photo')
     await card.tap()
-    await expect(card).toHaveCSS('opacity', '0.65')
-    await card.tap()
-    // A slow but successful download still opens the original selection.
+    const preview = page.getByRole('dialog', { name: 'Photo preview' })
+    await expect(preview).toBeVisible()
+    await expect(preview.locator('img')).toHaveAttribute('src', (await card.locator('img').getAttribute('src'))!)
+    await expect(page).toHaveURL(start.href)
     if (layout === 'grid') await expect(card).toHaveCSS('opacity', '1')
+    await expect(preview).toBeVisible()
+    if (action === 'dismiss') {
+      await preview.getByRole('button', { name: 'Close preview' }).tap()
+      await expect(preview).toHaveCount(0)
+      release()
+      await expect(page.locator('.layout-tabs [aria-pressed=true]')).toHaveCount(1)
+      await expect(page.locator('dialog[open]')).toHaveCount(0)
+      await expect(page).toHaveURL(start.href)
+      return
+    }
     release()
     await expect(page.locator('dialog.viewer[open]')).toHaveCount(1)
+    await expect(preview).toHaveCount(0)
     await expect(page).toHaveURL(selected.href)
     await page.goBack()
     await expect(page).toHaveURL(start.href)

@@ -7,8 +7,9 @@
  * Handles tile selection, keyboard navigation, and URL state.
  */
 
-import { Suspense, use, useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
+import { startTransition, type RefObject, Suspense, use, useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import type { GalleryTap } from './gallery-preferences'
 import { LayoutSwipe } from './layout-swipe'
 import { masonryStyles } from './masonry-grid'
 import { TileMenu } from './tile-menu'
@@ -92,19 +93,6 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
     window.history.pushState({ fromGrid: true }, '', url)
   }, [])
 
-  useEffect(() => {
-    // Next installs its history integration in a parent effect. Wait for it
-    // before handing off from the bootstrap click listener to React.
-    queueMicrotask(() => {
-      const list = gallery.current
-      if (!list) return
-      const tap = window.takeGalleryTap?.()
-      if (!tap || tap.href !== location.href || !list.contains(tap.card)) return
-      const id = tap.card.dataset.tileId
-      if (id) handleTileClick(id)
-    })
-  }, [handleTileClick])
-
   return (
     <>
       <LayoutSwipe
@@ -149,6 +137,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
               className="gallery-grid grid items-start [overflow-anchor:none]">
               {tiles.map((tile, index) => {
                 const name = tile.title || tile.caption || `Tile ${index + 1}`
+                const caption = tile.caption?.trim() || tile.title || ''
                 const count = tile.mediaCount ?? 1
                 return (
                   <li key={tile.id} style={styles[index]} className="group relative min-w-0">
@@ -156,6 +145,8 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                       onClick={() => handleTileClick(tile.id)}
                       data-testid={`tile-card-${tile.id}`}
                       data-tile-id={mode === layout ? tile.id : undefined}
+                      data-album={count > 1 || undefined}
+                      data-caption={!home && count === 1 && caption !== name ? caption : undefined}
                       title={name}
                       aria-label={count > 1 ? `${name}, ${count} photos` : name}
                       className="block w-full scroll-mb-24 scroll-mt-16 focus-visible:-outline-offset-2"
@@ -182,7 +173,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
         }}
       </LayoutSwipe>
       <Suspense fallback={null}>
-        <BoardViewer boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
+        <BoardViewer gallery={gallery} open={handleTileClick} boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
       </Suspense>
     </>
   )
@@ -213,8 +204,38 @@ export function LibrarySelection({ ids }: { ids: string[] }) {
 }
 
 // Subscribe only the viewer to URL changes, not all 50 cards and their menus.
-function BoardViewer({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
-  const selectedTile = useSearchParams().get('tile')
+function BoardViewer({ gallery, open, tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps & {
+  gallery: RefObject<HTMLUListElement | null>
+  open: (id: string) => void
+}) {
+  const [preview, setPreview] = useState<GalleryTap>()
+  const urlTile = useSearchParams().get('tile')
+  const selectedTile = preview && !preview.signal.aborted ? preview.card.dataset.tileId : urlTile
+
+  useEffect(() => {
+    // Next installs its history integration in a parent effect.
+    queueMicrotask(() => {
+      if (!gallery.current) return
+      const tap = window.takeGalleryTap?.(gallery.current)
+      if (!tap) return
+      const id = tap.card.dataset.tileId
+      if (!id) return tap.finish()
+      if (!tap.visible) return open(id)
+      tap.signal.addEventListener('abort', () => setPreview(undefined), { once: true })
+      setPreview(tap)
+    })
+  }, [gallery, open])
+
+  // The real modal is mounted now, even if the selected tile suspended.
+  // Until this commit, dismissal never has a history entry to undo.
+  useLayoutEffect(() => {
+    if (!preview || preview.signal.aborted) return
+    startTransition(() => {
+      preview.finish()
+      if (selectedTile && tiles.some(tile => tile.id === selectedTile)) open(selectedTile)
+    })
+  }, [preview, open, selectedTile, tiles])
+
   const router = useRouter()
   const removed = useRef<string | null>(null)
 
