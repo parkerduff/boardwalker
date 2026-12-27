@@ -35,6 +35,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
   const [isLoadingBoards, setIsLoadingBoards] = useState(false)
 
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setIsOpen(false)
@@ -43,6 +44,8 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault()
+        menuRef.current?.querySelector('button')?.focus({ preventScroll: true })
         setIsOpen(false)
         setShowAddToBoard(false)
       }
@@ -53,7 +56,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [isOpen])
 
   const fetchBoards = useCallback(async () => {
     if (boards.length > 0) return

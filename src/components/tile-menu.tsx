@@ -49,6 +49,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
 
   // Close menu when clicking outside or pressing Escape
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setIsOpen(false)
@@ -60,6 +61,8 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault()
+        menuRef.current?.querySelector('button')?.focus({ preventScroll: true })
         setIsOpen(false)
         setShowAddToBoard(false)
         setShowDetails(false)
@@ -73,7 +76,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [isOpen])
 
   // Pre-load on hover (called from parent via onMouseEnter)
   const preload = useCallback(() => {
@@ -269,6 +272,8 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
   return (
     <div ref={menuRef} className="relative">
       <button
+        aria-label="Tile actions"
+        aria-expanded={isOpen}
         onMouseEnter={preload}
         onClick={(e) => {
           e.preventDefault()
