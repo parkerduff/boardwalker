@@ -13,8 +13,8 @@ export default function HelpPage() {
   return (
     <div className="max-w-4xl">
         <div className="mb-6">
-          <Link href="/dashboard" className="text-sm text-gray-500 hover:text-gray-900">
-            ← Dashboard
+          <Link href="/dashboard" className="action action-secondary">
+            ← Library
           </Link>
           <h1 className="mt-2 text-2xl font-semibold text-gray-900">
             Help & FAQ
@@ -22,30 +22,30 @@ export default function HelpPage() {
         </div>
         <div className="space-y-8">
           {/* Getting Started */}
-          <section className="bg-white rounded-lg shadow p-6">
+          <section className="content-card">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Getting Started</h2>
             <div className="prose prose-gray max-w-none">
               <p>
-                Upload images or save them from URLs, then organize them into boards.
+                Create a board, then upload images to organize your library.
               </p>
             </div>
           </section>
 
           {/* Creating Tiles */}
-          <section className="bg-white rounded-lg shadow p-6">
+          <section className="content-card">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Creating Tiles</h2>
             <div className="space-y-3 text-gray-700">
-              <p><strong>Upload an image:</strong> Drag and drop an image onto the upload area, or click to browse your files.</p>
-              <p><strong>From a URL:</strong> Paste an image URL or webpage URL and we&apos;ll extract the image for you.</p>
+              <p><strong>Upload an image:</strong> On your phone, tap + to pick a photo. On desktop, choose Add → New tile in Library, then drop an image or browse your files.</p>
+              <p><strong>Source link:</strong> Use the optional Link field to save the original URL with your image.</p>
               <p><strong>Supported formats:</strong> JPEG, PNG, GIF, and WebP up to 50 MiB. Boardwalker compresses large still images to 10 MiB or less before saving.</p>
             </div>
           </section>
 
           {/* Organizing Boards */}
-          <section className="bg-white rounded-lg shadow p-6">
+          <section className="content-card">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Organizing Boards</h2>
             <div className="space-y-3 text-gray-700">
-              <p><strong>Create a board:</strong> Choose Add → New board from your dashboard and give it a name.</p>
+              <p><strong>Create a board:</strong> In Library, open the … menu on your phone or Add on desktop, then choose New board.</p>
               <p><strong>Add tiles:</strong> Open a board and choose Add, or use Add to board from a tile’s menu.</p>
               {!isPersonal && (
                 <ul className="list-disc list-inside ml-4 space-y-1">
@@ -59,7 +59,7 @@ export default function HelpPage() {
 
           {/* Sharing */}
           {!isPersonal && (
-            <section className="bg-white rounded-lg shadow p-6">
+            <section className="content-card">
               <h2 className="text-xl font-semibold text-gray-900 mb-4">Sharing Boards</h2>
               <div className="space-y-3 text-gray-700">
                 <p><strong>Public boards:</strong> Set visibility to &quot;Public&quot; and share the board URL.</p>
@@ -70,18 +70,18 @@ export default function HelpPage() {
             </section>
           )}
           {/* Deleted Items */}
-          <section className="bg-white rounded-lg shadow p-6">
+          <section className="content-card">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Recently Deleted</h2>
             <div className="space-y-3 text-gray-700">
               <p>When you delete a tile or board, it moves to the Trash.</p>
               <p><strong>Restore:</strong> Click &quot;Restore&quot; to bring an item back.</p>
               <p><strong>Permanent deletion:</strong> {isPersonal ? 'Choose Delete Forever to remove items from this library.' : 'Items are automatically deleted after 30 days, or you can delete them immediately.'}</p>
-              <p>Open Trash from the sidebar.</p>
+              <p>Open Trash from the … menu in Library on your phone or from the sidebar on desktop.</p>
             </div>
           </section>
 
           {/* Storage */}
-          <section className="bg-white rounded-lg shadow p-6">
+          <section className="content-card">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Storage Limits</h2>
             <div className="space-y-3 text-gray-700">
               <p>{isPersonal ? 'This library stores uploaded images on this computer.' : 'Each account has a storage quota for uploaded images.'}</p>
@@ -93,7 +93,7 @@ export default function HelpPage() {
 
           {/* API */}
           {!isPersonal && (
-            <section className="bg-white rounded-lg shadow p-6">
+            <section className="content-card">
               <h2 className="text-xl font-semibold text-gray-900 mb-4">API Access</h2>
               <div className="space-y-3 text-gray-700">
                 <p>Access Boardwalker programmatically using API keys.</p>
@@ -104,7 +104,7 @@ export default function HelpPage() {
             </section>
           )}
           {/* Contact */}
-          <section className="bg-white rounded-lg shadow p-6">
+          <section className="content-card">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Need More Help?</h2>
             <div className="text-gray-700">
               <p>

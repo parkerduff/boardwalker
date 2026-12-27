@@ -197,6 +197,14 @@ async function loadTileMedia(tileId: string): Promise<TileMediaWithAsset[]> {
   return rows as TileMediaWithAsset[]
 }
 
+
+export async function getTileMediaItems(tileId: string) {
+  const mediaRows = await loadTileMedia(tileId)
+  return (
+    await Promise.all(mediaRows.map(toTileMediaItemDto))
+  ).filter((m): m is TileMediaItemDto => m !== null)
+}
+
 export async function toTileListItemDto(tile: TileListModel): Promise<TileListItemDto | null> {
   const image = await generateImageDto(tile)
   if (!image) return null
@@ -233,10 +241,7 @@ export async function toTileDetailDto(
   if (!listItem) return null
 
   // Load full media list for the carousel-aware detail view.
-  const mediaRows = await loadTileMedia(tile.id)
-  const mediaItems = (
-    await Promise.all(mediaRows.map(toTileMediaItemDto))
-  ).filter((m): m is TileMediaItemDto => m !== null)
+  const mediaItems = await getTileMediaItems(tile.id)
 
   // Defensive: detail DTO requires at least one media. If signed-URL
   // generation failed for everything, refuse to serialize so callers

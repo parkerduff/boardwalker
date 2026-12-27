@@ -8,7 +8,7 @@ import Link from 'next/link'
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+    <div id="main-content" className="min-h-dvh bg-bg flex items-center justify-center px-4">
       <div className="max-w-md w-full text-center">
         <h1 className="text-6xl font-bold text-gray-300">404</h1>
         <h2 className="mt-4 text-2xl font-bold text-gray-900">Page not found</h2>
@@ -18,9 +18,9 @@ export default function NotFound() {
         <div className="mt-6">
           <Link
             href="/dashboard"
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="action action-primary"
           >
-            Go to Dashboard
+            Go to Library
           </Link>
         </div>
       </div>

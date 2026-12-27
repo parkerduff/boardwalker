@@ -79,7 +79,7 @@ export default async function TrashPage() {
                 <h2 className="text-lg font-semibold text-gray-900 mb-4">
                   Deleted Tiles ({deletedTiles.length})
                 </h2>
-                <div className="bg-white rounded-lg shadow divide-y">
+                <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-200">
                   {deletedTiles.map((tile) => (
                     <div
                       key={tile.id}
@@ -106,7 +106,7 @@ export default async function TrashPage() {
                 <h2 className="text-lg font-semibold text-gray-900 mb-4">
                   Deleted Boards ({deletedBoards.length})
                 </h2>
-                <div className="bg-white rounded-lg shadow divide-y">
+                <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-200">
                   {deletedBoards.map((board) => (
                     <div
                       key={board.id}

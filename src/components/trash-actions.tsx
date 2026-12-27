@@ -75,19 +75,19 @@ export function TrashActions({ type, id }: TrashActionsProps) {
 
   if (showConfirm) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-red-600">Delete forever?</span>
         <button
           onClick={handleDelete}
           disabled={isDeleting}
-          className="text-sm text-red-600 hover:text-red-800 font-medium"
+          className="action action-danger"
         >
           {isDeleting ? 'Deleting...' : 'Yes'}
         </button>
         <button
           onClick={() => setShowConfirm(false)}
           disabled={isDeleting}
-          className="text-sm text-gray-600 hover:text-gray-800"
+          className="action action-secondary"
         >
           No
         </button>
@@ -96,17 +96,18 @@ export function TrashActions({ type, id }: TrashActionsProps) {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <button
         onClick={handleRestore}
         disabled={isRestoring}
-        className="text-sm text-blue-600 hover:text-blue-800"
+        className="action action-secondary"
       >
         {isRestoring ? 'Restoring...' : 'Restore'}
       </button>
       <button
+        disabled={isRestoring}
         onClick={() => setShowConfirm(true)}
-        className="text-sm text-red-600 hover:text-red-800"
+        className="action action-danger"
       >
         Delete Forever
       </button>
