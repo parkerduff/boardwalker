@@ -208,9 +208,7 @@ export function TileLightbox({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === 'Escape') {
-        onClose()
-      } else if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft') {
         goToPrev()
       } else if (e.key === 'ArrowRight') {
         goToNext()
@@ -219,7 +217,7 @@ export function TileLightbox({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, goToPrev, goToNext])
+  }, [goToPrev, goToNext])
 
   // Prevent body scroll when lightbox is open
   useEffect(() => {
@@ -300,7 +298,10 @@ export function TileLightbox({
   return (
     <dialog
       ref={dialog}
-      onCancel={(event) => event.preventDefault()}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
       className="fixed inset-0 m-0 size-full max-w-none max-h-none bg-stone-950/95 backdrop:bg-transparent open:flex items-center justify-center"
       onClick={handleBackdropClick}
       aria-modal="true"
