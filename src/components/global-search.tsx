@@ -13,7 +13,7 @@
  *  (link_shared boards excluded from global search for non-owners)
  */
 
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
@@ -42,6 +42,56 @@ type SelectableItem =
 const DEBOUNCE_MS = 300
 const MIN_QUERY_LENGTH = 3
 
+type Group = 'tiles' | 'boards'
+interface Suggestions {
+  query: string
+  order: Group[]
+  boards: BoardResult[]
+  tiles: TileResult[]
+  failed: boolean
+}
+
+function emptySuggestions(query: string): Suggestions {
+  return { query, order: [], boards: [], tiles: [], failed: false }
+}
+
+function useSuggestions(query: string, retry: number) {
+  const [results, setResults] = useState(() => emptySuggestions(''))
+  useEffect(() => {
+    setResults(emptySuggestions(query))
+    if (!query) return
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load(group: Group) {
+      let items: BoardResult[] | TileResult[] = []
+      let failed = false
+      try {
+        const response = await fetch(`/api/search/${group}?q=${encodeURIComponent(query)}&pageSize=5`, { signal })
+        if (!response.ok) throw new Error()
+        const page = await response.json()
+        if (!Array.isArray(page.data)) throw new Error()
+        items = page.data
+      } catch {
+        failed = true
+      }
+      if (signal.aborted) return
+      // Append rather than insert above an option already under the pointer.
+      setResults(previous => ({
+        ...previous, [group]: items, order: [...previous.order, group], failed: previous.failed || failed,
+      }))
+    }
+    const timer = setTimeout(() => {
+      void load('boards')
+      void load('tiles')
+    }, DEBOUNCE_MS)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [query, retry])
+  return useMemo(() => results.query === query ? results : emptySuggestions(query), [results, query])
+}
+
 interface GlobalSearchProps {
   inputRef: React.RefObject<HTMLInputElement | null>
   onActivate: () => void
@@ -57,12 +107,12 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
   const urlQuery = pathname === '/search' ? (searchParams.get('q') ?? '') : ''
 
   const [query, setQuery] = useState(urlQuery)
-  const [boards, setBoards] = useState<BoardResult[]>([])
-  const [tiles, setTiles] = useState<TileResult[]>([])
+  const [pending, navigate] = useTransition()
   const [isOpen, setIsOpen] = useState(false)
-  const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
-  const [isLoading, setIsLoading] = useState(false)
+  const term = isOpen && query.trim().length >= MIN_QUERY_LENGTH ? query.trim() : ''
+  const { boards, tiles, failed, order } = useSuggestions(term, retry)
+  const isLoading = !!term && order.length < 2
   const [selectedIndex, setSelectedIndex] = useState(-1)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -73,67 +123,24 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
     onClose()
   }, [pathname, urlQuery, onClose])
 
-  // Debounced search
-  useEffect(() => {
-    const trimmed = query.trim()
-    setFailed(false)
-    if (!isOpen || trimmed.length < MIN_QUERY_LENGTH) {
-      setBoards([])
-      setTiles([])
-      setIsLoading(false)
-      return
-    }
-
-    setBoards([])
-    setTiles([])
-    setIsLoading(true)
-    const controller = new AbortController()
-    const timeout = setTimeout(async () => {
-      try {
-        const [boardsRes, tilesRes] = await Promise.all([
-          fetch(`/api/search/boards?q=${encodeURIComponent(trimmed)}&pageSize=5`, {
-            signal: controller.signal,
-          }),
-          fetch(`/api/search/tiles?q=${encodeURIComponent(trimmed)}&pageSize=5`, {
-            signal: controller.signal,
-          }),
-        ])
-        if (!boardsRes.ok || !tilesRes.ok) throw new Error('Search failed')
-        const [boards, tiles] = await Promise.all([boardsRes.json(), tilesRes.json()])
-        if (controller.signal.aborted) return
-        setBoards(boards.data ?? [])
-        setTiles(tiles.data ?? [])
-      } catch {
-        if (!controller.signal.aborted) setFailed(true)
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false)
-        }
-      }
-    }, DEBOUNCE_MS)
-
-    return () => {
-      controller.abort()
-      clearTimeout(timeout)
-    }
-  }, [isOpen, query, retry])
-
   // Build a flat ordered list of selectable items (matches dropdown render order)
   const selectableItems = useMemo<SelectableItem[]>(() => {
     const trimmed = query.trim()
     const items: SelectableItem[] = []
-    boards.forEach((b) => items.push({ type: 'board', id: b.id, href: `/boards/${b.id}` }))
-    tiles.forEach((t) => items.push({ type: 'tile', id: t.id, href: `/tiles/${t.id}` }))
-    if (trimmed && (boards.length > 0 || tiles.length > 0)) {
+    for (const group of order) {
+      if (group === 'boards') boards.forEach((b) => items.push({ type: 'board', id: b.id, href: `/boards/${b.id}` }))
+      else tiles.forEach((t) => items.push({ type: 'tile', id: t.id, href: `/tiles/${t.id}` }))
+    }
+    if (!isLoading && trimmed && (boards.length > 0 || tiles.length > 0)) {
       items.push({ type: 'view-all', href: `/search?q=${encodeURIComponent(trimmed)}` })
     }
     return items
-  }, [boards, tiles, query])
+  }, [boards, tiles, query, order, isLoading])
 
-  // Reset selection when results change
+  // Late groups append to the end; preserve the current keyboard selection.
   useEffect(() => {
     setSelectedIndex(window.matchMedia('(width < 48rem)').matches ? -1 : 0)
-  }, [selectableItems])
+  }, [term, retry])
 
   // Close desktop dropdown on outside click
   useEffect(() => {
@@ -167,6 +174,12 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
     onClose()
   }, [onClose, urlQuery])
 
+  function selectResult(event: { preventDefault: () => void }, href: string) {
+    event.preventDefault()
+    navigate(() => router.push(href))
+    handleSelect()
+  }
+
   const dismissSearch = useCallback(() => {
     setIsOpen(false)
     setQuery(urlQuery)
@@ -187,7 +200,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
         if (e.key === 'Enter' && query.trim().length >= MIN_QUERY_LENGTH) {
           e.preventDefault()
           inputRef.current?.blur()
-          router.push(`/search?q=${encodeURIComponent(query.trim())}`)
+          navigate(() => router.push(`/search?q=${encodeURIComponent(query.trim())}`))
           setIsOpen(false)
           onClose()
         }
@@ -204,7 +217,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
         e.preventDefault()
         const item = selectableItems[selectedIndex]
         if (item) {
-          router.push(item.href)
+          navigate(() => router.push(item.href))
           handleSelect()
         }
       }
@@ -240,7 +253,8 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
   }
 
   return (
-    <div ref={containerRef} role="search" aria-label="Search boards and tiles" tabIndex={-1} onKeyDown={handleMobileKeys} className="outline-none relative w-full max-w-xl flex items-center">
+    <div ref={containerRef} aria-busy={pending} role="search" aria-label="Search boards and tiles" tabIndex={-1} onKeyDown={handleMobileKeys} className="aria-busy:opacity-65 outline-none relative w-full max-w-xl flex items-center">
+      {pending && <span role="status" className="sr-only">Opening results</span>}
       {isOpen && (
         <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/35 touch-none" onClick={dismissSearch} />
       )}
@@ -313,7 +327,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
       {showDropdown && (
         <div
           id="global-search-listbox"
-          role="listbox"
+          role="listbox" aria-busy={isLoading}
           className="absolute top-full -inset-x-2 md:inset-x-0 mt-2 bg-white md:border border-gray-200 rounded-xl md:shadow-xl max-h-[calc(var(--available,100dvh)-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
           data-testid="global-search-dropdown"
         >
@@ -335,19 +349,14 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
             <div className="px-4 py-6 text-sm text-gray-500 text-center">Searching...</div>
           )}
 
-          {failed && (
-            <button className="min-h-11 w-full text-sm" onClick={() => setRetry(retry + 1)}>
-              Search failed. Retry
-            </button>
-          )}
           {!failed && !isQueryTooShort && !isLoading && !hasResults && (
             <div className="px-4 py-6 text-sm text-gray-500 text-center">
               No results for &ldquo;{query.trim()}&rdquo;
             </div>
           )}
 
-          {boards.length > 0 && (
-            <div className="py-1">
+          {order.map(group => group === 'boards' ? boards.length > 0 && (
+            <div key="boards" className="py-1">
               <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                 Boards
               </div>
@@ -355,10 +364,10 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
                 const idx = indexOfBoard(board.id)
                 const selected = idx === selectedIndex
                 return (
-                  <Link
+                  <Link prefetch={false}
                     key={board.id}
                     href={`/boards/${board.id}`}
-                    onClick={handleSelect}
+                    onNavigate={event => selectResult(event, selectableItems[idx].href)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     role="option"
                     aria-selected={selected}
@@ -390,10 +399,8 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
                 )
               })}
             </div>
-          )}
-
-          {tiles.length > 0 && (
-            <div className="py-1 border-t border-gray-100">
+          ) : tiles.length > 0 && (
+            <div key="tiles" className="py-1 border-t border-gray-100">
               <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                 Tiles
               </div>
@@ -401,10 +408,10 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
                 const idx = indexOfTile(tile.id)
                 const selected = idx === selectedIndex
                 return (
-                  <Link
+                  <Link prefetch={false}
                     key={tile.id}
                     href={`/tiles/${tile.id}`}
-                    onClick={handleSelect}
+                    onNavigate={event => selectResult(event, selectableItems[idx].href)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     role="option"
                     aria-selected={selected}
@@ -434,16 +441,21 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
                 )
               })}
             </div>
-          )}
+          ))}
 
+          {failed && !isLoading && (
+            <button className="min-h-11 w-full text-sm" onClick={() => setRetry(retry + 1)}>
+              Some results failed to load. Retry
+            </button>
+          )}
           {/* "View all" footer */}
-          {hasResults && query.trim() && (() => {
+          {!isLoading && hasResults && query.trim() && (() => {
             const idx = indexOfViewAll()
             const selected = idx === selectedIndex
             return (
-              <Link
+              <Link prefetch={false}
                 href={`/search?q=${encodeURIComponent(query.trim())}`}
-                onClick={handleSelect}
+                onNavigate={event => selectResult(event, selectableItems[idx].href)}
                 onMouseEnter={() => setSelectedIndex(idx)}
                 role="option"
                 aria-selected={selected}
