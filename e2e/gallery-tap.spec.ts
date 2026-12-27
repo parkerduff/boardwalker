@@ -23,6 +23,7 @@ for (const layout of ['grid', 'masonry']) {
     const selected = new URL(start)
     selected.searchParams.set('tile', (await card.getAttribute('data-tile-id'))!)
     await card.tap()
+    await expect(card).toHaveCSS('opacity', '0.65')
     await card.tap()
     release()
     await expect(page.locator('dialog.viewer[open]')).toHaveCount(1)
@@ -30,5 +31,6 @@ for (const layout of ['grid', 'masonry']) {
     await page.goBack()
     await expect(page).toHaveURL(start.href)
     await expect(page.locator('dialog.viewer[open]')).toHaveCount(0)
+    await expect(card).toHaveCSS('opacity', '1')
   })
 }

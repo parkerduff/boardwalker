@@ -101,7 +101,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
       const tap = window.takeGalleryTap?.()
       if (!tap || tap.href !== location.href || !list.contains(tap.card)) return
       const id = tap.card.dataset.tileId
-      if (id && !new URLSearchParams(location.search).has('tile')) handleTileClick(id)
+      if (id) handleTileClick(id)
     })
   }, [handleTileClick])
 

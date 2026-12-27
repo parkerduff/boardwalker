@@ -8,7 +8,8 @@ const preferences = [
   ['data-titles', 'boardwalker:titles', 'true'],
 ] as const
 
-// Read before streamed cards paint, and restore if React recreates the document.
+// Run before streamed cards paint. Hold the pressed state with Web Animations
+// so the server markup stays untouched while React hydrates.
 const bootstrap = `try {
   for (const [attribute, key, value] of ${JSON.stringify(preferences)}) {
     document.documentElement.toggleAttribute(attribute, localStorage.getItem(key) === value)
@@ -16,18 +17,30 @@ const bootstrap = `try {
 } catch {}
 {
   let pending
+  function clear() {
+    pending?.feedback?.cancel()
+    pending = undefined
+    window.removeEventListener('pagehide', clear)
+    window.removeEventListener('popstate', clear)
+  }
   function capture(event) {
     if (event.defaultPrevented || event.button !== 0) return
     const card = event.target.closest?.('button[data-tile-id]')
     if (!card) return
     event.stopImmediatePropagation()
-    pending ??= { card, href: location.href }
+    if (pending || new URLSearchParams(location.search).has('tile')) return
+    pending = { card, href: location.href }
+    pending.feedback = card.animate?.({ opacity: 0.65 }, { fill: 'forwards' })
+    window.addEventListener('pagehide', clear)
+    window.addEventListener('popstate', clear)
   }
   document.addEventListener('click', capture, true)
   window.takeGalleryTap = () => {
     document.removeEventListener('click', capture, true)
     delete window.takeGalleryTap
-    return pending
+    const tap = pending
+    clear()
+    return tap
   }
 }`
 
