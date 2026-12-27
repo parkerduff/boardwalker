@@ -1,3 +1,4 @@
+import { MAX_REQUEST_SIZE } from './src/lib/ingest/image-limits'
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
@@ -7,8 +8,7 @@ const nextConfig: NextConfig = {
   
   // Allow server actions from dev proxies
   experimental: {
-    // Buffer the full 20 MiB image plus multipart fields and boundaries.
-    middlewareClientMaxBodySize: 21 * 1024 * 1024,
+    middlewareClientMaxBodySize: MAX_REQUEST_SIZE,
     serverActions: {
       allowedOrigins: ['localhost:3000', 'localhost:3001', '127.0.0.1'],
     },

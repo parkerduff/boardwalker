@@ -6,7 +6,7 @@ const local = 'http://127.0.0.1:3000'
 const origin = new URL(process.env.BOARDWALKER_URL || local)
 const key = process.env.BOARDWALKER_API_KEY
 const folder = process.env.BOARDWALKER_IMAGE_DIR
-const maxBytes = 20 * 1024 * 1024
+const maxBytes = 50 * 1024 * 1024
 
 if (origin.href !== origin.origin + '/' || (origin.origin !== local && origin.protocol !== 'https:')) {
   throw new Error('Use the HTTPS origin of your account or http://127.0.0.1:3000 for Personal.')
@@ -62,7 +62,7 @@ async function localImage(path, restrictFolder) {
     throw new Error('Choose a file inside BOARDWALKER_IMAGE_DIR.')
   }
   const info = await stat(file)
-  if (!info.isFile() || info.size > maxBytes) throw new Error('Choose a regular image file under 20 MB.')
+  if (!info.isFile() || info.size > maxBytes) throw new Error('Choose a regular image file up to 50 MiB.')
   return readFile(file)
 }
 
@@ -75,7 +75,7 @@ async function save({ board, url, file, base64, title, source_url }, restrictFol
     result = await request('/api/tiles', JSON.stringify({ url, board_id: boardId }))
   } else {
     const bytes = file ? await localImage(file, restrictFolder) : Buffer.from(base64, 'base64')
-    if (!bytes.length || bytes.length > maxBytes) throw new Error('Choose an image under 20 MB.')
+    if (!bytes.length || bytes.length > maxBytes) throw new Error('Choose an image up to 50 MiB.')
     const form = new FormData()
     form.set('board_id', boardId)
     form.set('file', new Blob([bytes]), file ? basename(file) : 'image')
@@ -140,7 +140,7 @@ async function run() {
     let base64 = ''
     for await (const chunk of process.stdin) {
       base64 += chunk.toString().replace(/\s/g, '')
-      if (base64.length > 4 * Math.ceil(maxBytes / 3)) throw new Error('Image exceeds 20 MB.')
+      if (base64.length > 4 * Math.ceil(maxBytes / 3)) throw new Error('Image exceeds 50 MiB.')
     }
     image = { base64: z.string().base64().parse(base64) }
   } else {

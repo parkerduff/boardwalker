@@ -15,10 +15,8 @@ import {
 } from '@/lib/services/tile-service'
 import { toTileDetailDtoList } from '@/lib/dto/tile-serializers'
 import { badRequest, internalError, payloadTooLarge, handleAuthError } from '@/lib/api/errors'
-import { MAX_FILE_SIZE, validateImage, ValidationError } from '@/lib/ingest/upload-validation'
-
-// Allow multipart overhead up to the middleware buffer limit.
-const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 1024 * 1024
+import { MAX_FILE_SIZE, MAX_REQUEST_SIZE } from '@/lib/ingest/image-limits'
+import { validateImage, ValidationError } from '@/lib/ingest/upload-validation'
 
 export async function POST(request: NextRequest) {
   let user
@@ -35,7 +33,7 @@ export async function POST(request: NextRequest) {
     // Reject oversized requests before buffering the body.
     const contentLength = parseInt(request.headers.get('content-length') ?? '', 10)
     if (!isNaN(contentLength) && contentLength > MAX_REQUEST_SIZE) {
-      return payloadTooLarge('Multipart request exceeds 21 MiB')
+      return payloadTooLarge('Multipart request exceeds 51 MiB')
     }
 
     let formData: FormData

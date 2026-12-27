@@ -6,6 +6,7 @@
  * Client-side hash computation for instant duplicate detection
  */
 
+import { MAX_FILE_SIZE } from '@/lib/ingest/image-limits'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { acceptedImageTypes } from './use-tile-picker'
@@ -27,8 +28,6 @@ interface DuplicateInfo {
   existingTileId: string
   existingTileTitle: string | null
 }
-
-const MAX_FILE_SIZE = 20 * 1024 * 1024
 
 async function computeHash(file: File): Promise<string> {
   const buffer = await file.arrayBuffer()
@@ -69,7 +68,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
       return
     }
     if (f.size > MAX_FILE_SIZE) {
-      toast({ message: 'File too large. Maximum size is 20MB.', type: 'error' })
+      toast({ message: 'File too large. Maximum size is 50 MiB.', type: 'error' })
       return
     }
 
@@ -249,7 +248,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                 <span className="hidden md:inline">Drag and drop an image, or browse</span>
                 <span className="md:hidden font-semibold text-accent">Choose a photo</span>
               </p>
-              <p className="text-sm text-gray-400">JPEG, PNG, GIF, WebP up to 20MB</p>
+              <p className="text-sm text-gray-400">JPEG, PNG, GIF, WebP up to 50 MiB</p>
             </div>
           ) : (
             /* Form View */

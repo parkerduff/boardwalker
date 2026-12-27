@@ -37,7 +37,7 @@ export default function HelpPage() {
             <div className="space-y-3 text-gray-700">
               <p><strong>Upload an image:</strong> Drag and drop an image onto the upload area, or click to browse your files.</p>
               <p><strong>From a URL:</strong> Paste an image URL or webpage URL and we&apos;ll extract the image for you.</p>
-              <p><strong>Supported formats:</strong> JPEG, PNG, GIF, and WebP up to 20MB.</p>
+              <p><strong>Supported formats:</strong> JPEG, PNG, GIF, and WebP up to 50 MiB. Boardwalker compresses large still images to 10 MiB or less before saving.</p>
             </div>
           </section>
 

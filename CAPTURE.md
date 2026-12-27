@@ -44,7 +44,7 @@ Try **“Save this image to Field notes and give me the tile link.”** The clie
 
 ## iPhone Shortcut
 
-Create a shortcut named **Save to Field notes**. Enable **Show in Share Sheet** for **Images**. Use **Convert Image** on Shortcut Input and choose **JPEG** for iPhone photos. For multiple images, wrap conversion and upload in **Repeat with Each** and convert the Repeat Item. Keep each upload below 20 MB. Find the destination UUID in the board URL after `/boards/` or with the boards command above.
+Create a shortcut named **Save to Field notes**. Enable **Show in Share Sheet** for **Images**. Use **Convert Image** on Shortcut Input and choose **JPEG** for iPhone photos. For multiple images, wrap conversion and upload in **Repeat with Each** and convert the Repeat Item. Upload files up to 50 MiB each. Boardwalker compresses large stills on the server to 10 MiB or less, reducing resolution only when necessary. The saved copy may be WebP. Animated files keep their animation and can exceed 10 MiB. Hosting providers may impose lower request limits. Find the destination UUID in the board URL after `/boards/` or with the boards command above.
 
 ### Hosted account
 

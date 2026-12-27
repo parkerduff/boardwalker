@@ -4,9 +4,12 @@
  * Tests image validation including magic bytes, format detection, and size limits.
  */
 
+import { randomBytes } from 'node:crypto'
+import sharp from 'sharp'
 import { describe, it, expect } from 'vitest'
 import {
   detectFormat,
+  generateVariants,
   validateMagicBytes,
   validateDimensions,
   validateImage,
@@ -137,8 +140,8 @@ describe('upload validation - magic bytes', () => {
 })
 
 describe('upload validation - size limits', () => {
-  it('exports correct MAX_FILE_SIZE (20MB)', () => {
-    expect(MAX_FILE_SIZE).toBe(20 * 1024 * 1024)
+  it('exports correct MAX_FILE_SIZE (50 MiB)', () => {
+    expect(MAX_FILE_SIZE).toBe(50 * 1024 * 1024)
   })
 
   it('exports correct MAX_DIMENSION (16384)', () => {
@@ -219,4 +222,22 @@ describe('upload validation - full pipeline', () => {
   it('rejects mismatched MIME type', async () => {
     await expect(validateImage(VALID_1X1_PNG, 'image/jpeg')).rejects.toThrow(ValidationError)
   })
+})
+
+describe('stored still images', () => {
+  it('fits a large transparent PNG into 10 MiB and reports its encoded format', async () => {
+    const raw = { width: 1800, height: 1600, channels: 4 as const }
+    const png = await sharp(randomBytes(raw.width * raw.height * raw.channels), { raw }).png().toBuffer()
+    expect(png.length).toBeGreaterThan(10 * 1024 * 1024)
+
+    const { original, metadata } = await generateVariants(await validateImage(png))
+    expect(original.length).toBeLessThanOrEqual(10 * 1024 * 1024)
+    expect(metadata).toMatchObject({ format: 'webp', bytesOriginal: original.length })
+    expect(await sharp(original).metadata()).toMatchObject({
+      width: raw.width,
+      height: raw.height,
+      format: metadata.format,
+      hasAlpha: true,
+    })
+  }, 15000)
 })

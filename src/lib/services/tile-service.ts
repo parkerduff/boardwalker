@@ -552,11 +552,8 @@ async function getOrCreateAsset(
     BigInt(variants.display?.length ?? 0)
   await checkStorageQuota(userId, totalBytes)
 
-  // Derive the original's extension and MIME from the *actual* output format.
-  // `generateVariants` converts AVIF/TIFF (and anything else hitting the default
-  // branch) to WebP, so we must label the stored bytes as `image/webp` rather
-  // than re-using `variants.metadata.format`. Computing extension first and
-  // mapping back to MIME keeps path and Content-Type in sync.
+  // Compression can change the format. Use the encoder's output for both
+  // the storage extension and the Content-Type.
   let originalExt: string
   if (variants.metadata.animated) {
     originalExt = variants.metadata.format === 'gif' ? 'gif' : 'webp'
