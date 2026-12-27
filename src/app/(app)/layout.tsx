@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { isPersonal } from '@/lib/personal'
 /**
  * App Layout
@@ -20,7 +21,8 @@ export default function AppLayout({
         <Sidebar />
         <div className="md:ml-14 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
           <main id="main-content" className="max-w-6xl mx-auto py-3 md:py-6 px-4 md:px-6">
-            {children}
+            {/* Keep streamed route retries from rehydrating the already claimed main element. */}
+            <Suspense fallback={null}>{children}</Suspense>
           </main>
         </div>
       </div>
