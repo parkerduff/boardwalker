@@ -261,7 +261,7 @@ export function BoardMenu({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="block w-full bg-transparent pt-1 text-base font-normal text-stone-950"
+                  className="block w-full bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded pt-1 text-base font-normal text-stone-950"
                 />
               </label>
               <label className="block px-4 py-3 text-xs font-medium text-stone-600">
@@ -271,7 +271,7 @@ export function BoardMenu({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Optional"
                   rows={2}
-                  className="block w-full bg-transparent resize-none pt-1 text-base font-normal text-stone-950"
+                  className="block w-full bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded resize-none pt-1 text-base font-normal text-stone-950"
                 />
               </label>
             </div>
@@ -281,7 +281,7 @@ export function BoardMenu({
                 <select
                   value={visibility}
                   onChange={(e) => setVisibility(e.target.value as Visibility)}
-                  className="min-w-0 h-12 flex-1 text-right bg-transparent text-stone-950"
+                  className="min-w-0 h-12 flex-1 text-right bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded text-stone-950"
                 >
                   <option value="private">Private</option>
                   <option value="public">Public</option>
