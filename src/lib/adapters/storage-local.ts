@@ -36,8 +36,11 @@ export class LocalStorageAdapter implements StorageAdapter {
     return '/api/library?image=' + encodeURIComponent(path)
   }
 
+  async verifyFiles(bucket: string, paths: string[]) {
+    await Promise.all(paths.map(path => access(this.filename(bucket, path))))
+  }
+
   async getSignedUrl(bucket: string, path: string) {
-    await access(this.filename(bucket, path))
     return this.getAuthenticatedUrl(bucket, path)
   }
 }

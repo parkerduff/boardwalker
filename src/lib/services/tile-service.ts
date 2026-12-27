@@ -501,6 +501,17 @@ export interface MediaAssetRow {
 }
 
 async function verifyReusableAsset(asset: { id: string; image_sizes: unknown } | null) {
+  const storage = getStorageAdapter()
+  if (asset && storage.verifyFiles) {
+    const { thumbnail, display, original } = asset.image_sizes as ImageSizes
+    const paths = display ? [thumbnail, display, original] : [thumbnail, original]
+    try {
+      await storage.verifyFiles(STORAGE_BUCKET, paths)
+      return
+    } catch {
+      throw new TileServiceError('The existing image is unavailable. Try again later.', 'ASSET_UNAVAILABLE', 409)
+    }
+  }
   if (!asset || !(await refreshAssetSignedUrls(asset.id, asset.image_sizes))) {
     throw new TileServiceError('The existing image is unavailable. Try again later.', 'ASSET_UNAVAILABLE', 409)
   }
