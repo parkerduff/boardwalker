@@ -292,7 +292,30 @@ select:focus-visible {
 }
 
 @media (width < 48rem) {
+  /* Extend the gesture surface below short galleries, including the
+     gutter beside the floating navigation, without adding page scroll. */
+  main:has(.layout-pager) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 6rem - env(safe-area-inset-bottom));
+  }
+
+  main > section:has(.layout-pager) {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+  }
+
+  main:has(.layout-pager) > .mt-10:empty {
+    display: none;
+  }
+
   .layout-pager {
+    flex-grow: 1;
+    margin-inline: -1rem;
+    margin-bottom: -2rem;
+    padding-bottom: 2rem;
+    padding-inline: 1rem;
     --page: 0;
   }
 
@@ -316,11 +339,12 @@ select:focus-visible {
     content: "";
     position: absolute;
     bottom: 0;
-    left: 0;
-    width: 50%;
+    left: calc(100% / 6);
+    width: calc(100% / 6);
     height: 2px;
+    border-radius: 1px;
     background: currentColor;
-    transform: translateX(calc(100% * var(--drag, var(--page))));
+    transform: translateX(calc(300% * var(--drag, var(--page))));
   }
 
   @media (prefers-reduced-motion: no-preference) {
