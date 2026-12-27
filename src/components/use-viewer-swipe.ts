@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { swipeTarget, swipeAction, swipeAxis } from './gallery-navigation'
+import { canWarmPhoto, swipeAction, swipeAxis, type LinkEstimate } from './gallery-navigation'
 
 interface Drag {
   x: number
@@ -108,9 +108,11 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
       const edge = horizontal ? (dx < 0 ? 'right' : 'left') : (dy < 0 ? 'down' : 'up')
       const limit = horizontal ? track.clientWidth : track.clientHeight
       const adjacent = track.querySelector(`[data-slide="${edge}"]`)
-      if (adjacent && swipeTarget(start.axis, delta, start.approached)) {
+      // Use the distance threshold, not a potential flick that can still stop.
+      if (!horizontal && adjacent && !start.approached && swipeAction(start.axis, dx, dy, limit, 0)) {
         start.approached = true
-        setApproach(edge)
+        const { connection } = navigator as Navigator & { connection?: LinkEstimate }
+        if (canWarmPhoto(connection)) setApproach(edge)
       }
       if (start.reduced) return
       if (horizontal && progress.current) {

@@ -70,7 +70,10 @@ interface LightboxImageProps {
 function LightboxImage({ src, alt, preview, active, album, approaching, onRetry }: LightboxImageProps) {
   const [status, setStatus] = useState<ImageStatus>(() => initialImageStatus(active, (album || !!preview) && preview !== src))
   const image = viewerImage(status, active, !album && approaching)
+  const [readyPreview, setReadyPreview] = useState<string | null>(null)
   const thumbnail = preview && preview !== src ? preview : null
+
+  const coldPreview = !album && image.showPreview && !image.retry && thumbnail && readyPreview !== thumbnail
 
   // Cached images can finish before React attaches the load handler.
   const checkImage = useCallback((node: HTMLImageElement | null) => {
@@ -81,13 +84,13 @@ function LightboxImage({ src, alt, preview, active, album, approaching, onRetry 
 
   return (
     <>
-      {image.showPreview && thumbnail && (
-        <img src={thumbnail} alt={image.retry ? alt : ''} className="absolute inset-0 size-full object-contain" data-preview />
-      )}
-      {active && status === 'loading' && !thumbnail && (
-        <div className="absolute inset-0 flex items-center justify-center">
+      {(coldPreview || (active && status === 'loading' && !thumbnail)) && (
+        <div className={`absolute inset-0 flex items-center justify-center ${coldPreview ? 'bg-white/10' : ''}`}>
           <div className="motion-safe:animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
         </div>
+      )}
+      {image.showPreview && thumbnail && (
+        <img src={thumbnail} onLoad={album ? undefined : () => setReadyPreview(thumbnail)} alt={image.retry ? alt : ''} className="absolute inset-0 size-full object-contain" data-preview />
       )}
       {image.request && (
         <img

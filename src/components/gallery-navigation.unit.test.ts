@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { destination, initialImageStatus, swipeTarget, swipeAction, swipeAxis, viewerImage } from './gallery-navigation'
+import { canWarmPhoto, destination, initialImageStatus, swipeAction, swipeAxis, viewerImage } from './gallery-navigation'
 import { masonryStyles } from './masonry-grid'
 
-it('warms at most one vertical neighbor after crossing the flick distance', () => {
-  expect(swipeTarget('vertical', 27)).toBe(false)
-  expect(swipeTarget('vertical', 28)).toBe(true)
-  expect(swipeTarget('vertical', -28)).toBe(true)
-  expect(swipeTarget('vertical', -50, true)).toBe(false)
-  expect(swipeTarget('horizontal', 50)).toBe(false)
+it('only warms full photos on known fast links without data saving', () => {
+  expect(canWarmPhoto()).toBe(false)
+  expect(canWarmPhoto({ downlink: 1.6 })).toBe(false)
+  expect(canWarmPhoto({ downlink: 10, saveData: true })).toBe(false)
+  expect(canWarmPhoto({ downlink: 5 })).toBe(true)
+})
+
+it('ignores short drags for prefetch even if they could become flicks', () => {
+  for (const delta of [27, 28, 29, -29, 93]) {
+    expect(swipeAction('vertical', 0, delta, 800, 0)).toBeNull()
+  }
+  expect(swipeAction('vertical', 0, -94, 800, 0)).toBe('ArrowDown')
 })
 
 function swipeKey(dx: number, dy: number) {
