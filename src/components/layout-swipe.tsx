@@ -59,7 +59,7 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
       }
       window.clearTimeout(timer.current)
       element.dataset.dragging = 'true'
-      setPaging(true)
+      setPaging(window.matchMedia("(width < 48rem)").matches)
     }
     const offset = (layout === 'grid' ? 0 : 1) - dx / element.clientWidth
     element.style.setProperty('--drag', String(Math.min(1, Math.max(0, offset))))
