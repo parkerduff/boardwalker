@@ -59,9 +59,9 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
     })
   }, [initial])
 
-  // A router refresh after a mutation also invalidates expanded pages.
+  // Mutations can reorder boards across page boundaries. Restart the filtered list.
   useEffect(() => {
-    if (view && view.initial !== initial && !error) browse(view.sort, view.filter, view.history)
+    if (view && view.initial !== initial && !error) browse(view.sort, view.filter)
   }, [initial, view, browse, error])
 
   const filterOptions: { value: DashboardFilter; label: string }[] = [
