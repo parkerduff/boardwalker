@@ -65,17 +65,23 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
       else setExpanded(true)
     }
     const check = () => {
+      if (list.querySelector('[data-pending-cover]')) return
       if (Array.from(list.querySelectorAll('img')).every(image => image.complete)) expand()
     }
     const next = list.children[INITIAL_COVERS]
     if (window.scrollY || next.getBoundingClientRect().top < window.innerHeight) expand()
     else check()
-
+    // A pending URL may resolve to a cached image or no image, without a load event.
+    const observer = new MutationObserver(check)
+    observer.observe(list, { childList: true, subtree: true })
     window.addEventListener('scroll', expand, { signal })
     window.addEventListener('resize', expand, { signal })
     list.addEventListener('load', check, { capture: true, signal })
     list.addEventListener('error', check, { capture: true, signal })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      observer.disconnect()
+    }
   }, [expanded, tiles, layout])
 
   const anchor = useRef<{ index: number; top: number } | null>(null)
@@ -181,7 +187,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                     >
                       <span className={`gallery-image relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
                         style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
-                        <Suspense fallback={null}>
+                        <Suspense fallback={<span data-pending-cover />}>
                           {(expanded || index < INITIAL_COVERS) && <Cover tile={tile} index={index} masonry={masonry} />}
                         </Suspense>
                         {count > 1 && <CarouselBadge count={count} />}
