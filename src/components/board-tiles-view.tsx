@@ -40,6 +40,22 @@ interface BoardTilesViewProps {
 // loading alone can queue the entire board on a slow connection.
 const INITIAL_COVERS = 24
 
+// Only limit native lazy loading if we can also release it before hydration.
+// The observer covers tall screens and restored positions in streamed markup.
+const coverBootstrap = `(() => {
+  const list = document.currentScript.parentElement
+  if (window.scrollY || !window.IntersectionObserver) return
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      list.removeAttribute('data-limit')
+      observer.disconnect()
+    }
+  })
+  list.querySelectorAll('[data-later]').forEach(card => observer.observe(card))
+  list.addEventListener('gallery-hydrated', () => observer.disconnect(), { once: true })
+  list.setAttribute('data-limit', '')
+})()`
+
 export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const home = !boardId
   const [savedLayout, setLayout] = useState<'grid' | 'masonry' | null>(null)
@@ -48,29 +64,30 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   const preference = home ? 'data-home-grid' : 'data-board-masonry'
   const scope = home ? 'home' : 'board'
   const gallery = useRef<HTMLUListElement>(null)
-  const [expanded, setExpanded] = useState(false)
 
   useEffect(() => {
     const list = gallery.current
-    if (!list || expanded || tiles.length <= INITIAL_COVERS) return
+    if (!list?.hasAttribute('data-limit')) return
+    list.dispatchEvent(new Event('gallery-hydrated'))
 
     // Hand off to native lazy loading on scroll or when the first batch
     // finishes, but don't start the next batch behind an open photo.
     const controller = new AbortController()
     const { signal } = controller
-    function expand() {
+    const expand = () => {
       const viewer = document.querySelector('dialog.viewer[open]')
       // The dialog is detached before its queued close event bubbles.
       if (viewer) viewer.addEventListener('close', expand, { once: true, signal })
-      else setExpanded(true)
+      else {
+        list.removeAttribute('data-limit')
+        controller.abort()
+      }
     }
     const check = () => {
-      if (list.querySelector('[data-pending-cover]')) return
-      if (Array.from(list.querySelectorAll('img')).every(image => image.complete)) expand()
+      if (list.querySelector('li:not([data-later]) [data-pending-cover]')) return
+      const images = list.querySelectorAll<HTMLImageElement>('li:not([data-later]) img')
+      if (Array.from(images).every(image => image.complete)) expand()
     }
-    const next = list.children[INITIAL_COVERS]
-    if (window.scrollY || next.getBoundingClientRect().top < window.innerHeight) expand()
-    else check()
     // A pending URL may resolve to a cached image or no image, without a load event.
     const observer = new MutationObserver(check)
     observer.observe(list, { childList: true, subtree: true })
@@ -78,11 +95,12 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
     window.addEventListener('resize', expand, { signal })
     list.addEventListener('load', check, { capture: true, signal })
     list.addEventListener('error', check, { capture: true, signal })
-    return () => {
-      controller.abort()
-      observer.disconnect()
-    }
-  }, [expanded, tiles, layout])
+    signal.addEventListener('abort', () => observer.disconnect())
+    const next = list.querySelector('[data-later]')
+    if (!next || window.scrollY || next.getBoundingClientRect().top < window.innerHeight) expand()
+    else check()
+    return () => controller.abort()
+  }, [tiles, layout])
 
   const anchor = useRef<{ index: number; top: number } | null>(null)
   function rememberPosition() {
@@ -169,14 +187,14 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
           const masonry = mode === 'masonry'
           const styles = masonryStyles(tiles.map(tile => tile.image_height / tile.image_width))
           return (
-            <ul ref={mode === layout ? gallery : undefined} aria-label={home ? 'Recent tiles' : 'Board tiles'}
+            <ul suppressHydrationWarning ref={mode === layout ? gallery : undefined} aria-label={home ? 'Recent tiles' : 'Board tiles'}
               data-gallery={mode === layout ? scope : mode}
               className="gallery-grid grid items-start [overflow-anchor:none]">
               {tiles.map((tile, index) => {
                 const name = tile.title || tile.caption || `Tile ${index + 1}`
                 const count = tile.mediaCount ?? 1
                 return (
-                  <li key={tile.id} style={styles[index]} className="group relative min-w-0">
+                  <li key={tile.id} data-later={index >= INITIAL_COVERS || undefined} style={styles[index]} className="group relative min-w-0">
                     <button
                       onClick={() => handleTileClick(tile.id)}
                       data-testid={`tile-card-${tile.id}`}
@@ -188,7 +206,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                       <span className={`gallery-image relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
                         style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
                         <Suspense fallback={<span data-pending-cover />}>
-                          {(expanded || index < INITIAL_COVERS) && <Cover tile={tile} index={index} masonry={masonry} />}
+                          <Cover tile={tile} index={index} masonry={masonry} />
                         </Suspense>
                         {count > 1 && <CarouselBadge count={count} />}
                       </span>
@@ -202,6 +220,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                   </li>
                 )
               })}
+              {tiles.length > INITIAL_COVERS && <script dangerouslySetInnerHTML={{ __html: coverBootstrap }} />}
             </ul>
           )
         }}
