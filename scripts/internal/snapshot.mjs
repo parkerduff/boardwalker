@@ -132,11 +132,16 @@ export async function verify(path) {
     Object.keys(files).some((file) => files[file] !== manifest.files[file])
   )
     throw Error('Image checksum failed')
-  return manifest.counts
+  if (
+    !/^[a-f0-9]{40}$/.test(manifest.commit) ||
+    !/^\d+(\|\d+){4}$/.test(manifest.counts)
+  )
+    throw Error('Invalid snapshot metadata')
+  return manifest
 }
 
 export async function restore(r, path) {
-  const expected = await verify(path)
+  const { counts: expected } = await verify(path)
   const fd = openSync(join(path, 'library.dump'), 'r')
   try {
     run(

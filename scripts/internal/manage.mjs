@@ -92,8 +92,8 @@ async function deploy() {
 }
 
 async function drill(path) {
-  await verify(path)
-  const r = create(active().sha)
+  const manifest = await verify(path)
+  const r = create(manifest.commit)
   await database(r, true)
   try {
     await restore(r, path)
