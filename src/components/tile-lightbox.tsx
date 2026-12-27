@@ -205,6 +205,14 @@ export function TileLightbox({
     const scrollY = window.scrollY
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    // Let Safari use the landscape gutters only while the viewer is open.
+    const meta = window.matchMedia('(pointer: coarse)').matches
+      ? document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+      : null
+    const originalViewport = meta?.content
+    if (meta && originalViewport && !originalViewport.includes('viewport-fit')) {
+      meta.content = `${originalViewport}, viewport-fit=cover`
+    }
     const viewport = window.visualViewport
     const syncZoom = () => modal?.toggleAttribute('data-zoomed', (viewport?.scale ?? 1) > 1.01)
     syncZoom()
@@ -214,6 +222,7 @@ export function TileLightbox({
     return () => {
       viewport?.removeEventListener('resize', syncZoom)
       modal?.close()
+      if (meta && originalViewport) meta.content = originalViewport
       document.body.style.overflow = overflow
       if (opener?.isConnected) {
         opener.focus({ preventScroll: true })
@@ -340,7 +349,8 @@ export function TileLightbox({
     const title = item.title?.trim()
     const description = item.caption?.trim()
     return (
-      <div key={`${item.id}:${index}`} data-slide={edge} aria-hidden={!active || undefined}
+      <div key={`${item.id}:${index}`} data-slide={edge} data-portrait={width <= height || undefined}
+        aria-hidden={!active || undefined}
         className="viewer-slide absolute inset-0 flex items-center justify-center" style={{ transform }}>
         {src ? (
           <div className="viewer-image relative flex items-center justify-center size-full min-h-0" style={{ aspectRatio: `${width} / ${height}` }}>

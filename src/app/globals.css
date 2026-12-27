@@ -435,6 +435,11 @@ dialog.photo-actions .tile-actions {
 .viewer-done { background: #f4f4f6; color: #171719; }
 .viewer-tools :focus-visible { outline: 2px solid #60a5fa; }
 @media (pointer: coarse) {
+  .viewer-content {
+    --viewer-inset: max(env(safe-area-inset-left), env(safe-area-inset-right));
+    width: 100%;
+    padding-inline: 0;
+  }
   .viewer-stage { flex-direction: column; }
   .viewer-progress {
     display: flex;
@@ -482,7 +487,7 @@ dialog.photo-actions .tile-actions {
     max-height: 2lh;
     position: relative;
     flex: none;
-    width: min(38rem, 100% - 2.5rem);
+    width: min(38rem, 100% - 2 * (var(--viewer-inset) + 1.25rem));
     margin-top: .875rem;
     color: #dedee2;
     font-size: .9375rem;
@@ -549,7 +554,7 @@ dialog.photo-actions .tile-actions {
   .viewer-done:active, .viewer-tools [data-tile-menu] > div > button:active { background: #ffffff21; }
   .viewer-tools {
     width: 100%;
-    padding-inline: 1rem;
+    padding-inline: calc(var(--viewer-inset) + 1rem);
     grid-template-columns: minmax(0, 1fr) 52px 52px;
     gap: 12px;
     align-items: center;
@@ -558,7 +563,6 @@ dialog.photo-actions .tile-actions {
 }
 @media (width < 48rem) and (orientation: portrait) and (pointer: coarse) {
   .viewer-content {
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     padding-bottom: max(.75rem, env(safe-area-inset-bottom));
     gap: .25rem;
   }
@@ -590,7 +594,7 @@ dialog.photo-actions .tile-actions {
     align-self: start;
     z-index: 2;
     pointer-events: none;
-    padding-inline: .25rem;
+    padding-inline: calc(var(--viewer-inset) + .75rem);
     gap: .25rem;
   }
   .viewer-tools :is(.viewer-strip, .viewer-pair, .viewer-done, [data-tile-menu]) {
@@ -605,6 +609,35 @@ dialog.photo-actions .tile-actions {
     max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom));
   }
   .viewer-details { z-index: 3; }
+}
+
+/* Use the space beside tall photos for controls and text, freeing the
+   entire stage height for the image when the phone is sideways. */
+@media (pointer: coarse) and (min-width: 35rem) and (height <= 32rem) and (min-aspect-ratio: 7/4) {
+  .viewer-stage {
+    --rail: calc(var(--viewer-inset) + 10.5rem);
+  }
+  .viewer-stage:has(.viewer-slide[data-portrait]:not([data-slide])) :is(.viewer-count, .viewer-progress) {
+    position: absolute;
+    left: calc(var(--viewer-inset) + .75rem);
+    bottom: 0;
+    width: 8.75rem;
+    background: transparent;
+  }
+  .viewer-stage:has(.viewer-slide[data-portrait]:not([data-slide])) .viewer-progress {
+    bottom: 52px;
+    padding: 0;
+  }
+  .viewer-slide[data-portrait] .viewer-image {
+    height: 100%;
+    width: calc(100% - 2 * var(--rail));
+  }
+  .viewer-slide[data-portrait] .viewer-caption {
+    position: absolute;
+    bottom: .5rem;
+    right: calc(var(--viewer-inset) + 1rem);
+    width: 9rem;
+  }
 }
 
 @media (width < 48rem) {
