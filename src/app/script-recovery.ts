@@ -83,9 +83,10 @@ export const scriptRecovery = `(() => {
       probing = true
       // WebKit can reuse a failed script on an immediate document reload.
       // Refresh the resource first, including on a visitor's explicit retry.
+      const target = failedURL
       let ready = false
       try {
-        const response = await fetch(failedURL, {
+        const response = await fetch(target, {
           cache: requested ? 'reload' : 'default',
           signal: AbortSignal.timeout(requested ? 3000 : 15000)
         })
@@ -94,7 +95,12 @@ export const scriptRecovery = `(() => {
           ready = true
         }
       } catch {}
-      if (manual !== requested) return
+      if (manual !== requested || leftPage()) return
+      // Only the first observed error can supersede a timing inference.
+      if (target.href !== failedURL.href) {
+        manual = probing = false
+        return retry(requested)
+      }
       // Explicit retries can still get a fresh document if a deploy removed the chunk.
       if (ready || requested) {
         reloadWhenIdle()

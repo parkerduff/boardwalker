@@ -82,6 +82,21 @@ it('prefers the actual script error to an ambiguous early timing', async () => {
   expect(page.reload).toHaveBeenCalledOnce()
 })
 
+it('refreshes the observed script if it fails during an inferred probe', async () => {
+  const page = board('/b/share', 'navigate', [{
+    initiatorType: 'script', name: 'https://example.org/_next/static/chunks/layout.js',
+    decodedBodySize: 0,
+  }])
+  const runtime = 'https://example.org/_next/static/chunks/webpack.js'
+  page.fetch.mockImplementationOnce(async () => {
+    page.fail(runtime)
+    return new Response('layout')
+  })
+  await vi.runAllTimersAsync()
+  expect(page.fetch.mock.calls[1][0].href).toBe(runtime)
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
 it('ignores slow loads, unrelated scripts and failures after load', async () => {
   const page = board()
   page.fail('https://other.org/_next/static/chunks/page.js')
