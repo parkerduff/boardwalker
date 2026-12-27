@@ -42,7 +42,15 @@ type SelectableItem =
 const DEBOUNCE_MS = 300
 const MIN_QUERY_LENGTH = 3
 
-export function GlobalSearch() {
+interface GlobalSearchProps {
+  inputRef: React.RefObject<HTMLInputElement | null>
+  onActivate: () => void
+  onDismiss: () => void
+  onOpen: () => void
+  onClose: () => void
+}
+
+export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate }: GlobalSearchProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -53,14 +61,15 @@ export function GlobalSearch() {
   const [tiles, setTiles] = useState<TileResult[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [selectedIndex, setSelectedIndex] = useState(-1)
   const containerRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   // Sync input with URL when navigating to /search
   useEffect(() => {
     setQuery(urlQuery)
-  }, [urlQuery])
+    setIsOpen(false)
+    onClose()
+  }, [pathname, urlQuery, onClose])
 
   // Debounced search
   useEffect(() => {
@@ -72,6 +81,8 @@ export function GlobalSearch() {
       return
     }
 
+    setBoards([])
+    setTiles([])
     setIsLoading(true)
     const controller = new AbortController()
     const timeout = setTimeout(async () => {
@@ -123,53 +134,64 @@ export function GlobalSearch() {
 
   // Reset selection when results change
   useEffect(() => {
-    setSelectedIndex(0)
+    setSelectedIndex(window.matchMedia('(width < 48rem)').matches ? -1 : 0)
   }, [selectableItems])
 
-  // Close dropdown on outside click
+  // Close desktop dropdown on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
+      if (window.matchMedia('(width < 48rem)').matches) return
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false)
+        onClose()
       }
     }
     document.addEventListener('mousedown', onClick)
     return () => document.removeEventListener('mousedown', onClick)
-  }, [])
+  }, [onClose])
 
   // Global keyboard shortcuts: Cmd+K to focus
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
-        inputRef.current?.focus()
+        onOpen()
         setIsOpen(true)
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [onOpen])
 
   const handleSelect = useCallback(() => {
     setIsOpen(false)
-    setQuery('')
-  }, [])
+    setQuery(urlQuery)
+    onClose()
+  }, [onClose, urlQuery])
+
+  const dismissSearch = useCallback(() => {
+    setIsOpen(false)
+    setQuery(urlQuery)
+    inputRef.current?.blur()
+    onDismiss()
+  }, [inputRef, onDismiss, urlQuery])
 
   // Input-level keyboard handling: arrow keys, enter, escape
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Escape') {
-        setIsOpen(false)
-        inputRef.current?.blur()
+        dismissSearch()
         return
       }
 
-      if (!isOpen || selectableItems.length === 0) {
+      if (!isOpen || !selectableItems.length || (selectedIndex < 0 && e.key === 'Enter')) {
         // Plain Enter on empty/loading state: navigate to /search if query is long enough
         if (e.key === 'Enter' && query.trim().length >= MIN_QUERY_LENGTH) {
           e.preventDefault()
+          inputRef.current?.blur()
           router.push(`/search?q=${encodeURIComponent(query.trim())}`)
           setIsOpen(false)
+          onClose()
         }
         return
       }
@@ -179,7 +201,7 @@ export function GlobalSearch() {
         setSelectedIndex((i) => (i + 1) % selectableItems.length)
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
-        setSelectedIndex((i) => (i - 1 + selectableItems.length) % selectableItems.length)
+        setSelectedIndex((i) => (Math.max(0, i) - 1 + selectableItems.length) % selectableItems.length)
       } else if (e.key === 'Enter') {
         e.preventDefault()
         const item = selectableItems[selectedIndex]
@@ -189,7 +211,7 @@ export function GlobalSearch() {
         }
       }
     },
-    [isOpen, selectableItems, selectedIndex, query, router, handleSelect]
+    [isOpen, selectableItems, selectedIndex, query, router, handleSelect, dismissSearch, onClose, inputRef]
   )
 
   const trimmedLength = query.trim().length
@@ -204,9 +226,27 @@ export function GlobalSearch() {
     selectableItems.findIndex((it) => it.type === 'tile' && it.id === id)
   const indexOfViewAll = () => selectableItems.findIndex((it) => it.type === 'view-all')
 
+  function handleMobileKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!isOpen || !window.matchMedia('(width < 48rem)').matches) return
+    if (event.key === 'Escape' && event.target !== inputRef.current) dismissSearch()
+    if (event.key !== 'Tab') return
+
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>('input, button, a[href]')
+    const first = controls[0]
+    const last = controls[controls.length - 1]
+    if (event.target === event.currentTarget || event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault()
+      const target = event.shiftKey ? last : first
+      target.focus()
+    }
+  }
+
   return (
-    <div ref={containerRef} className="relative w-full max-w-xl">
-      <div className="relative group">
+    <div ref={containerRef} role="search" aria-label="Search boards and tiles" tabIndex={-1} onKeyDown={handleMobileKeys} className="outline-none relative w-full max-w-xl flex items-center">
+      {isOpen && (
+        <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/35 touch-none" onClick={dismissSearch} />
+      )}
+      <div className="relative group flex-1 min-w-0">
         <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
         <input
           ref={inputRef}
@@ -216,10 +256,16 @@ export function GlobalSearch() {
             setIsOpen(true)
             setQuery(e.target.value)
           }}
-          onFocus={() => setIsOpen(true)}
+          onFocus={() => {
+            setIsOpen(true)
+            if (window.matchMedia('(width < 48rem)').matches) onActivate()
+          }}
           onKeyDown={handleInputKeyDown}
-          placeholder="Search boards and tiles..."
-          className="w-full h-10 pl-10 pr-28 text-sm bg-white border border-gray-200 rounded-full shadow-sm hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 transition-all placeholder:text-gray-400"
+          autoComplete="off"
+          enterKeyHint="search"
+          aria-label="Search boards and tiles"
+          placeholder="Search boards and tiles"
+          className="w-full h-10 pl-10 pr-12 md:pr-28 text-sm bg-gray-100 md:bg-white border border-transparent md:border-gray-200 rounded-xl md:rounded-full md:shadow-sm md:hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-black/20 md:focus:ring-2 md:focus:ring-teal-500/30 md:focus:border-teal-500 transition-all placeholder:text-gray-400"
           data-testid="global-search-input"
           role="combobox"
           aria-expanded={showDropdown}
@@ -230,7 +276,7 @@ export function GlobalSearch() {
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
           {query.trim() ? (
             <>
-              <span className="hidden sm:flex items-center gap-1 text-[10px] font-medium text-gray-500">
+              <span className="hidden md:flex items-center gap-1 text-[10px] font-medium text-gray-500">
                 <kbd className="px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded">↵</kbd>
                 <span>to search</span>
               </span>
@@ -241,30 +287,41 @@ export function GlobalSearch() {
                   inputRef.current?.focus()
                 }}
                 aria-label="Clear search"
-                className="flex items-center justify-center w-5 h-5 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-600 transition-colors"
+                className="flex items-center justify-center w-5 h-5 max-md:after:absolute max-md:after:size-11 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-600 transition-colors"
                 data-testid="global-search-clear"
               >
                 <ClearIcon className="w-3 h-3" />
               </button>
             </>
           ) : (
-            <kbd className="hidden sm:flex items-center gap-0.5 h-5 px-1.5 text-[10px] font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded">
+            <kbd className="hidden md:flex items-center gap-0.5 h-5 px-1.5 text-[10px] font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded">
               ⌘K
             </kbd>
           )}
         </div>
       </div>
 
+      {isOpen && (
+        <button
+          type="button"
+          aria-label="Cancel search"
+          className="md:hidden h-11 px-2 ml-1 text-base font-medium"
+          onClick={dismissSearch}
+        >
+          Cancel
+        </button>
+      )}
+
       {showDropdown && (
         <div
           id="global-search-listbox"
           role="listbox"
-          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden z-50"
+          className="absolute top-full -inset-x-2 md:inset-x-0 mt-2 bg-white md:border border-gray-200 rounded-xl md:shadow-xl max-h-[calc(var(--available,100dvh)-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
           data-testid="global-search-dropdown"
         >
           {/* Quick preview indicator */}
           {hasResults && (
-            <div className="px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-gray-400 bg-gray-50 border-b border-gray-100">
+            <div className="hidden md:block px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-gray-400 bg-gray-50 border-b border-gray-100">
               Quick preview · Press ↵ Enter for full search
             </div>
           )}
@@ -396,7 +453,7 @@ export function GlobalSearch() {
                   View all results for{' '}
                   <span className="font-medium text-gray-900">&ldquo;{query.trim()}&rdquo;</span>
                 </span>
-                <span className="flex items-center gap-1 text-xs text-gray-400">
+                <span className="hidden md:flex items-center gap-1 text-xs text-gray-400">
                   <kbd className="px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded text-[10px]">
                     ↵
                   </kbd>

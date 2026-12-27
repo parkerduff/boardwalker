@@ -3,29 +3,95 @@
 /**
  * Sidebar Component
  * 
- * Collapsible left navigation. Collapsed by default, showing only icons.
- * On small screens, expands as an overlay with backdrop.
+ * Bottom navigation on phones and an icon rail on desktop.
  */
 
+import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
+import { flushSync } from 'react-dom'
+import { GlobalSearch } from './global-search'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 
 const navItems = [
   { href: '/dashboard', label: 'Boards', icon: BoardsIcon },
+  { href: '/search', label: 'Search', icon: SearchIcon },
   { href: '/trash', label: 'Trash', icon: TrashIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
 
 export function Sidebar() {
+  const router = useRouter()
+  const searchPage = usePathname() === '/search'
+  const [searching, setSearching] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const dismiss = useCallback(() => {
+    setSearching(false)
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
+  }, [])
+  const close = useCallback(() => setSearching(false), [])
+  const open = useCallback(() => {
+    flushSync(() => setSearching(true))
+    input.current?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    if (!searching) return
+    const viewport = window.visualViewport
+    const bar = input.current?.closest('header')
+    if (!viewport || !bar) return
+    function update() {
+      if (!bar || !viewport) return
+      bar.style.setProperty('--search-top', viewport.offsetTop + 'px')
+      bar.style.setProperty('--available', viewport.height + 'px')
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+    }
+  }, [searching])
+
+  return (
+    <>
+      <Navigation trigger={trigger} onSearch={() => router.push('/search')} searching={searching} />
+      <header data-search-page={searchPage || undefined} className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching || searchPage ? '' : 'max-md:hidden'}`}>
+        <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
+          <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
+            <GlobalSearch onActivate={() => setSearching(true)} onDismiss={dismiss} inputRef={input} onOpen={open} onClose={close} />
+          </Suspense>
+        </div>
+      </header>
+    </>
+  )
+}
+
+interface NavigationProps {
+  trigger: React.RefObject<HTMLButtonElement | null>
+  onSearch: () => void
+  searching: boolean
+}
+
+function Navigation({ trigger, onSearch, searching }: NavigationProps) {
   const pathname = usePathname()
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-14 flex-col items-center border-r border-stone-200 bg-bg">
-      <Link href="/dashboard" aria-label="Boardwalker" className="my-4 grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
+    <aside className={`${searching ? 'max-md:hidden' : ''} fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg`}>
+      <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
-      <nav aria-label="Main" className="flex flex-1 flex-col gap-2 py-4">
+      <nav aria-label="Main" className="flex flex-1 justify-around md:flex-col max-md:px-1 gap-1 md:gap-2 py-1 md:py-4">
         {navItems.map(({ href, label, icon: Icon }) => {
+          if (href === '/search') {
+            return (
+              <button key={href} ref={trigger} onClick={onSearch} className="md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
+                <Icon className="size-6" />
+                <span className="text-[11px] font-medium">Search</span>
+              </button>
+            )
+          }
           const active = pathname === href || (href === '/dashboard' && pathname.startsWith('/boards/'))
           return (
             <Link
@@ -33,12 +99,13 @@ export function Sidebar() {
               href={href}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
-              className={`group relative grid size-10 place-items-center rounded-lg hover:bg-stone-200/70
-                ${href === '/trash' ? 'mt-auto' : ''}
-                ${active ? 'bg-teal-50 text-teal-800' : 'text-stone-600'}`}
+              className={`group relative grid w-20 max-md:flex-1 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
+                ${href === '/trash' ? 'md:mt-auto' : ''}
+                ${active ? 'max-md:bg-black/10 max-md:text-black md:bg-teal-50 md:text-teal-800' : 'text-stone-600'}`}
             >
-              <Icon className="size-5" />
-              <span className="pointer-events-none absolute left-full ml-3 rounded bg-stone-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+              <Icon className="size-6 md:size-5" />
+              <span className="text-[11px] font-medium md:hidden">{label}</span>
+              <span aria-hidden="true" className="hidden md:block pointer-events-none absolute left-full ml-3 rounded bg-stone-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
                 {label}
               </span>
             </Link>
@@ -46,6 +113,15 @@ export function Sidebar() {
         })}
       </nav>
     </aside>
+  )
+}
+
+function SearchIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+      <circle cx="10.5" cy="10.5" r="7" />
+      <path d="M16 16l5 5" strokeLinecap="round" />
+    </svg>
   )
 }
 

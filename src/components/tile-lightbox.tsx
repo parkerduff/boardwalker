@@ -207,6 +207,21 @@ export function TileLightbox({
     setMediaIndex((i) => i + 1)
   }, [])
 
+  const swipeStart = useRef<React.Touch | null>(null)
+
+  // Leave vertical scrolling, pinch zoom and all menu gestures to the browser.
+  function finishSwipe(event: React.TouchEvent) {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start || event.touches.length) return
+    const end = event.changedTouches[0]
+    const dx = end.clientX - start.clientX
+    const dy = end.clientY - start.clientY
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (dx < 0) goToNext()
+    else goToPrev()
+  }
+
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -305,7 +320,7 @@ export function TileLightbox({
         event.preventDefault()
         onClose()
       }}
-      className="fixed inset-0 m-0 size-full max-w-none max-h-none bg-stone-950/95 backdrop:bg-transparent open:flex items-center justify-center"
+      className="fixed inset-0 m-0 size-full max-w-none max-h-none bg-black md:bg-stone-950/95 backdrop:bg-transparent open:flex items-center justify-center"
       onClick={handleBackdropClick}
       aria-modal="true"
       aria-label={tile.title || 'Tile detail'}
@@ -358,20 +373,26 @@ export function TileLightbox({
 
         {/* Content */}
         <div
-          className="relative w-full md:w-[calc(100%-10rem)] h-[82dvh] max-w-[1600px] flex flex-col md:flex-row"
+          className="relative w-full md:w-[calc(100%-10rem)] h-[calc(100dvh-7rem)] md:h-[82dvh] max-w-[1600px] flex flex-col md:flex-row"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Image */}
-          <div ref={stage} className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
-            {/* Mobile top bar - on image */}
-            <div className="absolute top-3 left-3 right-3 z-10 flex items-center md:hidden pointer-events-none">
-              <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full pointer-events-auto">
+          <div ref={stage}
+            onTouchStart={(event) => {
+              const control = (event.target as Element).closest('button, a, input, [data-tile-menu]')
+              swipeStart.current = !control && event.touches.length === 1 ? event.touches[0] : null
+            }}
+            onTouchCancel={() => { swipeStart.current = null }}
+            onTouchEnd={finishSwipe}
+            className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
+            {/* Mobile top bar */}
+            <div className="absolute -top-11 left-3 right-3 z-10 flex items-center md:hidden pointer-events-none">
+              <span className="absolute left-1/2 -translate-x-1/2 text-sm text-white/80 font-medium tabular-nums">
                 {currentIndex + 1} / {tiles.length}
               </span>
-              {/* X centered */}
               <button
                 onClick={onClose}
-                className="absolute left-1/2 -translate-x-1/2 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors pointer-events-auto"
+                className="p-2 rounded-full bg-white/15 text-white hover:bg-black/70 transition-colors pointer-events-auto"
                 aria-label="Close"
               >
                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -426,7 +447,7 @@ export function TileLightbox({
               </>
             )}
             {/* Menu on image - mobile only */}
-            <div className="absolute top-3 right-3 md:hidden">
+            <div data-tile-menu className="absolute -top-11 right-3 z-30 md:hidden">
               {isOwner ? (
                 <TileMenu key={tile.id} tileId={tile.id} currentBoardId={boardId} />
               ) : (
@@ -435,7 +456,7 @@ export function TileLightbox({
             </div>
           </div>
 
-          <div className="absolute top-full left-0 right-0 flex items-center justify-center gap-4 px-3 h-[9dvh] text-white">
+          <div className="absolute top-full left-0 right-0 flex items-center justify-center gap-4 px-3 h-14 md:h-[9dvh] text-white">
             {tile.title && <h2 className="truncate font-medium">{tile.title}</h2>}
             {source && (
               <a className="truncate text-sm text-stone-300 hover:underline" href={source.href} target="_blank" rel="noreferrer">
@@ -456,7 +477,7 @@ export function TileLightbox({
           <div
             id="tile-details"
             key={tile.id}
-            className={`${showDetails ? 'flex' : 'hidden'} w-full max-h-[45dvh] md:max-h-full md:w-80 md:ml-5 p-6 rounded-xl bg-bg flex-col overflow-y-auto`}
+            className={`${showDetails ? 'flex' : 'hidden'} relative z-20 w-full max-h-[45dvh] md:z-auto md:max-h-full md:w-80 md:ml-5 p-6 max-md:rounded-3xl rounded-xl bg-bg flex-col overflow-y-auto`}
           >
             {/* Header with menu */}
             <div className="flex items-start gap-2 mb-4">

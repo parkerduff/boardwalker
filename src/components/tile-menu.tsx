@@ -299,7 +299,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
           setShowRemoveConfirm(false)
           setShowSharePanel(false)
         }}
-        className="p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
+        className="p-3 md:p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
       >
         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
           <circle cx="6" cy="12" r="2" />
@@ -309,7 +309,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-8 z-50 w-48 bg-white rounded-lg shadow-xl py-1 overflow-hidden">
+        <div className="absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {showRemoveConfirm ? (
             <div className="p-3">
               <p className="text-sm text-gray-700 mb-3">

@@ -83,7 +83,7 @@ export default async function TrashPage() {
                   {deletedTiles.map((tile) => (
                     <div
                       key={tile.id}
-                      className="flex items-center justify-between p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 p-4 [overflow-wrap:anywhere]"
                     >
                       <div>
                         <p className="font-medium text-gray-900">
@@ -110,7 +110,7 @@ export default async function TrashPage() {
                   {deletedBoards.map((board) => (
                     <div
                       key={board.id}
-                      className="flex items-center justify-between p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 p-4 [overflow-wrap:anywhere]"
                     >
                       <div>
                         <p className="font-medium text-gray-900">{board.name}</p>

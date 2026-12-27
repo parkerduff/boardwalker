@@ -8,6 +8,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { acceptedImageTypes } from './use-tile-picker'
 import { useToast } from './toast'
 
 interface Board {
@@ -16,6 +17,7 @@ interface Board {
 }
 
 interface CreateTileWizardProps {
+  initialFile?: File
   boards: Board[]
   preselectedBoardId?: string
   onClose: () => void
@@ -26,7 +28,6 @@ interface DuplicateInfo {
   existingTileTitle: string | null
 }
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 
 async function computeHash(file: File): Promise<string> {
@@ -36,7 +37,7 @@ async function computeHash(file: File): Promise<string> {
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function CreateTileWizard({ boards, preselectedBoardId, onClose }: CreateTileWizardProps) {
+export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onClose }: CreateTileWizardProps) {
   const router = useRouter()
   const { toast } = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -49,7 +50,6 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
   const [selectedBoardId, setSelectedBoardId] = useState(preselectedBoardId || '')
   const [isDragOver, setIsDragOver] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
   const [duplicateInfo, setDuplicateInfo] = useState<DuplicateInfo | null>(null)
   const [imageHash, setImageHash] = useState<string | null>(null)
@@ -63,8 +63,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose, isSaving])
 
-  const handleFile = useCallback(async (f: File) => {
-    if (!ACCEPTED_TYPES.includes(f.type)) {
+  const handleFile = useCallback((f: File) => {
+    if (!acceptedImageTypes.includes(f.type)) {
       toast({ message: 'File type not supported. Use JPEG, PNG, GIF, or WebP.', type: 'error' })
       return
     }
@@ -75,36 +75,55 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
 
     // Show form immediately
     setFile(f)
-    setPreview(URL.createObjectURL(f))
+    setImageHash(null)
     setDuplicateInfo(null)
-    if (!title) {
-      setTitle(f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '))
-    }
+    setIsCheckingDuplicate(true)
+    setTitle(current => current || f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '))
+  }, [toast])
 
-    // Check for duplicate in background
-    try {
-      const hash = await computeHash(f)
-      setImageHash(hash)
+  useEffect(() => {
+    if (initialFile) handleFile(initialFile)
+  }, [initialFile, handleFile])
 
-      const res = await fetch('/api/tiles/check-hash', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hash }),
-      })
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    const controller = new AbortController()
+    const { signal } = controller
 
-      if (res.ok) {
+    async function checkDuplicate(selected: File) {
+      try {
+        const hash = await computeHash(selected)
+        if (signal.aborted) return
+        setImageHash(hash)
+        const res = await fetch('/api/tiles/check-hash', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hash }),
+          signal,
+        })
+        if (!res.ok) return
         const data = await res.json()
-        if (data.isDuplicate) {
+        if (!signal.aborted && data.isDuplicate) {
           setDuplicateInfo({
             existingTileId: data.existingTile.id,
             existingTileTitle: data.existingTile.title,
           })
         }
+      } catch (error) {
+        if (!signal.aborted) console.error('Duplicate check failed:', error)
+      } finally {
+        if (!signal.aborted) setIsCheckingDuplicate(false)
       }
-    } catch (err) {
-      console.error('Duplicate check failed:', err)
     }
-  }, [title, toast])
+
+    void checkDuplicate(file)
+    return () => {
+      controller.abort()
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -184,15 +203,17 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
   const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="sheet-overlay fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/35 backdrop-blur-sm md:p-4">
+      <div role="dialog" aria-labelledby="create-tile-title" className="mobile-sheet bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b">
-          <h2 className="text-xl font-semibold text-gray-900">Create Tile</h2>
+        <div className="flex items-center justify-between px-6 py-4 border-gray-100 border-b">
+          <h2 id="create-tile-title" className="text-xl font-semibold text-gray-900">Create Tile</h2>
           <button
+            autoFocus
+            aria-label="Close"
             onClick={onClose}
             disabled={isSaving}
-            className="text-gray-400 hover:text-gray-600 disabled:opacity-50"
+            className="size-11 grid place-items-center text-gray-500 rounded-full disabled:opacity-50"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -201,7 +222,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {!file ? (
             /* Upload View */
             <div
@@ -217,7 +238,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={ACCEPTED_TYPES.join(',')}
+                accept={acceptedImageTypes.join(',')}
                 onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
                 className="hidden"
               />
@@ -225,7 +246,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <p className="text-lg text-gray-600 mb-2">
-                Drag and drop an image, or <span className="text-blue-600">browse</span>
+                <span className="hidden md:inline">Drag and drop an image, or browse</span>
+                <span className="md:hidden font-semibold text-accent">Choose a photo</span>
               </p>
               <p className="text-sm text-gray-400">JPEG, PNG, GIF, WebP up to 20MB</p>
             </div>
@@ -256,9 +278,9 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
                 <img
                   src={preview!}
                   alt="Preview"
-                  className="w-32 h-32 object-cover rounded-lg shadow"
+                  className="size-20 sm:size-32 object-cover rounded-lg shadow"
                 />
-                <div className="flex flex-col justify-center">
+                <div className="min-w-0 break-words flex flex-col justify-center">
                   <p className="text-sm text-gray-500 mb-2">{file.name}</p>
                   <button
                     onClick={() => fileInputRef.current?.click()}
@@ -269,7 +291,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept={ACCEPTED_TYPES.join(',')}
+                    accept={acceptedImageTypes.join(',')}
                     onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
                     className="hidden"
                   />
@@ -344,7 +366,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
 
         {/* Footer */}
         {file && (
-          <div className="flex items-center justify-between px-6 py-4 border-t bg-gray-50">
+          <div className="flex items-center justify-between flex-wrap gap-2 px-3 sm:px-6 py-4 border-t border-gray-100 bg-white">
             <button
               onClick={onClose}
               disabled={isSaving}
@@ -352,12 +374,12 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
             >
               Cancel
             </button>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-2">
               {duplicateInfo && (
                 <button
                   onClick={handleUseExisting}
                   disabled={!selectedBoardId || isSaving}
-                  className="px-5 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 disabled:opacity-50"
+                  className="px-3 sm:px-5 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 disabled:opacity-50"
                 >
                   Use existing tile
                 </button>
@@ -365,7 +387,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
               <button
                 onClick={handleCreateNew}
                 disabled={!canSave || isSaving}
-                className="px-6 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                className="px-3 sm:px-6 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {isSaving && <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />}
                 {duplicateInfo ? 'Create new tile' : 'Save'}
