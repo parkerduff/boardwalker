@@ -118,6 +118,48 @@ function getSource(value: string | null) {
   }
 }
 
+function ViewerCaption({ title, description, active }: {
+  title?: string
+  description?: string
+  active: boolean
+}) {
+  const text = useRef<HTMLParagraphElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+
+  useLayoutEffect(() => {
+    const paragraph = text.current!
+    // Observe the unclipped text so edits, font changes and rotation all count.
+    const observer = new ResizeObserver(([entry]) => {
+      const lineHeight = parseFloat(getComputedStyle(paragraph).lineHeight)
+      setOverflows(entry.contentRect.height > 2 * lineHeight + 1)
+    })
+    observer.observe(paragraph)
+    return () => observer.disconnect()
+  }, [])
+
+  const open = expanded && overflows
+  return (
+    <div className="viewer-caption hidden" onTouchStart={event => {
+      if (open || (event.target as Element).closest('button')) event.stopPropagation()
+    }}>
+      <div className={open ? 'max-h-[25dvh] overflow-y-auto overscroll-contain' : 'max-h-[2lh] overflow-clip'}>
+        <p ref={text} className="whitespace-pre-line [overflow-wrap:anywhere]">
+          {title && <strong className="text-white">{title}</strong>}
+          {title && description && ' '}
+          {description}
+        </p>
+      </div>
+      {overflows && (
+        <button type="button" aria-expanded={open} tabIndex={active ? 0 : -1}
+          onClick={() => setExpanded(!open)}>
+          {open ? 'less' : 'more'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function TileLightbox({
   tiles,
   currentIndex,
@@ -301,10 +343,8 @@ export function TileLightbox({
           </div>
         )}
         {(title || description) && (
-          <div className="viewer-caption hidden">
-            {title && <div className="truncate font-semibold">{title}</div>}
-            {description && <div className="truncate">{description}</div>}
-          </div>
+          <ViewerCaption key={active ? 'current' : 'preview'} active={active}
+            title={title} description={description} />
         )}
       </div>
     )
