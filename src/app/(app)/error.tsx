@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 
-export default function PageError({ reset }: { reset: () => void }) {
+export default function PageError({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
 
@@ -13,10 +13,17 @@ export default function PageError({ reset }: { reset: () => void }) {
       <button
         disabled={pending}
         className="mt-4 rounded-md bg-teal-700 px-4 py-2 text-white disabled:opacity-60"
-        onClick={() => startTransition(() => {
-          router.refresh()
-          reset()
-        })}
+        onClick={() => {
+          // A router refresh reuses the rejected module promise.
+          if (error.name === 'ChunkLoadError' || document.getElementById('gallery-reload')) {
+            window.location.reload()
+            return
+          }
+          startTransition(() => {
+            router.refresh()
+            reset()
+          })
+        }}
       >
         Try again
       </button>

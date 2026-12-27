@@ -1,0 +1,90 @@
+import { runInNewContext } from 'node:vm'
+import { afterEach, expect, it, vi } from 'vitest'
+import { scriptRecovery } from './script-recovery'
+
+class Script {
+  constructor(public src: string) {}
+}
+
+function board(pathname = '/boards/123', type = 'navigate', resources: object[] = []) {
+  vi.useFakeTimers()
+  const window = new EventTarget()
+  const location = { origin: 'https://example.org', pathname, reload: vi.fn() }
+  const fetch = vi.fn().mockResolvedValue(new Response('script'))
+  const appendChild = vi.fn()
+  const navigator = { onLine: true }
+  runInNewContext(scriptRecovery, {
+    window, location, navigator, fetch, URL, AbortSignal, setTimeout, clearTimeout,
+    HTMLScriptElement: Script,
+    performance: { getEntriesByType: (kind: string) => kind === 'resource' ? resources : [{ type }] },
+    document: { createElement: () => ({}), body: { appendChild } },
+  })
+  function fail(src = 'https://example.org/_next/static/chunks/page.js') {
+    const event = new Event('error')
+    Object.defineProperty(event, 'target', { value: new Script(src) })
+    window.dispatchEvent(event)
+  }
+  return { window, navigator, fetch, appendChild, fail, reload: location.reload }
+}
+
+afterEach(() => { vi.useRealTimers() })
+
+it('covers resource failures before the inline head script, not cache hits', async () => {
+  const script = {
+    initiatorType: 'script', name: 'https://example.org/_next/static/chunks/page.js',
+    responseStatus: 0, decodedBodySize: 0,
+  }
+  const cached = board('/b/share', 'navigate', [{ ...script, decodedBodySize: 100 }])
+  const failed = board('/b/share', 'navigate', [script])
+  await vi.runAllTimersAsync()
+  expect(cached.appendChild).not.toHaveBeenCalled()
+  expect(failed.reload).toHaveBeenCalledOnce()
+})
+
+it('ignores slow loads, unrelated scripts and failures after load', async () => {
+  const page = board()
+  page.fail('https://other.org/_next/static/chunks/page.js')
+  page.fail('https://example.org/analytics.js')
+  await vi.advanceTimersByTimeAsync(60000)
+  page.window.dispatchEvent(new Event('load'))
+  page.fail()
+  await vi.runAllTimersAsync()
+  expect(page.appendChild).not.toHaveBeenCalled()
+  expect(page.fetch).not.toHaveBeenCalled()
+})
+
+it.each(['/boards/123', '/b/share'])('recovers once after reconnecting on %s', async path => {
+  const page = board(path)
+  page.navigator.onLine = false
+  page.fail()
+  page.fail()
+  await vi.runAllTimersAsync()
+  expect(page.fetch).not.toHaveBeenCalled()
+  page.navigator.onLine = true
+  page.window.dispatchEvent(new Event('online'))
+  await vi.runAllTimersAsync()
+  expect(page.appendChild).toHaveBeenCalledOnce()
+  expect(page.fetch).toHaveBeenCalledOnce()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
+it('bounds probes on persistent failure and keeps manual recovery', async () => {
+  const page = board()
+  page.fetch.mockRejectedValue(new TypeError('network'))
+  page.fail()
+  await vi.runAllTimersAsync()
+  expect(page.fetch).toHaveBeenCalledTimes(3)
+  expect(page.reload).not.toHaveBeenCalled()
+  page.appendChild.mock.calls[0][0].onclick()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
+it('never auto-reloads a reload', async () => {
+  const page = board('/b/share', 'reload')
+  page.fail()
+  page.window.dispatchEvent(new Event('online'))
+  await vi.runAllTimersAsync()
+  expect(page.appendChild).toHaveBeenCalledOnce()
+  expect(page.fetch).not.toHaveBeenCalled()
+  expect(page.reload).not.toHaveBeenCalled()
+})
