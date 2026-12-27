@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useToast } from './toast'
+import { noteShareImageLoaded } from './photo-request'
 
 async function loadImage(src: string) {
   const response = await fetch(src)
@@ -112,6 +113,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
     let active = true
     loadImage(src).then(blob => {
       if (!active) return
+      noteShareImageLoaded(src)
       const photo = new File([blob], `photo.${blob.type.split('/')[1]}`, { type: blob.type })
       if (navigator.canShare({ files: [photo] })) setFile(photo)
       else setFallback(true)

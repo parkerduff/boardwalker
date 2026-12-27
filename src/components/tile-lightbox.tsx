@@ -8,6 +8,7 @@
  */
 
 import { PhotoActionsDialog } from './image-actions'
+import { canLoadAnonymously, noteAnonymousImageFailed } from './photo-request'
 import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
 import { useViewerSwipe } from './use-viewer-swipe'
 import { destination } from './gallery-navigation'
@@ -66,13 +67,23 @@ interface LightboxImageProps {
 
 function LightboxImage({ src, alt, preview, active }: LightboxImageProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'retry' | 'error'>('loading')
+  // Match share preparation's Origin on Vary: Origin responses, without
+  // switching the request mode of an already mounted slide.
+  const [anonymous, setAnonymous] = useState(() => src !== preview && canLoadAnonymously(src))
+  const failed = useCallback(() => {
+    if (anonymous) {
+      noteAnonymousImageFailed()
+      setAnonymous(false)
+    } else setStatus(active ? 'error' : 'retry')
+  }, [active, anonymous])
 
   // Cached images can finish before React attaches the load handler.
   const checkImage = useCallback((image: HTMLImageElement | null) => {
     if (image?.complete) {
-      setStatus(image.naturalWidth > 0 ? 'loaded' : active ? 'error' : 'retry')
+      if (image.naturalWidth > 0) setStatus('loaded')
+      else failed()
     }
-  }, [active])
+  }, [failed])
 
   // A failed speculative request gets one fresh attempt on selection.
   if (status === 'retry' && !active) return null
@@ -92,6 +103,8 @@ function LightboxImage({ src, alt, preview, active }: LightboxImageProps) {
         </div>
       )}
       <img
+        key={anonymous ? 'anonymous' : 'default'}
+        crossOrigin={anonymous ? 'anonymous' : undefined}
         fetchPriority={active ? 'high' : 'low'}
         data-active-photo={(active && status === 'loaded') || undefined}
         onContextMenu={event => {
@@ -102,7 +115,7 @@ function LightboxImage({ src, alt, preview, active }: LightboxImageProps) {
         alt={alt}
         className={`absolute inset-0 size-full object-contain ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
         onLoad={() => setStatus('loaded')}
-        onError={() => setStatus(active ? 'error' : 'retry')}
+        onError={failed}
       />
     </>
   )
