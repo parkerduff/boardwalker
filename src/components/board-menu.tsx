@@ -402,6 +402,9 @@ export function BoardMenu({
               Move &ldquo;{boardName}&rdquo; to Trash? You can restore it{personal ? ' from Trash' : ' for 30 days'}.
             </p>
             <div className="flex gap-2">
+              <button disabled={isSubmitting} onClick={closeAll} className="action action-secondary">
+                Cancel
+              </button>
               <button
                 onClick={handleDelete}
                 disabled={isSubmitting}
@@ -409,9 +412,6 @@ export function BoardMenu({
               >
                 {isSubmitting && <Spinner className="w-4 h-4" />}
                 {isSubmitting ? 'Deleting...' : 'Delete'}
-              </button>
-              <button autoFocus disabled={isSubmitting} onClick={closeAll} className="action action-secondary">
-                Cancel
               </button>
             </div>
           </div>
