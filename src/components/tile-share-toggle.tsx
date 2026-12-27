@@ -67,7 +67,7 @@ export function TileShareToggle({ tileId, initialVisibility }: TileShareTogglePr
     <div className="border-t pt-4 mt-4">
       <h3 className="text-sm font-medium text-gray-500 mb-2">Share</h3>
       
-      <label className="flex items-center justify-between cursor-pointer mb-3">
+      <label className="flex items-center justify-between cursor-pointer min-h-11 mb-3">
         <span className="text-sm text-gray-700">Make tile public</span>
         <button
           onClick={handleToggle}
@@ -99,11 +99,11 @@ export function TileShareToggle({ tileId, initialVisibility }: TileShareTogglePr
               type="text"
               readOnly
               value={shareUrl}
-              className="flex-1 px-3 py-1.5 text-sm bg-gray-50 border border-gray-200 rounded truncate"
+              className="min-w-0 min-h-11 flex-1 px-3 py-1.5 text-sm bg-gray-50 border border-gray-200 rounded truncate"
             />
             <button
               onClick={handleCopyLink}
-              className="px-3 py-1.5 text-sm bg-teal-600 text-white rounded hover:bg-teal-700 transition-colors"
+              className="px-3 py-1.5 text-sm bg-stone-900 text-white rounded-xl hover:bg-stone-700 transition-colors"
             >
               {copied ? 'Copied!' : 'Copy'}
             </button>

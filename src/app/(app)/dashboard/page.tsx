@@ -1,15 +1,18 @@
 /**
  * Dashboard Page
  *
- * Two independent sections (boards, recent tiles) stream in via Suspense.
+ * Two independent sections (boards, library images) stream in via Suspense.
  * Auth gate is the only blocking step before paint; everything else flows
  * in parallel.
  */
 
+import Link from 'next/link'
+import { imageFilter, imagePage, imageSort, libraryUrl, type ImageFilter, type ImageSort } from '@/lib/library-filter'
+import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
+import { BoardTilesView, LibrarySelection } from '@/components/board-tiles-view'
 import { db } from '@/lib/db/client'
 import { getAssetSignedUrls, getTileSignedUrls } from '@/lib/services/tile-service'
 import { listDashboardBoards } from '@/lib/services/board-service'
@@ -18,7 +21,11 @@ import { BoardsSectionSkeleton } from './loading'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DashboardPage() {
+const pageSize = 24
+
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<{ filter?: string; sort?: string; page?: string }>
+}) {
   let user
   try {
     user = await requireSessionUser()
@@ -26,20 +33,24 @@ export default async function DashboardPage() {
     redirect('/login')
   }
 
+  const params = await searchParams
+  const filter = imageFilter(params.filter)
+  const sort = imageSort(params.sort)
+  const page = imagePage(params.page)
   return (
     <>
-      <section className="mb-5 md:mb-10">
+      <section className="mb-0">
         <Suspense fallback={<BoardsSectionSkeleton />}>
           <BoardsSectionAsync userId={user.id} />
         </Suspense>
       </section>
 
       <section>
-        <div className="max-md:sr-only flex items-center justify-between mb-5">
-          <h2 className="text-xl tracking-tight font-semibold">Recent tiles</h2>
+        <div className="sr-only">
+          <h2 className="text-xl tracking-tight font-semibold">Library images</h2>
         </div>
-        <Suspense fallback={<RecentTilesSkeleton />}>
-          <RecentTilesAsync userId={user.id} />
+        <Suspense key={libraryUrl(filter, sort, page)} fallback={<GallerySkeleton />}>
+          <LibraryTilesAsync userId={user.id} filter={filter} sort={sort} page={page} />
         </Suspense>
       </section>
     </>
@@ -78,20 +89,42 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
 }
 
 // -----------------------------------------------------------------------------
-// Recent tiles section (streams in)
+// Library images section (streams in)
 // -----------------------------------------------------------------------------
 
-async function RecentTilesAsync({ userId }: { userId: string }) {
+async function LibraryTilesAsync({ userId, filter, sort, page }: {
+  userId: string
+  filter: ImageFilter
+  sort: ImageSort
+  page: number }) {
+  const where = {
+    owner_id: userId,
+    deleted_at: null,
+    board_tiles: filter === 'unfiled' ? { none: { board: { deleted_at: null } } } : undefined,
+    notes: filter === 'notes' ? { not: '' } : undefined,
+    source_url: filter === 'source' ? { not: '' } : undefined,
+    OR: filter === 'untitled' ? [{ title: null }, { title: '' }] : undefined,
+  }
   const tiles = await db.tile.findMany({
-    where: {
-      owner_id: userId,
-      deleted_at: null,
-    },
-    orderBy: { created_at: 'desc' },
-    take: 8,
+    where,
+    orderBy: [
+      ({
+        newest: { created_at: 'desc' },
+        oldest: { created_at: 'asc' },
+        edited: { updated_at: 'desc' },
+        title: { title: { sort: 'asc', nulls: 'last' } },
+      } as const)[sort],
+      { id: sort === 'oldest' ? 'asc' : 'desc' },
+    ],
+    skip: (page - 1) * pageSize,
+    take: pageSize + 1,
     select: {
       id: true,
       title: true,
+      caption: true,
+      notes: true,
+      source_url: true,
+      _count: { select: { media: true } },
       cover_media: {
         select: {
           asset: {
@@ -102,64 +135,49 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     },
   })
 
+  if (page > 1 && !tiles.length) {
+    const count = await db.tile.count({ where })
+    redirect(libraryUrl(filter, sort, Math.max(1, Math.ceil(count / pageSize))))
+  }
+
   const tilesWithUrls = (
     await Promise.all(
-      tiles.map(async (tile) => {
+      tiles.slice(0, pageSize).map(async (tile) => {
         const signedUrls = await getTileSignedUrls(tile)
-        if (!signedUrls) return null
-        return { ...tile, thumbnailUrl: signedUrls.thumbnail }
+        if (!signedUrls || !tile.cover_media) return null
+        return {
+          id: tile.id,
+          title: tile.title,
+          caption: tile.caption,
+          notes: tile.notes,
+          sourceUrl: tile.source_url,
+          thumbnailUrl: signedUrls.thumbnail,
+          displayUrl: signedUrls.display || signedUrls.original,
+          image_width: tile.cover_media.asset.width,
+          image_height: tile.cover_media.asset.height,
+          mediaCount: tile._count.media,
+        }
       })
     )
   ).filter((t) => t !== null)
 
-  if (tilesWithUrls.length === 0) {
-    return (
-      <div className="max-md:hidden rounded-lg border border-dashed border-[--color-border] p-10 text-center">
-        <p className="text-sm text-[--color-text-muted]">No tiles yet. Open a board to add images.</p>
-      </div>
-    )
-  }
-
   return (
-    <div className="max-md:columns-2 md:grid md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
-      {tilesWithUrls.map((tile) => (
-        <Link
-          key={tile.id}
-          href={`/tiles/${tile.id}`}
-          className="group min-w-0 block max-md:break-inside-avoid max-md:mb-4"
-          data-testid={`tile-card-${tile.id}`}
-        >
-          {tile.thumbnailUrl ? (
-            <img
-              src={tile.thumbnailUrl}
-              alt={tile.title || ''}
-              width={tile.cover_media?.asset.width}
-              height={tile.cover_media?.asset.height}
-              className="w-full h-auto md:aspect-square rounded-lg md:rounded-sm object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="w-full aspect-square bg-[--color-bg] flex items-center justify-center">
-              <span className="text-[--color-text-faint] text-sm">No image</span>
-            </div>
-          )}
-          {tile.title && (
-            <div className="pt-1.5 md:pt-2">
-              <p className="text-xs line-clamp-2 break-words md:block md:text-sm md:truncate">{tile.title}</p>
-            </div>
-          )}
-        </Link>
-      ))}
-    </div>
-  )
-}
-
-function RecentTilesSkeleton() {
-  return (
-    <div className="max-md:columns-2 md:grid md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4 animate-pulse">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
-      ))}
-    </div>
+    <>
+      <LibrarySelection ids={tilesWithUrls.map(tile => tile.id)} />
+      {tilesWithUrls.length === 0 && (filter !== 'all' || page > 1) ? (
+        <div className="py-16 text-center text-sm text-stone-600">
+          <p>No matching images</p>
+          <Link href={libraryUrl('all', sort)} className="inline-block py-4 underline">Show all images</Link>
+        </div>
+      ) : (
+        <BoardTilesView tiles={tilesWithUrls} isOwner basePath={libraryUrl(filter, sort, page)} />
+      )}
+      {(page > 1 || tiles.length > pageSize) && (
+        <nav aria-label="Image pages" className="flex justify-center gap-6 text-sm font-medium">
+          {page > 1 && <Link className="p-4" href={libraryUrl(filter, sort, page - 1)}>Previous page</Link>}
+          {tiles.length > pageSize && <Link className="p-4" href={libraryUrl(filter, sort, page + 1)}>Next page</Link>}
+        </nav>
+      )}
+    </>
   )
 }

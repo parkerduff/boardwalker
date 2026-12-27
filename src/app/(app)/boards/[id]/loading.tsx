@@ -1,29 +1,17 @@
-/**
- * Board Detail Loading State
- *
- * Shows board header + tile grid skeleton while page data loads.
- */
+import { GallerySkeleton } from '@/components/gallery-skeleton'
 
 export default function BoardLoading() {
   return (
-    <div className="animate-pulse">
-      {/* Header skeleton */}
-      <div className="flex items-start justify-between mb-6">
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="h-6 bg-gray-200 rounded w-48" />
-            <div className="h-5 bg-gray-100 rounded w-16" />
-          </div>
-          <div className="h-4 bg-gray-100 rounded w-64" />
+    <div aria-hidden="true">
+      <div className="flex h-16 gap-3 items-center">
+        <div className="size-11 rounded-full bg-stone-100 md:hidden" />
+        <div className="flex-1">
+          <div className="h-5 w-32 rounded bg-stone-200" />
+          <div className="mt-2 h-3 w-16 rounded bg-stone-100" />
         </div>
+        <div className="size-11 rounded-full bg-stone-100" />
       </div>
-
-      {/* Tile grid skeleton */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5">
-        {Array.from({ length: 12 }).map((_, i) => (
-          <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
-        ))}
-      </div>
+      <GallerySkeleton />
     </div>
   )
 }

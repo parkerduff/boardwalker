@@ -1,29 +1,12 @@
-/**
- * Tile Detail Loading State
- */
-
 export default function TileLoading() {
   return (
-    <div className="animate-pulse">
-      <div className="mb-4">
-        <div className="h-4 bg-gray-100 rounded w-24" />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Image area */}
-        <div className="lg:col-span-2">
-          <div className="aspect-4/3 bg-gray-200 rounded-lg" />
-        </div>
-        {/* Sidebar */}
+    <div aria-hidden="true" className="motion-safe:animate-pulse">
+      <div className="mb-3 h-11 w-32 bg-stone-100 rounded-full" />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
+        <div className="max-md:-mx-4 aspect-[4/3] max-h-[64dvh] bg-stone-200 md:rounded-2xl" />
         <div className="space-y-4">
-          <div className="bg-white rounded-lg shadow p-6 space-y-3">
-            <div className="h-6 bg-gray-200 rounded w-3/4" />
-            <div className="h-4 bg-gray-100 rounded w-full" />
-            <div className="h-4 bg-gray-100 rounded w-2/3" />
-          </div>
-          <div className="bg-white rounded-lg shadow p-6 space-y-3">
-            <div className="h-4 bg-gray-200 rounded w-1/3" />
-            <div className="h-4 bg-gray-100 rounded w-full" />
-          </div>
+          <div className="h-11 rounded-xl bg-stone-100" />
+          <div className="h-11 rounded-xl bg-stone-100" />
         </div>
       </div>
     </div>

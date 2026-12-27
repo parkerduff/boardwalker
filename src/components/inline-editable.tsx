@@ -111,6 +111,7 @@ export function InlineEditable({
 
   if (isEditing) {
     const inputProps = {
+      'aria-label': field.replace('_', ' '),
       ref: inputRef as React.RefObject<HTMLInputElement & HTMLTextAreaElement>,
       value: editValue,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setEditValue(e.target.value),
@@ -141,6 +142,7 @@ export function InlineEditable({
 
   return (
     <button
+      data-edit-field={field}
       disabled={isSaving}
       onClick={() => {
         setEditValue(currentValue ?? '')

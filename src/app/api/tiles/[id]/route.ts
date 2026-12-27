@@ -91,7 +91,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
             height: tile.cover_media?.asset.height ?? null,
           },
           accessible_boards: user
-            ? accessibleBoards.map((b) => ({ id: b.id, name: b.name }))
+            ? accessibleBoards.map((b) => ({ id: b.id, name: b.name, owned: b.owner_id === user.id }))
             : undefined,
         },
       })

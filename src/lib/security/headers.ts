@@ -27,7 +27,11 @@ export function getCSPDirectives(): string {
   }
 
   const connectSources = ["'self'", 'https://*.supabase.co']
-  if (IS_LOCAL_OR_TEST && supabaseImgOrigin.startsWith('http') && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(supabaseImgOrigin).hostname)) {
+  // Save and Copy fetch the same signed image, including on custom domains.
+  if (supabaseImgOrigin.startsWith('https://') || (
+    IS_LOCAL_OR_TEST && supabaseImgOrigin.startsWith('http://') &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(new URL(supabaseImgOrigin).hostname)
+  )) {
     connectSources.push(supabaseImgOrigin)
   }
 

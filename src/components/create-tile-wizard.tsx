@@ -9,6 +9,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { acceptedImageTypes } from './use-tile-picker'
+import { Sheet } from './ui/sheet'
 import { useToast } from './toast'
 
 interface Board {
@@ -53,15 +54,6 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
   const [duplicateInfo, setDuplicateInfo] = useState<DuplicateInfo | null>(null)
   const [imageHash, setImageHash] = useState<string | null>(null)
-
-  // Escape to close
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSaving) onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, isSaving])
 
   const handleFile = useCallback((f: File) => {
     if (!acceptedImageTypes.includes(f.type)) {
@@ -203,8 +195,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
 
   return (
-    <div className="sheet-overlay fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/35 backdrop-blur-sm md:p-4">
-      <div role="dialog" aria-labelledby="create-tile-title" className="mobile-sheet bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
+    <Sheet label="Create Tile" dismissOnBackdrop={false} onDismiss={isSaving ? undefined : onClose}>
+      <div className="mobile-sheet bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-gray-100 border-b">
           <h2 id="create-tile-title" className="text-xl font-semibold text-gray-900">Create Tile</h2>
@@ -300,11 +292,12 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
               {/* Title */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="upload-title" className="block text-sm font-medium text-gray-700 mb-1">
                   Title <span className="text-gray-400 font-normal">(recommended)</span>
                 </label>
                 <input
                   type="text"
+                  id="upload-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Give your tile a title"
@@ -315,10 +308,11 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
               {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="upload-caption" className="block text-sm font-medium text-gray-700 mb-1">
                   Description <span className="text-gray-400 font-normal">(recommended)</span>
                 </label>
                 <textarea
+                  id="upload-caption"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Add context or details"
@@ -330,10 +324,11 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
               {/* Link */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="upload-link" className="block text-sm font-medium text-gray-700 mb-1">
                   Link <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
                 <input
+                  id="upload-link"
                   type="url"
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
@@ -344,10 +339,11 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
               {/* Board */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="upload-board" className="block text-sm font-medium text-gray-700 mb-2">
                   Board <span className="text-red-500">*</span>
                 </label>
                 <select
+                  id="upload-board"
                   value={selectedBoardId}
                   onChange={(e) => setSelectedBoardId(e.target.value)}
                   className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -387,7 +383,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
               <button
                 onClick={handleCreateNew}
                 disabled={!canSave || isSaving}
-                className="px-3 sm:px-6 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                className="action action-primary"
               >
                 {isSaving && <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />}
                 {duplicateInfo ? 'Create new tile' : 'Save'}
@@ -396,6 +392,6 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
           </div>
         )}
       </div>
-    </div>
+    </Sheet>
   )
 }

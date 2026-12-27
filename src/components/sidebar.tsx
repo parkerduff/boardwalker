@@ -10,21 +10,20 @@ import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { GlobalSearch } from './global-search'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 
 const navItems = [
-  { href: '/dashboard', label: 'Boards', icon: BoardsIcon },
+  { href: '/dashboard', label: 'Library', icon: BoardsIcon },
   { href: '/search', label: 'Search', icon: SearchIcon },
   { href: '/trash', label: 'Trash', icon: TrashIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
 
 export function Sidebar() {
-  const router = useRouter()
   const searchPage = usePathname() === '/search'
   const [searching, setSearching] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLAnchorElement>(null)
   const dismiss = useCallback(() => {
     setSearching(false)
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
@@ -56,7 +55,7 @@ export function Sidebar() {
 
   return (
     <>
-      <Navigation trigger={trigger} onSearch={() => router.push('/search')} searching={searching} />
+      <Navigation trigger={trigger} searching={searching} />
       <header data-search-page={searchPage || undefined} className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching || searchPage ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
           <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
@@ -69,16 +68,15 @@ export function Sidebar() {
 }
 
 interface NavigationProps {
-  trigger: React.RefObject<HTMLButtonElement | null>
-  onSearch: () => void
+  trigger: React.RefObject<HTMLAnchorElement | null>
   searching: boolean
 }
 
-function Navigation({ trigger, onSearch, searching }: NavigationProps) {
+function Navigation({ trigger, searching }: NavigationProps) {
   const pathname = usePathname()
 
   return (
-    <aside className={`${searching ? 'max-md:hidden' : ''} fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg`}>
+    <aside data-dock data-searching={searching || undefined} className={`${searching ? 'max-md:hidden' : ''} fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg`}>
       <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
@@ -86,10 +84,11 @@ function Navigation({ trigger, onSearch, searching }: NavigationProps) {
         {navItems.map(({ href, label, icon: Icon }) => {
           if (href === '/search') {
             return (
-              <button key={href} ref={trigger} onClick={onSearch} className="md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
+              <Link key={href} ref={trigger} href={href} aria-current={pathname === '/search' ? 'page' : undefined}
+                className="rounded-full aria-current:bg-black/10 md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
                 <Icon className="size-6" />
                 <span className="text-[11px] font-medium">Search</span>
-              </button>
+              </Link>
             )
           }
           const active = pathname === href || (href === '/dashboard' && pathname.startsWith('/boards/'))
@@ -101,6 +100,7 @@ function Navigation({ trigger, onSearch, searching }: NavigationProps) {
               aria-current={active ? 'page' : undefined}
               className={`group relative grid w-20 max-md:flex-1 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
                 ${href === '/trash' ? 'md:mt-auto' : ''}
+                ${href !== '/dashboard' ? 'max-md:hidden' : ''}
                 ${active ? 'max-md:bg-black/10 max-md:text-black md:bg-teal-50 md:text-teal-800' : 'text-stone-600'}`}
             >
               <Icon className="size-6 md:size-5" />

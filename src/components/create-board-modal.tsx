@@ -1,29 +1,21 @@
 'use client'
 
 import { BoardFields } from './board-fields'
-import { usePersonalLibrary } from './library-mode'
 
-import { useState, useEffect } from 'react'
+import { useState, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
+import { Sheet } from './ui/sheet'
 import { useToast } from './toast'
 
 interface CreateBoardModalProps {
+  returnFocus: RefObject<HTMLElement | null>
   onClose: () => void
 }
 
-export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
-  const personal = usePersonalLibrary()
+export function CreateBoardModal({ onClose, returnFocus }: CreateBoardModalProps) {
   const router = useRouter()
   const { toast } = useToast()
 
-  // Escape to close
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -66,9 +58,8 @@ export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
   }
 
   return (
-    <div className="sheet-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={event => { if (event.target === event.currentTarget) onClose() }}>
-      <form role="dialog" aria-label="Create board" onSubmit={handleSubmit}
+    <Sheet label="Create board" returnFocus={returnFocus} onDismiss={isSubmitting ? undefined : onClose}>
+      <form onSubmit={handleSubmit}
         className="mobile-sheet rounded-2xl bg-white shadow-xl px-4 pb-4 w-full max-w-md max-h-[92dvh] overflow-y-auto">
         <div className="sticky top-0 bg-white grid grid-cols-[1fr_auto_1fr] items-center py-2">
           <button type="button" onClick={onClose} disabled={isSubmitting}
@@ -90,6 +81,6 @@ export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
           setVisibility={setVisibility}
         />
       </form>
-    </div>
+    </Sheet>
   )
 }

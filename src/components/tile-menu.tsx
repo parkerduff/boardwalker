@@ -9,8 +9,11 @@ import { usePersonalLibrary } from './library-mode'
  */
 
 import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { ImageActions } from './image-actions'
 import { useToast } from './toast'
+import { BoardPicker } from './board-picker'
 import { Spinner } from './ui/spinner'
 
 interface Board {
@@ -20,11 +23,16 @@ interface Board {
 
 interface TileMenuProps {
   tileId: string
+  boardName?: string
   currentBoardId?: string
   onRemove?: () => void
+  imageUrl?: string | null
+  photoSize?: { width: number; height: number }
+  fullPageUrl?: string
+  onDetails?: () => void
 }
 
-export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
+export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRemove, onDetails, imageUrl, photoSize }: TileMenuProps) {
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
@@ -33,10 +41,9 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [showAddToBoard, setShowAddToBoard] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
-  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false)
+  const [removing, setRemoving] = useState<(Board & { isLastBoard: boolean }) | null>(null)
   const [showSharePanel, setShowSharePanel] = useState(false)
-  const [boards, setBoards] = useState<Board[]>([])
-  const [tileBoards, setTileBoards] = useState<Board[]>([])
+  const [tileBoards, setTileBoards] = useState<Array<Board & { owned: boolean }>>([])
   const [tileVisibility, setTileVisibility] = useState<'private' | 'public' | null>(null)
   const [tileDetails, setTileDetails] = useState<{
     title: string | null
@@ -45,11 +52,10 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     created_at: string
     image: { width: number; height: number }
   } | null>(null)
+  const dimensions = photoSize ?? tileDetails?.image
   const [copied, setCopied] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingData, setIsLoadingData] = useState(false)
-  const [boardSearch, setBoardSearch] = useState('')
-
   // Close menu when clicking outside or pressing Escape
   useEffect(() => {
     if (!isOpen) return
@@ -58,7 +64,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
         setIsOpen(false)
         setShowAddToBoard(false)
         setShowDetails(false)
-        setShowRemoveConfirm(false)
+        setRemoving(null)
         setShowSharePanel(false)
       }
     }
@@ -69,7 +75,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
         setIsOpen(false)
         setShowAddToBoard(false)
         setShowDetails(false)
-        setShowRemoveConfirm(false)
+        setRemoving(null)
         setShowSharePanel(false)
       }
     }
@@ -92,22 +98,10 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     setTileDetails(null)
     setTileBoards([])
     try {
-      await Promise.all([fetchBoards(), fetchTileDetails()])
+      await fetchTileDetails()
     } finally {
       loading.current = false
       setIsLoadingData(false)
-    }
-  }
-
-  const fetchBoards = async () => {
-    try {
-      const res = await fetch('/api/boards?filter=owned')
-      if (res.ok) {
-        const data = await res.json()
-        setBoards(data.data || [])
-      }
-    } catch (err) {
-      console.error('Failed to fetch boards:', err)
     }
   }
 
@@ -186,48 +180,12 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     }
   }
 
-  const handleAddToBoard = async (boardId: string) => {
-    setIsLoading(true)
-    try {
-      const res = await fetch(`/api/boards/${boardId}/tiles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tile_id: tileId }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error?.message || 'Failed to add to board')
-      }
-
-      const added = boards.find(board => board.id === boardId)
-      if (added) setTileBoards(current => [...current, added])
-      toast({ message: 'Added to board!', type: 'success' })
-      setIsOpen(false)
-      setShowAddToBoard(false)
-      router.refresh()
-    } catch (err) {
-      toast({
-        message: err instanceof Error ? err.message : 'Failed to add',
-        type: 'error',
-      })
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleShowRemoveConfirm = async () => {
-    // Always fetch fresh tile details to know how many boards it's on
-    await fetchTileDetails()
-    setShowRemoveConfirm(true)
-  }
-
   const handleRemoveFromBoard = async () => {
-    if (!currentBoardId) return
+    if (!removing) return
     
     setIsLoading(true)
     try {
-      const res = await fetch(`/api/boards/${currentBoardId}/tiles/${tileId}`, {
+      const res = await fetch(`/api/boards/${removing.id}/tiles/${tileId}`, {
         method: 'DELETE',
       })
 
@@ -238,9 +196,10 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
 
       toast({ message: 'Removed from board', type: 'success' })
       setIsOpen(false)
-      setShowRemoveConfirm(false)
-      onRemove?.()
-      router.refresh()
+      setRemoving(null)
+      setTileBoards(current => current.filter(board => board.id !== removing.id))
+      if (removing.id === currentBoardId && onRemove) onRemove()
+      else router.refresh()
     } catch (err) {
       toast({
         message: err instanceof Error ? err.message : 'Failed to remove',
@@ -265,9 +224,9 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
 
       toast({ message: 'Tile deleted', type: 'success' })
       setIsOpen(false)
-      setShowRemoveConfirm(false)
-      onRemove?.()
-      router.refresh()
+      setRemoving(null)
+      if (onRemove) onRemove()
+      else router.refresh()
     } catch (err) {
       toast({
         message: err instanceof Error ? err.message : 'Failed to delete',
@@ -278,15 +237,17 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     }
   }
 
-  const availableBoards = boards.filter(board =>
-    board.id !== currentBoardId && !tileBoards.some(existing => existing.id === board.id)
-  )
-  const isLastBoard = tileBoards.length <= 1
+  // The board page already verified ownership. Metadata should never shift the main menu.
+  const currentBoard = currentBoardId && boardName ? { id: currentBoardId, name: boardName } : null
+  function confirmRemoval(board: Board) {
+    // Late metadata must not move Delete under a pending Remove tap.
+    setRemoving({ ...board, isLastBoard: tileBoards.length === 1 && tileBoards[0].id === board.id })
+  }
 
   return (
     <div ref={menuRef} className="relative">
       <button
-        aria-label="Tile actions"
+        aria-label={onDetails ? 'More' : 'Tile actions'}
         aria-expanded={isOpen}
         onMouseEnter={preload}
         onClick={(e) => {
@@ -296,7 +257,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
           setIsOpen(!isOpen)
           setShowAddToBoard(false)
           setShowDetails(false)
-          setShowRemoveConfirm(false)
+          setRemoving(null)
           setShowSharePanel(false)
         }}
         className="p-3 md:p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
@@ -308,14 +269,20 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
         </svg>
       </button>
 
-      {isOpen && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
-          {showRemoveConfirm ? (
+      {isOpen && showAddToBoard && (
+        <BoardPicker tileId={tileId} memberIds={tileBoards.map(board => board.id)} loadingMemberships={isLoadingData}
+          close={saved => {
+            setShowAddToBoard(false)
+            if (saved) setIsOpen(false)
+          }} />
+      )}
+      {isOpen && !showAddToBoard && (
+        <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
+          {removing ? (
             <div className="p-3">
               <p className="text-sm text-gray-700 mb-3">
-                {isLastBoard
-                  ? 'This is the only board this tile is on. What would you like to do?'
-                  : 'Remove this tile from the board?'}
+                Remove this tile from <strong className="break-words">{removing.name}</strong>?
+                {removing.isLastBoard && ' It will stay in your Library.'}
               </p>
               <div className="flex flex-col gap-2">
                 <button
@@ -330,7 +297,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                   {isLoading && <Spinner className="w-3 h-3" />}
                   {isLoading ? 'Removing...' : 'Remove from board'}
                 </button>
-                {isLastBoard && (
+                {removing.isLastBoard && (
                   <button
                     onClick={(e) => {
                       e.preventDefault()
@@ -338,7 +305,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                       handleDeleteTile()
                     }}
                     disabled={isLoading}
-                    className="w-full px-3 py-1.5 text-sm bg-red-600 hover:bg-red-700 rounded text-white disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="w-full px-3 py-1.5 text-sm hover:bg-red-50 rounded text-red-600 disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {isLoading && <Spinner className="w-3 h-3" />}
                     {isLoading ? 'Deleting...' : 'Delete tile'}
@@ -348,16 +315,65 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                   onClick={(e) => {
                     e.preventDefault()
                     e.stopPropagation()
-                    setShowRemoveConfirm(false)
+                    setRemoving(null)
                   }}
-                  className="w-full px-3 py-1.5 text-xs text-gray-500 hover:text-gray-700"
+                  autoFocus
+                  className="w-full px-3 py-1.5 text-sm text-gray-500 hover:text-gray-700"
                 >
                   Cancel
                 </button>
               </div>
             </div>
-          ) : !showAddToBoard && !showDetails && !showSharePanel ? (
+          ) : !showDetails && !showSharePanel ? (
             <>
+              {currentBoard && (
+                <>
+                  <button type="button" className="flex w-full items-center text-sm text-red-600 hover:bg-red-50"
+                    onClick={event => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      confirmRemoval(currentBoard)
+                    }}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <circle cx="12" cy="12" r="9" /><path d="M8 12h8" />
+                    </svg>
+                    Remove from board
+                  </button>
+                  <hr />
+                </>
+              )}
+              <button
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  handleOpenDetails()
+                }}
+                className="w-full flex items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
+              >
+                <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 4h16v16H4zM4 10h16M10 10v10" />
+                </svg>
+                {onDetails ? 'Boards & file info' : 'Details & boards'}
+              </button>
+              {fullPageUrl && (
+                <Link href={fullPageUrl} className="flex items-center text-sm">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
+                    <path d="M13 4h7v7m0-7L10 14M9 5H4v15h15v-5" />
+                  </svg>
+                  View full page
+                </Link>
+              )}
+              {onDetails && (
+                <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
+                  setIsOpen(false)
+                  onDetails()
+                }}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M4 4h10M4 9h7M4 14h4M10 20l1-4 9-9 3 3-9 9z" />
+                  </svg>
+                  Edit details
+                </button>
+              )}
               {!personal && (
                 <button
                   onClick={(e) => {
@@ -376,94 +392,21 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                   )}
                 </button>
               )}
+              {imageUrl && <ImageActions key={imageUrl} src={imageUrl} close={() => setIsOpen(false)} />}
               <button
                 onClick={(e) => {
                   e.preventDefault()
                   e.stopPropagation()
                   handleOpenAddToBoard()
                 }}
-                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
+                className="w-full flex items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
               >
+                <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M12 5v14" />
+                </svg>
                 Add to board...
               </button>
-              <button
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  handleOpenDetails()
-                }}
-                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
-              >
-                Details & boards
-              </button>
-              {currentBoardId && (
-                <button
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    handleShowRemoveConfirm()
-                  }}
-                  disabled={isLoading}
-                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                >
-                  Remove from board
-                </button>
-              )}
             </>
-          ) : showAddToBoard ? (
-            <div className="max-h-72 flex flex-col">
-              <div className="flex items-center gap-2 px-3 py-2 border-b">
-                <button
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setShowAddToBoard(false)
-                    setBoardSearch('')
-                  }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <span className="text-xs font-medium text-gray-500">Add to board</span>
-              </div>
-              <div className="px-3 py-2 border-b">
-                <input
-                  type="text"
-                  placeholder="Search boards..."
-                  value={boardSearch}
-                  onChange={(e) => setBoardSearch(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full px-2 py-1 text-sm border border-gray-200 rounded focus:outline-none focus:border-teal-500"
-                  autoFocus
-                />
-              </div>
-              <div className="overflow-y-auto flex-1">
-                {isLoadingData ? (
-                  <div className="px-4 py-3 text-sm text-gray-500">Loading...</div>
-                ) : availableBoards.length === 0 ? (
-                  <div className="px-4 py-3 text-sm text-gray-500">No other boards</div>
-                ) : (
-                  availableBoards
-                    .filter((b) => b.name.toLowerCase().includes(boardSearch.toLowerCase()))
-                    .map((board) => (
-                      <button
-                        key={board.id}
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          handleAddToBoard(board.id)
-                        }}
-                        disabled={isLoading}
-                        className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                      >
-                        {board.name}
-                      </button>
-                    ))
-                )}
-              </div>
-            </div>
           ) : showSharePanel ? (
             <div className="p-3">
               <div className="flex items-center gap-2 mb-3">
@@ -473,7 +416,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     e.stopPropagation()
                     setShowSharePanel(false)
                   }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Back to tile actions" className="p-1 text-gray-400 hover:text-gray-600 rounded"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -520,6 +463,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                   <div className="flex gap-1">
                     <input
                       type="text"
+                      aria-label="Tile link"
                       readOnly
                       value={shareUrl}
                       onClick={(e) => e.stopPropagation()}
@@ -548,27 +492,27 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     e.stopPropagation()
                     setShowDetails(false)
                   }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Back to tile actions" className="p-1 text-gray-400 hover:text-gray-600 rounded"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
                 </button>
-                <span className="text-xs font-medium text-gray-500">Details</span>
+                <span className="text-xs font-medium text-gray-500">{onDetails ? 'Boards & file info' : 'Details'}</span>
               </div>
               <div className="px-4 py-2 space-y-2 text-xs">
-                <div>
+                {!onDetails && <div>
                   <span className="text-gray-500">Title:</span>{' '}
                   {tileDetails ? (
                     <span className="text-gray-900">{tileDetails.title || '—'}</span>
                   ) : (
                     <span className="inline-block w-20 h-3 bg-gray-200 rounded animate-pulse" />
                   )}
-                </div>
+                </div>}
                 <div>
                   <span className="text-gray-500">Dimensions:</span>{' '}
-                  {tileDetails ? (
-                    <span className="text-gray-900">{tileDetails.image.width} × {tileDetails.image.height}</span>
+                  {dimensions ? (
+                    <span className="text-gray-900">{dimensions.width} × {dimensions.height}</span>
                   ) : (
                     <span className="inline-block w-16 h-3 bg-gray-200 rounded animate-pulse" />
                   )}
@@ -581,7 +525,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     <span className="inline-block w-16 h-3 bg-gray-200 rounded animate-pulse" />
                   )}
                 </div>
-                {tileDetails?.source_url && (
+                {!onDetails && tileDetails?.source_url && (
                   <div className="truncate">
                     <span className="text-gray-500">Source:</span>{' '}
                     <a
@@ -598,16 +542,21 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                 <div className="pt-2 border-t">
                   <span className="text-gray-500">On boards:</span>
                   {tileBoards.length > 0 ? (
-                    <div className="mt-1 max-h-20 overflow-y-auto flex flex-wrap gap-1">
-                      {tileBoards.map((b) => (
-                        <a
-                          key={b.id}
-                          href={`/boards/${b.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-block px-2 py-0.5 bg-gray-100 text-gray-700 rounded-full text-xs hover:bg-gray-200 transition-colors"
-                        >
-                          {b.name}
-                        </a>
+                    <div className="mt-1">
+                      {tileBoards.map(board => (
+                        <div key={board.id} className="flex items-center gap-2">
+                          <a href={`/boards/${board.id}`} onClick={e => e.stopPropagation()}
+                            className="min-w-0 flex-1 py-3 break-words hover:underline">
+                            {board.name}
+                          </a>
+                          {board.owned && (
+                            <button type="button" aria-label={`Remove from board: ${board.name}`}
+                              disabled={isLoading} onClick={() => confirmRemoval(board)}
+                              className="min-h-11 px-2 text-red-600 rounded-lg hover:bg-red-50">
+                              Remove
+                            </button>
+                          )}
+                        </div>
                       ))}
                     </div>
                   ) : tileDetails ? (

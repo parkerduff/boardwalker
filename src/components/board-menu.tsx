@@ -1,5 +1,6 @@
 'use client'
 
+import { TitlePreference } from './gallery-preferences'
 import { BoardFields } from './board-fields'
 import { usePersonalLibrary } from './library-mode'
 
@@ -11,6 +12,7 @@ import { usePersonalLibrary } from './library-mode'
 
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { Sheet } from './ui/sheet'
 import { useToast } from './toast'
 import { BoardViewers } from './board-viewers'
 import { Spinner } from './ui/spinner'
@@ -35,6 +37,7 @@ export function BoardMenu({
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
+  const trigger = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   
   const [isOpen, setIsOpen] = useState(false)
@@ -55,13 +58,17 @@ export function BoardMenu({
   const [newLinkName, setNewLinkName] = useState('')
 
   useEffect(() => {
+    if (!isOpen || showEdit || showShare || showDelete) return
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         closeAll()
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeAll()
+      if (e.key === 'Escape') {
+        closeAll()
+        trigger.current?.focus()
+      }
     }
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
@@ -69,7 +76,7 @@ export function BoardMenu({
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [isOpen, showEdit, showShare, showDelete])
 
   const closeAll = () => {
     setIsOpen(false)
@@ -122,7 +129,7 @@ export function BoardMenu({
 
   const handleCreateShareLink = async (e: React.FormEvent) => {
     e.preventDefault()
-    setIsLoadingShare(true)
+    setIsSubmitting(true)
     try {
       const res = await fetch(`/api/boards/${boardId}/share-links`, {
         method: 'POST',
@@ -138,11 +145,12 @@ export function BoardMenu({
     } catch {
       toast({ message: 'Failed to create share link', type: 'error' })
     } finally {
-      setIsLoadingShare(false)
+      setIsSubmitting(false)
     }
   }
 
   const handleRevokeLink = async (linkId: string) => {
+    setIsSubmitting(true)
     try {
       const res = await fetch(`/api/boards/${boardId}/share-links/${linkId}`, {
         method: 'DELETE',
@@ -153,6 +161,8 @@ export function BoardMenu({
       fetchShareLinks()
     } catch {
       toast({ message: 'Failed to revoke link', type: 'error' })
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -183,9 +193,10 @@ export function BoardMenu({
   return (
     <div ref={menuRef} className="relative">
       <button
+        ref={trigger}
         onClick={() => setIsOpen(!isOpen)}
         className="max-md:size-11 max-md:grid max-md:place-items-center max-md:rounded-full max-md:text-zinc-900 p-2 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-        aria-label="Board options"
+        aria-label="Board options" aria-expanded={isOpen && !showEdit && !showShare && !showDelete}
       >
         <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
           <circle cx="6" cy="12" r="2" />
@@ -195,7 +206,8 @@ export function BoardMenu({
       </button>
 
       {isOpen && !showEdit && !showShare && !showDelete && (
-        <div className="absolute right-0 top-10 z-50 w-40 bg-white rounded-lg shadow-xl py-1 overflow-hidden">
+        <div className="tile-actions absolute right-0 top-12 z-50 max-h-[70dvh] overflow-auto">
+          <TitlePreference onSelect={closeAll} />
           <button
             onClick={() => {
               setVisibility(initialVisibility)
@@ -232,13 +244,8 @@ export function BoardMenu({
 
       {/* Edit Modal */}
       {showEdit && (
-        <div
-          className="sheet-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end md:items-center justify-center md:p-4"
-          onClick={closeAll}
-        >
+        <Sheet label="Edit board" returnFocus={trigger} onDismiss={isSubmitting ? undefined : closeAll}>
           <form
-            role="dialog"
-            aria-labelledby="edit-board-heading"
             onSubmit={handleEditSubmit}
             className="mobile-sheet w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl md:rounded-2xl bg-white shadow-xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-5"
             onClick={(e) => e.stopPropagation()}
@@ -273,16 +280,16 @@ export function BoardMenu({
               </p>
             )}
           </form>
-        </div>
+        </Sheet>
       )}
 
       {/* Share Modal */}
       {showShare && (
-        <div className="sheet-overlay fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+        <Sheet label="Share board" returnFocus={trigger} onDismiss={isSubmitting ? undefined : closeAll}>
           <div className="mobile-sheet bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h3 className="text-lg font-medium text-gray-900">Share board</h3>
-              <button aria-label="Close sharing" onClick={closeAll} className="text-gray-400 hover:text-gray-600">
+              <button aria-label="Close sharing" disabled={isSubmitting} onClick={closeAll} className="text-gray-400 hover:text-gray-600">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -300,7 +307,7 @@ export function BoardMenu({
                 )}
                 {initialVisibility !== 'link_shared' && (
                   <button onClick={() => handleCopyLink(window.location.origin + '/boards/' + boardId)}
-                    className="mt-3 rounded-md bg-teal-700 px-4 py-2 font-medium text-white">
+                    className="action action-primary">
                     Copy board URL
                   </button>
                 )}
@@ -314,8 +321,8 @@ export function BoardMenu({
                     <input
                       type="text"
                       value={newLinkUrl}
-                      readOnly
-                      className="flex-1 text-xs font-mono bg-white border rounded px-2 py-1"
+                      aria-label="Share link" readOnly
+                      className="min-w-0 min-h-11 flex-1 text-xs font-mono bg-white border rounded px-2 py-1"
                     />
                     <button
                       onClick={() => handleCopyLink(newLinkUrl)}
@@ -332,19 +339,20 @@ export function BoardMenu({
 
               {/* Create new link */}
               {initialVisibility === 'link_shared' && (
-                <form onSubmit={handleCreateShareLink} className="flex gap-2 mb-4">
+                <form onSubmit={handleCreateShareLink} className="flex max-sm:flex-col gap-2 mb-4">
                   <input
                     type="text"
                     value={newLinkName}
                     onChange={(e) => setNewLinkName(e.target.value)}
+                    aria-label="Link name"
                     placeholder="Link name (optional)"
                     maxLength={100}
-                    className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    className="min-w-0 min-h-11 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
                   />
                   <button
                     type="submit"
-                    disabled={isLoadingShare}
-                    className="rounded-md bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
+                    disabled={isLoadingShare || isSubmitting}
+                    className="action action-primary"
                   >
                     Create
                   </button>
@@ -359,7 +367,7 @@ export function BoardMenu({
               ) : (
                 <div className="space-y-2">
                   {shareLinks.filter(l => !l.revoked_at).map((link) => (
-                    <div key={link.id} className="flex items-center justify-between p-3 rounded-lg border border-gray-200 bg-gray-50">
+                    <div key={link.id} className="flex flex-wrap gap-2 items-center justify-between p-3 rounded-lg border [overflow-wrap:anywhere] border-gray-200 bg-gray-50">
                       <div>
                         <p className="text-sm font-medium text-gray-900">{link.name || 'Unnamed link'}</p>
                         <p className="text-xs text-gray-500">
@@ -369,8 +377,9 @@ export function BoardMenu({
                         </p>
                       </div>
                       <button
+                        disabled={isLoadingShare || isSubmitting}
                         onClick={() => handleRevokeLink(link.id)}
-                        className="text-sm text-red-600 hover:text-red-800"
+                        className="action action-danger"
                       >
                         Revoke
                       </button>
@@ -378,35 +387,35 @@ export function BoardMenu({
                   ))}
                 </div>
               )}
-              <BoardViewers boardId={boardId} active={initialVisibility === 'private'} />
+              <BoardViewers disabled={isSubmitting} onSaving={setIsSubmitting} boardId={boardId} active={initialVisibility === 'private'} />
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
 
       {/* Delete Confirmation */}
       {showDelete && (
-        <div className="sheet-overlay fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+        <Sheet label="Delete board" returnFocus={trigger} onDismiss={isSubmitting ? undefined : closeAll}>
           <div className="mobile-sheet bg-white rounded-lg shadow-xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-medium text-gray-900 mb-2">Delete Board</h3>
             <p className="text-sm text-gray-600 mb-4">
               Move &ldquo;{boardName}&rdquo; to Trash? You can restore it{personal ? ' from Trash' : ' for 30 days'}.
             </p>
             <div className="flex gap-2">
+              <button disabled={isSubmitting} onClick={closeAll} className="action action-secondary">
+                Cancel
+              </button>
               <button
                 onClick={handleDelete}
                 disabled={isSubmitting}
-                className="sheet-danger rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
+                className="action action-danger"
               >
                 {isSubmitting && <Spinner className="w-4 h-4" />}
                 {isSubmitting ? 'Deleting...' : 'Delete'}
               </button>
-              <button onClick={closeAll} className="rounded-md border border-gray-200 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">
-                Cancel
-              </button>
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   )

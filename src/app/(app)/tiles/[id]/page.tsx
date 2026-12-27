@@ -1,3 +1,4 @@
+import { imageFilter, imagePage, imageSort, libraryUrl } from '@/lib/library-filter'
 import { isPersonal } from '@/lib/personal'
 /**
  * Tile View Page
@@ -13,7 +14,8 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { db } from '@/lib/db/client'
 import { getOptionalSessionUser, NotFoundError, requireTileAccess } from '@/lib/auth'
-import { getTileSignedUrls } from '@/lib/services/tile-service'
+import { getTileMediaItems } from '@/lib/dto/tile-serializers'
+import { TilePhotos } from '@/components/tile-photos'
 import { TileDetailClient, TileNotesClient, TileSourceUrlClient } from '@/components/tile-detail-client'
 import { DeleteButton } from '@/components/delete-button'
 import { AddToBoardButton } from '@/components/add-to-board-button'
@@ -21,7 +23,7 @@ import { TileShareToggle } from '@/components/tile-share-toggle'
 
 interface PageProps {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string }>
+  searchParams: Promise<{ from?: string; photo?: string; filter?: string; sort?: string; page?: string }>
 }
 
 // Metadata and content must use the same request-scoped access decision.
@@ -52,20 +54,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function TileViewPage({ params, searchParams }: PageProps) {
-  const { id } = await params
-  const { from: fromBoardId } = await searchParams
+  const [{ id }, { from: fromBoardId, photo, filter, sort, page }] = await Promise.all([params, searchParams])
 
   const { user, tile, isOwner, visibleBoards, username } = await getTileForPage(id).catch((error) => {
     if (error instanceof NotFoundError) notFound()
     throw error
   })
 
-  // Get cached signed URLs
-  const signedUrls = await getTileSignedUrls(tile)
-  if (!signedUrls) {
-    notFound() // Image files missing
-  }
-  const displayUrl = signedUrls.display || signedUrls.original
+  const media = await getTileMediaItems(tile.id)
+  if (!media.length) notFound()
 
   // Check if we came from a specific board (only show if user has access).
   // Gated on `user`: anonymous viewers must never see a containing board's
@@ -80,119 +77,99 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
   }
 
   return (
-    <>
-      {/* Back link */}
-      <div className="mb-4">
-        {fromBoard ? (
-          <Link href={`/boards/${fromBoard.id}`} className="text-sm text-gray-500 hover:text-gray-900">
-            ← Back to {fromBoard.name}
-          </Link>
-        ) : (
-          <Link href="/dashboard" className="text-sm text-gray-500 hover:text-gray-900">
-            ← Dashboard
-          </Link>
-        )}
-      </div>
+    <article className="photo-page">
+      <header className="mb-3 flex items-center gap-3">
+        <Link href={fromBoard ? `/boards/${fromBoard.id}` : libraryUrl(imageFilter(filter), imageSort(sort), imagePage(page))}
+          className="flex items-center gap-2 min-w-0 min-h-11 font-medium text-sm">
+          <svg aria-hidden="true" className="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="truncate">{fromBoard?.name ?? 'Library'}</span>
+        </Link>
+      </header>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
+        <TilePhotos media={media} initialId={photo ?? tile.cover_media_id} title={tile.title} />
+        <section className="min-w-0 space-y-4">
+          {/* Title & Caption - Inline Editable */}
+          <TileDetailClient
+            tileId={tile.id}
+            title={tile.title}
+            caption={tile.caption}
+            notes={isOwner ? tile.notes : null}
+            isOwner={isOwner}
+          />
 
-      <div className="max-w-4xl">
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-          {/* Image */}
-          <div className="relative bg-gray-100">
-            <img
-              src={displayUrl}
-              alt={tile.title || 'Tile image'}
-              className="w-full h-auto max-h-[70vh] object-contain"
-              width={tile.cover_media?.asset.width ?? undefined}
-              height={tile.cover_media?.asset.height ?? undefined}
-            />
-          </div>
+          {/* Source URL - Inline Editable for owners */}
+          <TileSourceUrlClient
+            tileId={tile.id}
+            sourceUrl={tile.source_url}
+            isOwner={isOwner}
+          />
 
-          {/* Metadata */}
-          <div className="p-6 space-y-4">
-            {/* Title & Caption - Inline Editable */}
-            <TileDetailClient
+          {/* Notes (owner only) - Inline Editable */}
+          <TileNotesClient
+            tileId={tile.id}
+            notes={isOwner ? tile.notes : null}
+            isOwner={isOwner}
+          />
+
+          {/* Share toggle (owner only) */}
+          {isOwner && !isPersonal && (
+            <TileShareToggle
               tileId={tile.id}
-              title={tile.title}
-              caption={tile.caption}
-              notes={isOwner ? tile.notes : null}
-              isOwner={isOwner}
+              initialVisibility={tile.visibility === 'public' ? 'public' : 'private'}
             />
+          )}
 
-            {/* Source URL - Inline Editable for owners */}
-            <TileSourceUrlClient
-              tileId={tile.id}
-              sourceUrl={tile.source_url}
-              isOwner={isOwner}
-            />
-
-            {/* Notes (owner only) - Inline Editable */}
-            <TileNotesClient
-              tileId={tile.id}
-              notes={isOwner ? tile.notes : null}
-              isOwner={isOwner}
-            />
-
-            {/* Share toggle (owner only) */}
-            {isOwner && !isPersonal && (
-              <TileShareToggle
-                tileId={tile.id}
-                initialVisibility={tile.visibility === 'public' ? 'public' : 'private'}
-              />
-            )}
-
-            {/* Boards — hidden for anonymous viewers per spec: the
-                "Appears on" list must be omitted entirely so no board
-                metadata (names, count, existence) leaks. Authenticated
-                non-owners still see only boards they can access. */}
-            {user && (
-              <div className="border-t pt-4 mt-4">
-                <h3 className="text-sm font-medium text-gray-500 mb-2">
-                  {visibleBoards.length > 0
-                    ? `On ${visibleBoards.length === 1 ? 'board' : 'boards'}`
-                    : 'On boards'}
-                </h3>
-                <div className="flex flex-wrap items-center gap-2">
-                  {isOwner && (
-                    <AddToBoardButton
-                      tileId={tile.id}
-                      excludeBoardIds={visibleBoards.map(b => b.id)}
-                    />
-                  )}
-                  {visibleBoards.map((board) => (
-                    <Link
-                      key={board.id}
-                      href={`/boards/${board.id}`}
-                      className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-gray-100 text-gray-700 hover:bg-gray-200"
-                    >
-                      {board.name}
-                    </Link>
-                  ))}
-                </div>
+          {/* Boards — hidden for anonymous viewers per spec: the
+              "Appears on" list must be omitted entirely so no board
+              metadata (names, count, existence) leaks. Authenticated
+              non-owners still see only boards they can access. */}
+          {user && (
+            <div className="border-t pt-4 mt-4">
+              <h3 className="text-sm font-medium text-gray-500 mb-2">
+                {visibleBoards.length > 0
+                  ? `On ${visibleBoards.length === 1 ? 'board' : 'boards'}`
+                  : 'On boards'}
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                {isOwner && (
+                  <AddToBoardButton
+                    tileId={tile.id}
+                    excludeBoardIds={visibleBoards.map(b => b.id)}
+                  />
+                )}
+                {visibleBoards.map((board) => (
+                  <Link
+                    key={board.id}
+                    href={`/boards/${board.id}`}
+                    className="inline-flex items-center min-h-11 max-w-full break-all px-4 rounded-full text-sm font-medium bg-stone-100 hover:bg-stone-200"
+                  >
+                    {board.name}
+                  </Link>
+                ))}
               </div>
-            )}
-
-            {/* Metadata info */}
-            <div className="border-t pt-4 mt-4 text-sm text-gray-500">
-              <p>Dimensions: {tile.cover_media?.asset.width ?? '?'} × {tile.cover_media?.asset.height ?? '?'}</p>
-              <p>Added: {tile.created_at.toLocaleDateString()}</p>
-              {username && (
-                <p>Owner: @{username}</p>
-              )}
             </div>
+          )}
 
-            {/* Delete button (owner only) */}
-            {isOwner && (
-              <div className="border-t pt-4 mt-4">
-                <DeleteButton
-                  type="tile"
-                  id={tile.id}
-                  name={tile.title || 'this tile'}
-                />
-              </div>
-            )}
-          </div>
-        </div>
+          <dl className="border-t pt-4 grid grid-cols-[auto_1fr] gap-2 text-sm text-stone-600">
+            <dt>Added</dt>
+            <dd className="text-right">{tile.created_at.toLocaleDateString(undefined, { dateStyle: 'medium' })}</dd>
+            {username && <><dt>Owner</dt><dd className="text-right break-all">@{username}</dd></>}
+          </dl>
+
+          {/* Delete button (owner only) */}
+          {isOwner && (
+            <div className="border-t pt-4 mt-4">
+              <DeleteButton
+                type="tile"
+                id={tile.id}
+                name={tile.title || 'this tile'}
+              />
+            </div>
+          )}
+        </section>
       </div>
-    </>
+    </article>
   )
 }

@@ -4,10 +4,13 @@
  * Tile Lightbox Component
  * 
  * Image viewer for viewing tiles without leaving the board.
- * Supports keyboard navigation (left/right arrows, Escape to close).
+ * Supports keyboard navigation (left/right for photos, up/down for tiles).
  */
 
+import { PhotoActionsDialog } from './image-actions'
 import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
+import { useViewerSwipe } from './use-viewer-swipe'
+import { destination } from './gallery-navigation'
 import { ToastProvider } from './toast'
 import { BoardCoverButton } from './board-cover-button'
 import { TileMenu } from './tile-menu'
@@ -45,10 +48,12 @@ interface Tile {
 interface TileLightboxProps {
   tiles: Tile[]
   currentIndex: number
-  boardId: string
+  boardName?: string
+  boardId?: string
   isOwner: boolean
   onClose: () => void
   onNavigate: (index: number) => void
+  onRemove: () => void
   basePath?: string
 }
 
@@ -56,10 +61,9 @@ interface LightboxImageProps {
   src: string
   alt: string
   preview: string | null
-  neighbors: (string | null | undefined)[]
 }
 
-function LightboxImage({ src, alt, preview, neighbors }: LightboxImageProps) {
+function LightboxImage({ src, alt, preview }: LightboxImageProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
 
   // Cached images can finish before React attaches the load handler.
@@ -68,17 +72,6 @@ function LightboxImage({ src, alt, preview, neighbors }: LightboxImageProps) {
       setStatus(image.naturalWidth > 0 ? 'loaded' : 'error')
     }
   }, [])
-
-  const [previous, next] = neighbors
-  useEffect(() => {
-    if (status !== 'loaded') return
-    for (const url of [previous, next]) {
-      if (!url || url === src) continue
-      const image = new Image()
-      image.fetchPriority = 'low'
-      image.src = url
-    }
-  }, [status, previous, next, src])
 
   if (status === 'error') {
     return <span className="text-sm text-white">Image unavailable</span>
@@ -91,14 +84,18 @@ function LightboxImage({ src, alt, preview, neighbors }: LightboxImageProps) {
       )}
       {status === 'loading' && (!preview || preview === src) && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
+          <div className="motion-safe:animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
         </div>
       )}
       <img
+        data-active-photo={status === 'loaded' || undefined}
+        onContextMenu={event => {
+          if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault()
+        }}
         ref={checkImage}
         src={src}
         alt={alt}
-        className={`relative size-full object-contain motion-safe:transition-opacity ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+        className={`relative size-full object-contain ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
         onLoad={() => setStatus('loaded')}
         onError={() => setStatus('error')}
       />
@@ -116,147 +113,126 @@ function getSource(value: string | null) {
   }
 }
 
-function animateFromGrid(stage: HTMLElement, tileId: string, closing = false) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const card = document.querySelector(`[data-tile-id="${CSS.escape(tileId)}"]`)
-  if (!card) return
-  const from = card.getBoundingClientRect()
-  if (from.bottom <= 0 || from.top >= window.innerHeight) return
-  const to = stage.getBoundingClientRect()
-  const x = from.left + from.width / 2 - to.left - to.width / 2
-  const y = from.top + from.height / 2 - to.top - to.height / 2
-  const scale = Math.min(from.width / to.width, from.height / to.height)
-  return stage.animate(
-    [{ transform: `translate(${x}px, ${y}px) scale(${scale})` }, { transform: 'none' }],
-    {
-      duration: closing ? 140 : 190,
-      easing: closing ? 'ease-in' : 'ease-out',
-      direction: closing ? 'reverse' : 'normal',
-      fill: closing ? 'forwards' : 'none',
-    }
-  )
-}
-
 export function TileLightbox({
   tiles,
   currentIndex,
+  boardName,
   boardId,
   isOwner,
   onClose: dismiss,
   onNavigate,
+  onRemove,
   basePath,
 }: TileLightboxProps) {
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
   const current = tiles[currentIndex]
   const [titles, setTitles] = useState<Record<string, string | null>>({})
-  const tile = current.id in titles ? { ...current, title: titles[current.id] } : current
+  const [captions, setCaptions] = useState<Record<string, string | null>>({})
+  const tile = {
+    ...current,
+    title: current.id in titles ? titles[current.id] : current.title,
+    caption: current.id in captions ? captions[current.id] : current.caption,
+  }
+
+  function caption(item: Tile) {
+    const text = (item.id in captions ? captions[item.id] : item.caption)?.trim()
+      || (item.id in titles ? titles[item.id] : item.title)
+    return text && <span className="viewer-caption hidden">{text}</span>
+  }
   const [showDetails, setShowDetails] = useState(false)
+  const done = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const stage = useRef<HTMLDivElement>(null)
   const openingTile = useRef(tile.id)
   const closing = useRef(false)
   const source = getSource(tile.sourceUrl)
 
   useLayoutEffect(() => {
     const modal = dialog.current
+    const opener = document.querySelector<HTMLElement>(`[data-tile-id="${CSS.escape(openingTile.current)}"]`)
+    const scrollY = window.scrollY
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const viewport = window.visualViewport
+    const syncZoom = () => modal?.toggleAttribute('data-zoomed', (viewport?.scale ?? 1) > 1.01)
+    syncZoom()
+    viewport?.addEventListener('resize', syncZoom)
     modal?.showModal()
-    if (stage.current) animateFromGrid(stage.current, openingTile.current)
-    return () => modal?.close()
+    done.current?.focus({ preventScroll: true })
+    return () => {
+      viewport?.removeEventListener('resize', syncZoom)
+      modal?.close()
+      document.body.style.overflow = overflow
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true })
+        window.scrollTo(0, scrollY)
+      }
+    }
   }, [])
 
   const onClose = useCallback(() => {
     if (closing.current) return
     closing.current = true
-    const animation = stage.current && animateFromGrid(stage.current, tile.id, true)
-    if (animation) {
-      animation.onfinish = dismiss
-    } else {
-      dismiss()
-    }
-  }, [dismiss, tile.id])
+    dismiss()
+  }, [dismiss])
 
   // Carousel state for multi-media tiles. Lazy-loaded when the lightbox
   // is opened on a tile whose mediaCount > 1.
-  const [media, setMedia] = useState<MediaItem[] | null>(null)
-  const [mediaIndex, setMediaIndex] = useState(0)
-  const mediaFetchTokenRef = useRef(0)
+  const [albums, setAlbums] = useState<Record<string, MediaItem[]>>({})
+  const [positions, setPositions] = useState<Record<string, number>>({})
+  const media = albums[tile.id]
+  const mediaIndex = positions[tile.id] ?? 0
 
-  const hasPrev = currentIndex > 0
-  const hasNext = currentIndex < tiles.length - 1
-  const isCarousel = (media?.length ?? 0) > 1
-  const hasMediaPrev = isCarousel && mediaIndex > 0
-  const hasMediaNext = isCarousel && mediaIndex < (media?.length ?? 0) - 1
-
-  const goToPrev = useCallback(() => {
-    if (hasPrev) {
-      onNavigate(currentIndex - 1)
-    }
-  }, [hasPrev, currentIndex, onNavigate])
-
-  const goToNext = useCallback(() => {
-    if (hasNext) {
-      onNavigate(currentIndex + 1)
-    }
-  }, [hasNext, currentIndex, onNavigate])
-
-  const goToMediaPrev = useCallback(() => {
-    setMediaIndex((i) => Math.max(0, i - 1))
-  }, [])
-
-  const goToMediaNext = useCallback(() => {
-    setMediaIndex((i) => i + 1)
-  }, [])
-
-  const swipeStart = useRef<React.Touch | null>(null)
-
-  // Leave vertical scrolling, pinch zoom and all menu gestures to the browser.
-  function finishSwipe(event: React.TouchEvent) {
-    const start = swipeStart.current
-    swipeStart.current = null
-    if (!start || event.touches.length) return
-    const end = event.changedTouches[0]
-    const dx = end.clientX - start.clientX
-    const dy = end.clientY - start.clientY
-    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    if (dx < 0) goToNext()
-    else goToPrev()
+  function selectPhoto(index: number) {
+    const selected = media?.[index]
+    if (!selected) return
+    setPositions(previous => ({ ...previous, [tile.id]: index }))
+    const url = new URL(window.location.href)
+    url.searchParams.set('photo', selected.id)
+    window.history.replaceState({ fromGrid: window.history.state?.fromGrid }, '', url)
   }
 
-  // Keyboard navigation
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === 'ArrowLeft') {
-        goToPrev()
-      } else if (e.key === 'ArrowRight') {
-        goToNext()
-      }
+  function move(key: string) {
+    const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
+    if (!next || closing.current) return false
+    if (next.photo !== undefined) selectPhoto(next.photo)
+    else onNavigate(next.tile)
+    return true
+  }
+
+  const position = `${tile.id}:${mediaIndex}`
+  const [heldPhoto, setHeldPhoto] = useState<string | null>(null)
+  const { strip, progress, handlers } = useViewerSwipe(position, move, () => setHeldPhoto(position))
+
+  function neighbor(edge: string, key: string, transform: string) {
+    const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
+    if (!next) return null
+    const other = next.tile !== undefined ? tiles[next.tile] : tile
+    const photo = albums[other.id]?.[next.photo ?? positions[other.id] ?? 0]
+    const src = photo?.displayUrl || photo?.thumbnailUrl || other.displayUrl || other.thumbnailUrl
+    return (
+      <div data-slide={edge} aria-hidden="true" className="viewer-slide absolute inset-0" style={{ transform }}>
+        {src && <img src={src} fetchPriority="low" alt="" className="size-full object-contain" />}
+        {caption(other)}
+      </div>
+    )
+  }
+  const backToPhoto = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    if (showDetails) backToPhoto.current?.focus({ preventScroll: true })
+  }, [showDetails])
+
+  useLayoutEffect(() => {
+    if (!dialog.current?.contains(document.activeElement) || document.activeElement?.matches(':disabled')) {
+      done.current?.focus({ preventScroll: true })
     }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [goToPrev, goToNext])
-
-  // Prevent body scroll when lightbox is open
-  useEffect(() => {
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [])
-
-  // Reset carousel state when tile changes
-  useEffect(() => {
-    setMediaIndex(0)
-    setMedia(null)
-  }, [tile.id])
+  }, [tile.id, mediaIndex])
 
   // Lazy-fetch full media for multi-media tiles. Single-media tiles skip
   // the fetch entirely so the lightbox stays cheap for typical use.
   useEffect(() => {
-    if ((tile.mediaCount ?? 1) <= 1) return
+    if (media || (tile.mediaCount ?? 1) <= 1) return
 
-    const token = ++mediaFetchTokenRef.current
     const controller = new AbortController()
 
     // When rendered inside a shared board (/b/<token>), pass the token so
@@ -271,7 +247,7 @@ export function TileLightbox({
     fetch(url, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
-        if (token !== mediaFetchTokenRef.current) return
+        if (controller.signal.aborted) return
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const detail = (body?.data as any) ?? null
         if (!detail || !Array.isArray(detail.media)) return
@@ -288,7 +264,10 @@ export function TileLightbox({
             animated: !!m.animated,
           })
         )
-        setMedia(items)
+        const photo = new URLSearchParams(window.location.search).get('photo')
+        const index = items.findIndex(item => item.id === photo)
+        if (index >= 0) setPositions(previous => ({ ...previous, [tile.id]: index }))
+        setAlbums(previous => ({ ...previous, [tile.id]: items }))
       })
       .catch(() => {
         // Network/abort errors fall back to single-cover view; nothing
@@ -296,7 +275,7 @@ export function TileLightbox({
       })
 
     return () => controller.abort()
-  }, [tile.id, tile.mediaCount, effectiveBasePath])
+  }, [tile.id, tile.mediaCount, effectiveBasePath, media])
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
@@ -310,175 +289,157 @@ export function TileLightbox({
     ? activeMedia.displayUrl || activeMedia.originalUrl || activeMedia.thumbnailUrl
     : tile.displayUrl || tile.thumbnailUrl
 
+  const fullPageParams = new URLSearchParams(boardId ? '' : effectiveBasePath.split('?')[1])
+  if (boardId) fullPageParams.set('from', boardId)
+  if (activeMedia) fullPageParams.set('photo', activeMedia.id)
+  const fullPageUrl = `/tiles/${tile.id}${fullPageParams.size ? '?' + fullPageParams : ''}`
   const totalMedia = media?.length ?? tile.mediaCount ?? 1
   const showCarouselUI = totalMedia > 1
+  const first = Math.max(0, Math.min(mediaIndex - 1, totalMedia - 3))
+
+  function arrow(key: string, label: string, testId: string, angle: number) {
+    return (
+      <button aria-label={label} data-testid={testId} onClick={() => move(key)}
+        className="viewer-control size-11" disabled={!destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" style={{ transform: `rotate(${angle}deg)` }}>
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    )
+  }
 
   return (
     <dialog
       ref={dialog}
+      onKeyDown={event => {
+        if (heldPhoto === position) return
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if ((event.target as Element).closest('input, textarea, select, [contenteditable], #tile-details')) return
+        if (dialog.current?.querySelector('[data-tile-menu] [aria-expanded=true]')) return
+        if (event.key.startsWith('Arrow')) {
+          event.preventDefault()
+          move(event.key)
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
       }}
-      className="fixed inset-0 m-0 size-full max-w-none max-h-none bg-black md:bg-stone-950/95 backdrop:bg-transparent open:flex items-center justify-center"
+      className="viewer fixed inset-0 m-0 size-full max-w-none max-h-none backdrop:bg-transparent open:flex items-center justify-center"
       onClick={handleBackdropClick}
       aria-modal="true"
       aria-label={tile.title || 'Tile detail'}
     >
       {/* A modal sits above the document's toast container. */}
       <ToastProvider>
-        {/* Top bar - outside content on desktop */}
-        <div className="absolute top-4 left-4 right-4 z-10 hidden md:flex items-center justify-between pointer-events-none">
-          <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full">
-            {currentIndex + 1} / {tiles.length}
-          </span>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors pointer-events-auto"
-            aria-label="Close"
-            data-testid="lightbox-close-btn"
-          >
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Navigation arrows */}
-        {hasPrev && (
-          <button
-            onClick={goToPrev}
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
-            aria-label="Previous tile"
-            data-testid="lightbox-prev-btn"
-          >
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
+        {heldPhoto === position && imageUrl && (
+          <PhotoActionsDialog key={imageUrl} src={imageUrl} close={() => setHeldPhoto(null)} />
         )}
+        <div className="viewer-content" onClick={event => event.stopPropagation()}>
+          <div
+            {...handlers}
+            className="viewer-stage touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden">
+            <div className="viewer-count hidden" aria-hidden="true">
+              {currentIndex + 1}<span />{tiles.length}
+            </div>
+            {showCarouselUI && (
+              <div ref={progress} key={tile.id} aria-hidden="true" className="viewer-progress hidden"
+                style={{ columnGap: `min(5px, ${25 / totalMedia}%)` }}>
+                {Array.from({ length: totalMedia }, (_, index) => (
+                  <span key={index} data-offset={index - mediaIndex} />
+                ))}
+              </div>
+            )}
+            <div ref={strip} className="viewer-slide relative size-full flex items-center justify-center">
+              {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
+              {neighbor('down', 'ArrowDown', 'translateY(100%)')}
+              {neighbor('left', 'ArrowLeft', 'translateX(-100%)')}
+              {neighbor('right', 'ArrowRight', 'translateX(100%)')}
+              {imageUrl ? (
+                <LightboxImage
+                  key={imageUrl}
+                  src={imageUrl}
+                  alt={tile.title || ''}
+                  preview={activeMedia?.thumbnailUrl ?? tile.thumbnailUrl}
+                />
+              ) : (
+                <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
+                  <span className="text-[--color-text-faint]">No image</span>
+                </div>
+              )}
+              {caption(tile)}
+            </div>
+          </div>
 
-        {hasNext && (
-          <button
-            onClick={goToNext}
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
-            aria-label="Next tile"
-            data-testid="lightbox-next-btn"
-          >
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-        )}
-
-        {/* Content */}
-        <div
-          className="relative w-full md:w-[calc(100%-10rem)] h-[calc(100dvh-7rem)] md:h-[82dvh] max-w-[1600px] flex flex-col md:flex-row"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Image */}
-          <div ref={stage}
-            onTouchStart={(event) => {
-              const control = (event.target as Element).closest('button, a, input, [data-tile-menu]')
-              swipeStart.current = !control && event.touches.length === 1 ? event.touches[0] : null
-            }}
-            onTouchCancel={() => { swipeStart.current = null }}
-            onTouchEnd={finishSwipe}
-            className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
-            {/* Mobile top bar */}
-            <div className="absolute -top-11 left-3 right-3 z-10 flex items-center md:hidden pointer-events-none">
-              <span className="absolute left-1/2 -translate-x-1/2 text-sm text-white/80 font-medium tabular-nums">
-                {currentIndex + 1} / {tiles.length}
-              </span>
-              <button
-                onClick={onClose}
-                className="p-2 rounded-full bg-white/15 text-white hover:bg-black/70 transition-colors pointer-events-auto"
-                aria-label="Close"
-              >
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          <footer className="viewer-tools relative text-white text-sm tabular-nums">
+            <div className="viewer-heading flex items-center gap-2">
+              <div className="viewer-label min-w-0 flex-1">
+                <h2 className="text-center truncate text-base font-semibold">{tile.title}</h2>
+              </div>
+              <div data-tile-menu>
+                {isOwner ? (
+                  <TileMenu photoSize={activeMedia} fullPageUrl={fullPageUrl} onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
+                ) : (
+                  <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
+                )}
+              </div>
+            </div>
+            <span className="sr-only">Swipe sideways for photos, up for the next tile, down for the previous tile.</span>
+            <span className="sr-only" role="status">
+              {tile.title} Tile {currentIndex + 1} of {tiles.length}. Photo {mediaIndex + 1} of {totalMedia}.
+            </span>
+            {showCarouselUI && (
+              <div {...handlers} className="viewer-strip touch-pinch-zoom select-none">
+                <div className="flex justify-center items-center gap-2">
+                  {arrow('ArrowLeft', 'Previous photo', 'lightbox-media-prev-btn', 180)}
+                  {media?.slice(first, first + 3).map((item, i) => (
+                    <button key={item.id} data-thumbnail aria-label={`Photo ${first + i + 1}`}
+                      aria-current={mediaIndex === first + i || undefined} onClick={() => selectPhoto(first + i)}
+                      className="size-11 p-0.5 rounded-lg border-2 border-transparent aria-current:border-white">
+                      <img src={item.thumbnailUrl} alt="" className="size-full object-cover rounded" />
+                    </button>
+                  ))}
+                  {arrow('ArrowRight', 'Next photo', 'lightbox-media-next-btn', 0)}
+                </div>
+                <div className="text-center text-xs mt-1 text-stone-200" data-testid="lightbox-media-indicator">
+                  Photo {mediaIndex + 1} of {totalMedia}
+                </div>
+              </div>
+            )}
+            <div className="viewer-navigation flex flex-wrap gap-1 items-center justify-between">
+              <span>Tile {currentIndex + 1} of {tiles.length}</span>
+              <div className="viewer-pair flex">
+                {arrow('ArrowUp', 'Previous tile', 'lightbox-prev-btn', -90)}
+                {arrow('ArrowDown', 'Next tile', 'lightbox-next-btn', 90)}
+              </div>
+              <button ref={done} aria-label="Close" onClick={onClose} className="viewer-control viewer-done h-11 px-4 font-semibold" data-testid="lightbox-close-btn">
+                <span>Close</span>
+                <svg className="hidden" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+                  <path strokeLinecap="round" strokeWidth="1.5" d="M5 5l14 14M19 5 5 19" />
                 </svg>
               </button>
             </div>
-            {imageUrl ? (
-              <LightboxImage
-                key={imageUrl}
-                src={imageUrl}
-                alt={tile.title || ''}
-                preview={activeMedia?.thumbnailUrl ?? tile.thumbnailUrl}
-                neighbors={[tiles[currentIndex - 1]?.displayUrl, tiles[currentIndex + 1]?.displayUrl]}
-              />
-            ) : (
-              <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
-                <span className="text-[--color-text-faint]">No image</span>
-              </div>
-            )}
-
-            {/* Carousel intra-tile controls (multi-media tiles only) */}
-            {showCarouselUI && (
-              <>
-                {hasMediaPrev && (
-                  <button
-                    onClick={goToMediaPrev}
-                    className="absolute left-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
-                    aria-label="Previous image"
-                    data-testid="lightbox-media-prev-btn"
-                  >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                    </svg>
-                  </button>
-                )}
-                {hasMediaNext && (
-                  <button
-                    onClick={goToMediaNext}
-                    className="absolute right-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
-                    aria-label="Next image"
-                    data-testid="lightbox-media-next-btn"
-                  >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                )}
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/60 text-white text-xs font-medium" data-testid="lightbox-media-indicator">
-                  {mediaIndex + 1} / {totalMedia}
-                </div>
-              </>
-            )}
-            {/* Menu on image - mobile only */}
-            <div data-tile-menu className="absolute -top-11 right-3 z-30 md:hidden">
-              {isOwner ? (
-                <TileMenu key={tile.id} tileId={tile.id} currentBoardId={boardId} />
-              ) : (
-                <TileViewerMenu key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
-              )}
-            </div>
-          </div>
-
-          <div className="absolute top-full left-0 right-0 flex items-center justify-center gap-4 px-3 h-14 md:h-[9dvh] text-white">
-            {tile.title && <h2 className="truncate font-medium">{tile.title}</h2>}
-            {source && (
-              <a className="truncate text-sm text-stone-300 hover:underline" href={source.href} target="_blank" rel="noreferrer">
-                {source.hostname} ↗
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowDetails(!showDetails)}
-              aria-expanded={showDetails}
-              aria-controls="tile-details"
-              className="shrink-0 rounded-full px-4 py-2 bg-white/10 hover:bg-white/20 text-sm"
-            >
-              {showDetails ? 'Hide details' : 'Details'}
-            </button>
-          </div>
+          </footer>
 
           <div
             id="tile-details"
             key={tile.id}
-            className={`${showDetails ? 'flex' : 'hidden'} relative z-20 w-full max-h-[45dvh] md:z-auto md:max-h-full md:w-80 md:ml-5 p-6 max-md:rounded-3xl rounded-xl bg-bg flex-col overflow-y-auto`}
+            aria-label={isOwner ? 'Edit details' : 'Photo details'}
+            role="region"
+            className={`${showDetails ? 'flex' : 'hidden'} viewer-details flex-col overflow-y-auto overscroll-contain`}
           >
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold">{isOwner ? 'Edit details' : 'Photo details'}</h2>
+              <button ref={backToPhoto} className="min-h-11 self-start text-sm font-medium" onClick={() => {
+              setShowDetails(false)
+              done.current?.focus()
+              }}>Back to photo</button>
+            </div>
+            {source && (
+              <a className="break-all text-sm mb-3 text-teal-800 hover:underline" href={source.href} target="_blank" rel="noreferrer">
+                {source.hostname} ↗
+              </a>
+            )}
             {/* Header with menu */}
             <div className="flex items-start gap-2 mb-4">
               <div className="flex-1 min-w-0">
@@ -497,14 +458,6 @@ export function TileLightbox({
                   </h2>
                 ) : null}
               </div>
-              {/* Menu in text panel - desktop only */}
-              <div className="shrink-0 hidden md:block">
-                {isOwner ? (
-                  <TileMenu key={tile.id} tileId={tile.id} currentBoardId={boardId} />
-                ) : (
-                  <TileViewerMenu key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
-                )}
-              </div>
             </div>
 
             {/* Caption */}
@@ -513,6 +466,7 @@ export function TileLightbox({
                 <InlineEditable
                   tileId={tile.id}
                   field="caption"
+                  onSave={caption => setCaptions(previous => ({ ...previous, [tile.id]: caption }))}
                   value={tile.caption}
                   placeholder="Add a caption..."
                   multiline
@@ -540,13 +494,13 @@ export function TileLightbox({
               </div>
             )}
 
-            <div className="mt-auto" />
-            {isOwner && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
+
+            {isOwner && boardId && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
 
             {/* View full page link - only show for owners (shared board visitors can't access tile pages) */}
             {isOwner && (
               <a
-                href={`/tiles/${tile.id}?from=${boardId}`}
+                href={fullPageUrl}
                 className="mt-4 text-sm text-[--color-accent] hover:text-[--color-accent-hover] transition-colors"
                 data-testid="lightbox-fullpage-link"
               >
