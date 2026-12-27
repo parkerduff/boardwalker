@@ -45,13 +45,13 @@ export function AddMenu({ boards }: AddMenuProps) {
 
   return (
     <>
-      {boards.length > 0 && (
-        <button aria-label="Add photo" className="dock-picker mobile-toolbar md:hidden" onClick={() => picker.open()}>
-          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-            <path d="M12 4v16M4 12h16" />
-          </svg>
-        </button>
-      )}
+      <button aria-label={boards.length ? 'Add photo' : 'Create your first board'}
+        className="dock-picker mobile-toolbar md:hidden"
+        onClick={() => boards.length ? picker.open() : setShowBoardModal(true)}>
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M12 4v16M4 12h16" />
+        </svg>
+      </button>
       <div className="relative" ref={menuRef}>
         <button
           ref={trigger}

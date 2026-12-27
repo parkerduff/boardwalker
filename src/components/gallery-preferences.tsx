@@ -1,47 +1,25 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
-
-const Preferences = createContext({ titles: false, toggle: () => {} })
-const key = 'boardwalker:titles'
-
-export function GalleryPreferences({ children }: { children: React.ReactNode }) {
-  const [titles, setTitles] = useState(false)
-  useEffect(() => {
-    try {
-      setTitles(localStorage.getItem(key) === 'true')
-    } catch {
-      // Browser storage is optional.
-    }
-  }, [])
-
+export function TitlePreference({ onSelect }: { onSelect: () => void }) {
   function toggle() {
-    document.documentElement.toggleAttribute('data-titles', !titles)
-    setTitles(!titles)
+    const titles = document.documentElement.toggleAttribute('data-titles')
     try {
-      localStorage.setItem(key, String(!titles))
+      localStorage.setItem('boardwalker:titles', String(titles))
     } catch {
-      // Keep the preference in memory for this session.
+      // The document preference still works without storage.
     }
+    onSelect()
   }
 
-  return <Preferences.Provider value={{ titles, toggle }}>{children}</Preferences.Provider>
-}
-
-export function useGalleryTitles() {
-  return useContext(Preferences)
-}
-
-export function TitlePreference({ onSelect }: { onSelect: () => void }) {
-  const { titles, toggle } = useGalleryTitles()
   return (
     <button
       type="button"
       className="flex items-center text-sm text-gray-700 w-full hover:bg-gray-100"
-      onClick={() => { toggle(); onSelect() }}
+      onClick={toggle}
     >
       <span aria-hidden="true" className="text-base">Aa</span>
-      {titles ? 'Hide titles' : 'Show titles'}
+      <span className="gallery-title">Hide titles</span>
+      <span className="show-titles">Show titles</span>
     </button>
   )
 }

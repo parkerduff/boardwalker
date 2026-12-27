@@ -174,6 +174,12 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
     onClose()
   }, [onClose, urlQuery])
 
+  function selectResult(event: { preventDefault: () => void }, href: string) {
+    event.preventDefault()
+    navigate(() => router.push(href))
+    handleSelect()
+  }
+
   const dismissSearch = useCallback(() => {
     setIsOpen(false)
     setQuery(urlQuery)
@@ -248,6 +254,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
 
   return (
     <div ref={containerRef} aria-busy={pending} role="search" aria-label="Search boards and tiles" tabIndex={-1} onKeyDown={handleMobileKeys} className="aria-busy:opacity-65 outline-none relative w-full max-w-xl flex items-center">
+      {pending && <span role="status" className="sr-only">Opening results</span>}
       {isOpen && (
         <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/35 touch-none" onClick={dismissSearch} />
       )}
@@ -360,7 +367,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
                   <Link prefetch={false}
                     key={board.id}
                     href={`/boards/${board.id}`}
-                    onClick={handleSelect}
+                    onNavigate={event => selectResult(event, selectableItems[idx].href)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     role="option"
                     aria-selected={selected}
@@ -404,7 +411,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
                   <Link prefetch={false}
                     key={tile.id}
                     href={`/tiles/${tile.id}`}
-                    onClick={handleSelect}
+                    onNavigate={event => selectResult(event, selectableItems[idx].href)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     role="option"
                     aria-selected={selected}
@@ -448,7 +455,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
             return (
               <Link prefetch={false}
                 href={`/search?q=${encodeURIComponent(query.trim())}`}
-                onClick={handleSelect}
+                onNavigate={event => selectResult(event, selectableItems[idx].href)}
                 onMouseEnter={() => setSelectedIndex(idx)}
                 role="option"
                 aria-selected={selected}

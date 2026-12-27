@@ -2,6 +2,7 @@ import { GallerySkeleton } from '@/components/gallery-skeleton'
 export function BoardsSectionSkeleton({ filtered = false }: { filtered?: boolean }) {
   return (
     <div className="loading-frame" aria-hidden="true">
+      <div className="dock-picker mobile-toolbar md:hidden" />
       <div className="mb-2 flex justify-between">
         <div className="h-11 w-20 rounded-full bg-stone-100" />
         <div className="h-11 w-28 rounded-full bg-stone-100" />

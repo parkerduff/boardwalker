@@ -37,7 +37,8 @@ interface BoardTilesViewProps {
 
 export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const home = !boardId
-  const [layout, setLayout] = useState<'grid' | 'masonry'>(home ? 'masonry' : 'grid')
+  const [savedLayout, setLayout] = useState<'grid' | 'masonry' | null>(null)
+  const layout = savedLayout ?? (home ? 'masonry' : 'grid')
   const layoutKey = home ? 'boardwalker:home-layout' : 'boardwalker:layout'
   const preference = home ? 'data-home-grid' : 'data-board-masonry'
   const scope = home ? 'home' : 'board'
@@ -99,7 +100,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
               {(['grid', 'masonry'] as const).map((mode) => (
                 <button
                   key={mode}
-                  aria-pressed={layout === mode}
+                  aria-pressed={savedLayout === null ? undefined : layout === mode}
                   onClick={() => select(mode)}
                   className="flex max-md:flex-1 justify-center max-md:h-12 items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600"
                 >
@@ -109,6 +110,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                       : 'M0 0h6v8H0zM8 0h6v4H8zM0 10h6v4H0zM8 6h6v8H8z'} />
                   </svg>
                   <span className="max-md:sr-only">{mode}</span>
+                  {savedLayout === null && <span className="initial-selection sr-only"> selected</span>}
                 </button>
               ))}
             </div>
