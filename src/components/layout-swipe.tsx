@@ -34,7 +34,6 @@ export function LayoutSwipe({ children, onSelect }: LayoutSwipeProps) {
 
   return (
     <div
-      className="touch-pan-y touch-pinch-zoom"
       onTouchStart={begin}
       onTouchEnd={finish}
       onTouchCancel={() => { start.current = null }}
