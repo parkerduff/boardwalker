@@ -4,13 +4,14 @@
  * Provides secure fetch operations with:
  * - Streaming byte counters (don't trust Content-Length)
  * - HTML fetch: 2MB limit, text/html or application/xhtml+xml only
- * - Image fetch: 20MB limit, image/* only
+ * - Image fetch: 50 MiB limit, image/* only
  * - Connect timeout: 10s
  * - Total timeout: 30s
  * - Max redirects: 5
  * - SSRF protection integration
  */
 
+import { MAX_FILE_SIZE } from './image-limits'
 import http, { type IncomingMessage } from 'node:http'
 import https from 'node:https'
 import type { LookupAddress, LookupOptions } from 'node:dns'
@@ -19,7 +20,7 @@ import { resolveAndValidate } from './ssrf-protection'
 
 // Size limits in bytes
 export const MAX_HTML_SIZE = 2 * 1024 * 1024 // 2MB
-export const MAX_IMAGE_SIZE = 20 * 1024 * 1024 // 20MB
+export const MAX_IMAGE_SIZE = MAX_FILE_SIZE
 
 // Timeouts in milliseconds
 export const CONNECT_TIMEOUT_MS = 10_000 // 10s

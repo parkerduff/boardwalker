@@ -13,7 +13,7 @@ import { notFound } from 'next/navigation'
 import { BoardHeader, BoardPagination } from '@/components/board-header'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser, NotFoundError, requireBoardAccess } from '@/lib/auth'
-import { getTileSignedUrls } from '@/lib/services/tile-service'
+import { galleryTiles } from '@/lib/services/gallery-tiles'
 import { getBoardDetail, BoardServiceError } from '@/lib/services/board-service'
 import { CreateTileButton } from '@/components/create-tile-button'
 import { BoardTilesView } from '@/components/board-tiles-view'
@@ -70,6 +70,7 @@ async function PublicBoardOwnerControlsAsync({
 // Async component that fetches signed URLs - streams in via Suspense
 async function BoardTilesAsync({
   boardTiles,
+  selected,
   boardName,
   boardId,
   ownerId,
@@ -77,6 +78,7 @@ async function BoardTilesAsync({
 }: {
   boardName: string
   boardTiles: BoardTileModel[]
+  selected?: string
   boardId: string
   ownerId: string
   /**
@@ -88,37 +90,15 @@ async function BoardTilesAsync({
    */
   knownIsOwner?: boolean
 }) {
-  let isOwner = knownIsOwner === true
-  if (knownIsOwner === undefined) {
-    const sessionUser = await getOptionalSessionUser().catch(() => null)
-    isOwner = sessionUser?.id === ownerId
-  }
-  const tilesWithUrlsPromises = boardTiles.map(async (bt) => {
-    const signedUrls = await getTileSignedUrls(bt.tile)
-    if (!signedUrls) return null
-    const coverAsset = bt.tile.cover_media?.asset
-    if (!coverAsset) return null
-    return {
-      id: bt.tile.id,
-      title: bt.tile.title,
-      caption: bt.tile.caption,
-      sourceUrl: bt.tile.source_url,
-      notes: isOwner ? bt.tile.notes : null,
-      thumbnailUrl: signedUrls.thumbnail,
-      displayUrl: signedUrls.display || signedUrls.original || signedUrls.thumbnail,
-      image_width: coverAsset.width,
-      image_height: coverAsset.height,
-      mediaCount: bt.tile._count?.media ?? 1,
-    }
-  })
-  const tiles = (await Promise.all(tilesWithUrlsPromises)).filter((t): t is NonNullable<typeof t> => t !== null)
-  
+  const owner = knownIsOwner ?? getOptionalSessionUser().then(user => user?.id === ownerId).catch(() => false)
+  const { tiles, isOwner } = await galleryTiles(boardTiles.map(bt => bt.tile), owner, selected)
+
   return <BoardTilesView boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} />
 }
 
 interface PageProps {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ cursor?: string }>
+  searchParams: Promise<{ cursor?: string; tile?: string }>
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
@@ -153,21 +133,9 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-interface TileWithUrl {
-  id: string
-  title: string | null
-  caption: string | null
-  notes: string | null
-  thumbnailUrl: string | null
-  displayUrl: string | null
-  image_width: number
-  image_height: number
-}
-
 export default async function BoardViewPage({ params, searchParams }: PageProps) {
   const { id } = await params
-  const { cursor } = await searchParams
+  const { cursor, tile } = await searchParams
 
   let board
   try {
@@ -215,7 +183,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
       }>
         <BoardTilesAsync
           boardName={board.name}
-          boardTiles={board.board_tiles}
+          selected={tile} boardTiles={board.board_tiles}
           boardId={board.id}
           ownerId={board.owner_id}
           knownIsOwner={board.isOwner}

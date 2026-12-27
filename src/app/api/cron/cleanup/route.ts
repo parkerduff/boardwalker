@@ -6,7 +6,7 @@
  * Secured via CRON_SECRET header. Run daily via Vercel Cron.
  * Deletes tiles soft-deleted > 30 days ago, GCs MediaAssets that no
  * longer have any TileMedia references (either freshly orphaned by the
- * tile delete or marked purge_pending by a previous failed attempt),
+ * tile delete, abandoned during import, or marked purge_pending),
  * and deletes expired boards.
  */
 
@@ -106,19 +106,18 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Step 2: Retry orphan-asset purges that previously failed. Group by
-    // owner so quota updates batch correctly.
+    // Step 2: A worker can stop after storing an image but before linking
+    // it to a tile. Give active imports a day to finish before recovery.
+    const abandonedBefore = new Date(Date.now() - 24 * 60 * 60 * 1000)
     const pendingAssets = await db.mediaAsset.findMany({
-      where: { purge_pending: true },
-      take: BATCH_SIZE,
-      select: {
-        id: true,
-        owner_id: true,
-        image_sizes: true,
-        bytes_original: true,
-        bytes_thumbnail: true,
-        bytes_display: true,
+      where: {
+        OR: [
+          { purge_pending: true },
+          { created_at: { lt: abandonedBefore }, tile_media: { none: {} } },
+        ],
       },
+      take: BATCH_SIZE,
+      select: { id: true, owner_id: true, purge_pending: true },
     })
 
     for (const asset of pendingAssets) {
@@ -136,12 +135,12 @@ export async function GET(request: NextRequest) {
         // leaves the row purge_pending for the next run; counting it here
         // would overstate progress.
         if (purgeResult.purged > 0) {
-          retriedAssets += purgeResult.purged
+          if (asset.purge_pending) retriedAssets += purgeResult.purged
           purgedAssets += purgeResult.purged
         }
       } catch (error) {
         console.error(`Retry failed for asset ${asset.id}:`, error)
-        // Leave purge_pending = true for the next run.
+        // The next run can retry failed or abandoned assets.
       }
     }
 

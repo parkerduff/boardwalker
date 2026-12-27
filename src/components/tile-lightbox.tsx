@@ -60,18 +60,22 @@ interface TileLightboxProps {
 interface LightboxImageProps {
   src: string
   alt: string
+  active: boolean
   preview: string | null
 }
 
-function LightboxImage({ src, alt, preview }: LightboxImageProps) {
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
+function LightboxImage({ src, alt, preview, active }: LightboxImageProps) {
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'retry' | 'error'>('loading')
 
   // Cached images can finish before React attaches the load handler.
   const checkImage = useCallback((image: HTMLImageElement | null) => {
     if (image?.complete) {
-      setStatus(image.naturalWidth > 0 ? 'loaded' : 'error')
+      setStatus(image.naturalWidth > 0 ? 'loaded' : active ? 'error' : 'retry')
     }
-  }, [])
+  }, [active])
+
+  // A failed speculative request gets one fresh attempt on selection.
+  if (status === 'retry' && !active) return null
 
   if (status === 'error') {
     return <span className="text-sm text-white">Image unavailable</span>
@@ -79,25 +83,26 @@ function LightboxImage({ src, alt, preview }: LightboxImageProps) {
 
   return (
     <>
-      {status === 'loading' && preview && preview !== src && (
-        <img src={preview} alt="" className="absolute inset-0 size-full object-contain" />
+      {active && status !== 'loaded' && preview && preview !== src && (
+        <img src={preview} alt="" className="absolute inset-0 size-full object-contain" data-preview />
       )}
-      {status === 'loading' && (!preview || preview === src) && (
+      {active && status !== 'loaded' && (!preview || preview === src) && (
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="motion-safe:animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
         </div>
       )}
       <img
-        data-active-photo={status === 'loaded' || undefined}
+        fetchPriority={active ? 'high' : 'low'}
+        data-active-photo={(active && status === 'loaded') || undefined}
         onContextMenu={event => {
           if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault()
         }}
         ref={checkImage}
         src={src}
         alt={alt}
-        className={`relative size-full object-contain ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute inset-0 size-full object-contain ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
         onLoad={() => setStatus('loaded')}
-        onError={() => setStatus('error')}
+        onError={() => setStatus(active ? 'error' : 'retry')}
       />
     </>
   )
@@ -203,19 +208,6 @@ export function TileLightbox({
   const [heldPhoto, setHeldPhoto] = useState<string | null>(null)
   const { strip, progress, handlers } = useViewerSwipe(position, move, () => setHeldPhoto(position))
 
-  function neighbor(edge: string, key: string, transform: string) {
-    const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
-    if (!next) return null
-    const other = next.tile !== undefined ? tiles[next.tile] : tile
-    const photo = albums[other.id]?.[next.photo ?? positions[other.id] ?? 0]
-    const src = photo?.displayUrl || photo?.thumbnailUrl || other.displayUrl || other.thumbnailUrl
-    return (
-      <div data-slide={edge} aria-hidden="true" className="viewer-slide absolute inset-0" style={{ transform }}>
-        {src && <img src={src} fetchPriority="low" alt="" className="size-full object-contain" />}
-        {caption(other)}
-      </div>
-    )
-  }
   const backToPhoto = useRef<HTMLButtonElement>(null)
 
   useLayoutEffect(() => {
@@ -289,6 +281,38 @@ export function TileLightbox({
     ? activeMedia.displayUrl || activeMedia.originalUrl || activeMedia.thumbnailUrl
     : tile.displayUrl || tile.thumbnailUrl
 
+  // Keep the same image node as a swipe moves a neighbor into the center.
+  function slide(item: Tile, index: number, edge?: string, transform?: string) {
+    const active = !edge
+    const photo = albums[item.id]?.[index]
+    const preview = photo?.thumbnailUrl ?? item.thumbnailUrl
+    const src = active ? imageUrl : (photo ? photo.displayUrl : item.displayUrl) || preview
+    const width = photo?.width ?? item.image_width
+    const height = photo?.height ?? item.image_height
+    return (
+      <div key={`${item.id}:${index}`} data-slide={edge} aria-hidden={!active || undefined}
+        className="viewer-slide absolute inset-0 flex items-center justify-center" style={{ transform }}>
+        {src ? (
+          <div className="viewer-image relative flex items-center justify-center size-full min-h-0" style={{ aspectRatio: `${width} / ${height}` }}>
+            <LightboxImage key={src} src={src} active={active} alt={active ? item.title || '' : ''} preview={preview} />
+          </div>
+        ) : (
+          <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
+            <span className="text-[--color-text-faint]">No image</span>
+          </div>
+        )}
+        {caption(item)}
+      </div>
+    )
+  }
+
+  function neighbor(edge: string, key: string, transform: string) {
+    const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
+    if (!next) return null
+    const other = next.tile !== undefined ? tiles[next.tile] : tile
+    return slide(other, next.photo ?? positions[other.id] ?? 0, edge, transform)
+  }
+
   const fullPageParams = new URLSearchParams(boardId ? '' : effectiveBasePath.split('?')[1])
   if (boardId) fullPageParams.set('from', boardId)
   if (activeMedia) fullPageParams.set('photo', activeMedia.id)
@@ -350,24 +374,12 @@ export function TileLightbox({
                 ))}
               </div>
             )}
-            <div ref={strip} className="viewer-slide relative size-full flex items-center justify-center">
+            <div ref={strip} className="viewer-track relative size-full min-h-0">
+              {slide(tile, mediaIndex)}
               {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
               {neighbor('down', 'ArrowDown', 'translateY(100%)')}
               {neighbor('left', 'ArrowLeft', 'translateX(-100%)')}
               {neighbor('right', 'ArrowRight', 'translateX(100%)')}
-              {imageUrl ? (
-                <LightboxImage
-                  key={imageUrl}
-                  src={imageUrl}
-                  alt={tile.title || ''}
-                  preview={activeMedia?.thumbnailUrl ?? tile.thumbnailUrl}
-                />
-              ) : (
-                <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
-                  <span className="text-[--color-text-faint]">No image</span>
-                </div>
-              )}
-              {caption(tile)}
             </div>
           </div>
 

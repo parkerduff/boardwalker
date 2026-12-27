@@ -12,44 +12,29 @@ import { BoardHeader, BoardPagination } from '@/components/board-header'
 import type { Metadata } from 'next'
 import { getBoardByShareToken } from '@/lib/services/sharing-service'
 import { getBoardDetail, BoardServiceError, type BoardTileModel } from '@/lib/services/board-service'
-import { getTileSignedUrls } from '@/lib/services/tile-service'
+import { galleryTiles } from '@/lib/services/gallery-tiles'
 import { BoardTilesView } from '@/components/board-tiles-view'
 
 // Async tiles - streams in via Suspense
 async function SharedBoardTilesAsync({
   boardTiles,
+  selected,
   boardId,
   basePath,
 }: {
   boardTiles: BoardTileModel[]
+  selected?: string
   boardId: string
   basePath: string
 }) {
-  const tilesWithUrlsPromises = boardTiles.map(async (bt) => {
-    const signedUrls = await getTileSignedUrls(bt.tile)
-    if (!signedUrls) return null
-    const coverAsset = bt.tile.cover_media?.asset
-    if (!coverAsset) return null
-    return {
-      id: bt.tile.id,
-      title: bt.tile.title,
-      caption: bt.tile.caption,
-      sourceUrl: bt.tile.source_url,
-      thumbnailUrl: signedUrls.thumbnail,
-      displayUrl: signedUrls.display || signedUrls.original || signedUrls.thumbnail,
-      image_width: coverAsset.width,
-      image_height: coverAsset.height,
-      mediaCount: bt.tile._count?.media ?? 1,
-    }
-  })
-  const tiles = (await Promise.all(tilesWithUrlsPromises)).filter((t): t is NonNullable<typeof t> => t !== null)
-  
+  const { tiles } = await galleryTiles(boardTiles.map(bt => bt.tile), false, selected)
+
   return <BoardTilesView tiles={tiles} boardId={boardId} isOwner={false} basePath={basePath} />
 }
 
 interface PageProps {
   params: Promise<{ token: string }>
-  searchParams: Promise<{ cursor?: string }>
+  searchParams: Promise<{ cursor?: string; tile?: string }>
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -80,7 +65,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function SharedBoardPage({ params, searchParams }: PageProps) {
   const { token } = await params
-  const { cursor } = await searchParams
+  const { cursor, tile } = await searchParams
 
   // Validate share token
   const result = await getBoardByShareToken(token)
@@ -98,7 +83,7 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
     }
     throw error
   }
-  if (!board || board.deleted_at) {
+  if (!board || board.deleted_at || board.visibility !== 'link_shared') {
     notFound()
   }
 
@@ -114,7 +99,7 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
 
       {/* Tiles stream in via Suspense */}
       <Suspense fallback={<GallerySkeleton />}>
-        <SharedBoardTilesAsync boardTiles={board.board_tiles} boardId={board.id} basePath={`/b/${token}`} />
+        <SharedBoardTilesAsync selected={tile} boardTiles={board.board_tiles} boardId={board.id} basePath={`/b/${token}`} />
       </Suspense>
 
       <BoardPagination path={`/b/${token}`} cursor={cursor} nextCursor={board.nextCursor} />

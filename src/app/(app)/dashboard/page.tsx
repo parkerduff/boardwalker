@@ -13,7 +13,8 @@ import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { BoardTilesView, LibrarySelection } from '@/components/board-tiles-view'
 import { db } from '@/lib/db/client'
-import { getAssetSignedUrls, getTileSignedUrls } from '@/lib/services/tile-service'
+import { galleryTiles } from '@/lib/services/gallery-tiles'
+import { signAssets } from '@/lib/services/signed-urls'
 import { listDashboardBoards } from '@/lib/services/board-service'
 import { BoardsGrid } from '@/components/boards-grid'
 import { BoardsSectionSkeleton, LibrarySkeleton as GallerySkeleton } from './loading'
@@ -23,7 +24,7 @@ export const dynamic = 'force-dynamic'
 const pageSize = 24
 
 export default async function DashboardPage({ searchParams }: {
-  searchParams: Promise<{ filter?: string; sort?: string; page?: string }>
+  searchParams: Promise<{ filter?: string; sort?: string; page?: string; tile?: string }>
 }) {
   let user
   try {
@@ -49,7 +50,7 @@ export default async function DashboardPage({ searchParams }: {
           <h2 className="text-xl tracking-tight font-semibold">Library images</h2>
         </div>
         <Suspense key={libraryUrl(filter, sort, page)} fallback={<GallerySkeleton />}>
-          <LibraryTilesAsync userId={user.id} filter={filter} sort={sort} page={page} />
+          <LibraryTilesAsync selected={params.tile} userId={user.id} filter={filter} sort={sort} page={page} />
         </Suspense>
       </section>
     </>
@@ -63,26 +64,20 @@ export default async function DashboardPage({ searchParams }: {
 async function BoardsSectionAsync({ userId }: { userId: string }) {
   const boards = await listDashboardBoards(userId)
 
-  // Resolve preview URLs - fully parallel
-  const boardsWithPreviews = await Promise.all(
-    boards.map(async (board) => {
-      const urls = board.asset_id
-        ? await getAssetSignedUrls({ ...board, id: board.asset_id })
-        : null
-
-      return {
-        id: board.id,
-        name: board.name,
-        description: board.description,
-        visibility: board.visibility,
-        invited: board.owner_id !== userId,
-        _count: { board_tiles: Number(board.tile_count) },
-        coverUrl: urls?.thumbnail,
-        created_at: board.created_at.toISOString(),
-        updated_at: board.updated_at.toISOString(),
-      }
-    })
-  )
+  const urls = await signAssets(boards.flatMap(board =>
+    board.asset_id ? [{ ...board, id: board.asset_id }] : []
+  ))
+  const boardsWithPreviews = boards.map(board => ({
+    id: board.id,
+    name: board.name,
+    description: board.description,
+    visibility: board.visibility,
+    invited: board.owner_id !== userId,
+    _count: { board_tiles: Number(board.tile_count) },
+    coverUrl: board.asset_id ? urls.get(board.asset_id)?.thumbnail : undefined,
+    created_at: board.created_at.toISOString(),
+    updated_at: board.updated_at.toISOString(),
+  }))
 
   return <BoardsGrid boards={boardsWithPreviews} />
 }
@@ -91,7 +86,8 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
 // Library images section (streams in)
 // -----------------------------------------------------------------------------
 
-async function LibraryTilesAsync({ userId, filter, sort, page }: {
+async function LibraryTilesAsync({ userId, filter, sort, page, selected }: {
+  selected?: string
   userId: string
   filter: ImageFilter
   sort: ImageSort
@@ -139,26 +135,7 @@ async function LibraryTilesAsync({ userId, filter, sort, page }: {
     redirect(libraryUrl(filter, sort, Math.max(1, Math.ceil(count / pageSize))))
   }
 
-  const tilesWithUrls = (
-    await Promise.all(
-      tiles.slice(0, pageSize).map(async (tile) => {
-        const signedUrls = await getTileSignedUrls(tile)
-        if (!signedUrls || !tile.cover_media) return null
-        return {
-          id: tile.id,
-          title: tile.title,
-          caption: tile.caption,
-          notes: tile.notes,
-          sourceUrl: tile.source_url,
-          thumbnailUrl: signedUrls.thumbnail,
-          displayUrl: signedUrls.display || signedUrls.original,
-          image_width: tile.cover_media.asset.width,
-          image_height: tile.cover_media.asset.height,
-          mediaCount: tile._count.media,
-        }
-      })
-    )
-  ).filter((t) => t !== null)
+  const { tiles: tilesWithUrls } = await galleryTiles(tiles.slice(0, pageSize), true, selected)
 
   return (
     <>

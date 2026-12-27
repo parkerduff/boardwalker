@@ -454,9 +454,7 @@ dialog.photo-actions .tile-actions {
   @media (prefers-reduced-motion: no-preference) {
     .viewer-progress:not([data-dragging]) span { transition: width 155ms ease-out, opacity 155ms ease-out; }
   }
-  .viewer-stage > .viewer-slide { width: calc(100% + 8px); }
-  .viewer-slide { padding-inline: 4px; }
-  .viewer-slide > img.absolute { padding-inline: 4px; }
+  .viewer-stage > .viewer-track { width: calc(100% + 8px); }
   .viewer-count {
     display: flex;
     align-items: center;
@@ -468,15 +466,9 @@ dialog.photo-actions .tile-actions {
     color: #b9b9bf;
   }
   .viewer-count span { height: 1em; width: 1px; background: #717177; transform: rotate(18deg); }
-  .viewer-slide {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
-  }
+  .viewer-slide { flex-direction: column; padding-inline: 4px; }
   .viewer-count { z-index: 1; background: #090909; width: 100%; justify-content: center; }
-  .viewer-slide > img:not(.absolute) { height: auto; min-height: 0; }
+  .viewer-image { height: auto; }
   .viewer-caption {
     display: block;
     flex: none;

@@ -18,6 +18,8 @@ export interface StorageAdapter {
   /** Validate files for reuse when generating a URL does not check storage. */
   verifyFiles?(bucket: string, paths: string[]): Promise<void>
 
+  getSignedUrls?(bucket: string, paths: string[], expiresIn: number): Promise<Map<string, string>>
+
   /** Generate a signed URL (server-side, slower but works without cookies) */
   getSignedUrl(bucket: string, path: string, expiresIn?: number): Promise<string>
 
