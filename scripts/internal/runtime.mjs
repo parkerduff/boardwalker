@@ -134,7 +134,19 @@ export function stage(r, env) {
   npm(r, env, 'run', 'db:generate')
   npm(r, env, 'run', 'lint')
   npm(r, env, 'run', 'typecheck')
-  npm(r, env, 'run', 'test:unit')
+  const testUrl = new URL(env.DATABASE_URL)
+  testUrl.pathname = '/release_tests'
+  const tests = {
+    ...base,
+    APP_ENV: 'test',
+    DATABASE_URL: testUrl.href,
+    DIRECT_URL: testUrl.href,
+  }
+  run('docker', ['exec', r.db, 'createdb', '-U', 'postgres', 'release_tests'])
+  npm(r, tests, 'run', 'db:migrate:deploy')
+  npm(r, tests, 'run', 'test:unit')
+  npm(r, tests, 'run', 'test:integration')
+  run('docker', ['exec', r.db, 'dropdb', '-U', 'postgres', 'release_tests'])
   npm(r, env, 'run', 'build')
 }
 
