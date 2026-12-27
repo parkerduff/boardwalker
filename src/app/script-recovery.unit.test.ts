@@ -55,6 +55,33 @@ it('detects a failed script without Resource Timing responseStatus', async () =>
   expect(page.reload).toHaveBeenCalledOnce()
 })
 
+it('ignores empty WebKit timings for revalidated and memory-cached scripts', async () => {
+  const script = {
+    initiatorType: 'script', name: 'https://example.org/_next/static/chunks/layout.js',
+    decodedBodySize: 0, requestStart: 38,
+  }
+  const page = board('/b/share', 'navigate', [
+    { ...script, transferSize: 300, responseStart: 48 },
+    { ...script, transferSize: 0, responseStart: 0 },
+  ])
+  await vi.runAllTimersAsync()
+  expect(page.appendChild).not.toHaveBeenCalled()
+  expect(page.fetch).not.toHaveBeenCalled()
+})
+
+it('prefers the actual script error to an ambiguous early timing', async () => {
+  const page = board('/b/share', 'reload', [{
+    initiatorType: 'script', name: 'https://example.org/_next/static/chunks/layout.js',
+    decodedBodySize: 0,
+  }])
+  const runtime = 'https://example.org/_next/static/chunks/webpack.js'
+  page.fail(runtime)
+  await page.appendChild.mock.calls[0][0].onclick()
+  expect(page.appendChild).toHaveBeenCalledOnce()
+  expect(page.fetch.mock.calls[0][0].href).toBe(runtime)
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
 it('ignores slow loads, unrelated scripts and failures after load', async () => {
   const page = board()
   page.fail('https://other.org/_next/static/chunks/page.js')

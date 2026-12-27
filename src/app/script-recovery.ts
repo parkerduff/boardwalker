@@ -26,10 +26,15 @@ export const scriptRecovery = `(() => {
     if (!(script instanceof HTMLScriptElement) || !script.src) return
     recover(script.src)
   }
-  function recover(src) {
+  let failedURL
+  function recover(src, inferred = false) {
     const url = new URL(src)
     if (url.origin !== location.origin || !url.pathname.startsWith('/_next/static/chunks/')) return
-    stop()
+    // A real error identifies the script more reliably than cache timings.
+    if (!inferred) stop()
+    const alreadyRecovering = !!failedURL
+    failedURL = url
+    if (alreadyRecovering) return
 
     if (leftPage()) return
     function showRetry() {
@@ -71,7 +76,7 @@ export const scriptRecovery = `(() => {
       // Refresh the resource first, including on a visitor's explicit retry.
       let ready = false
       try {
-        const response = await fetch(url, {
+        const response = await fetch(failedURL, {
           cache: requested ? 'reload' : 'default',
           signal: AbortSignal.timeout(requested ? 3000 : 15000)
         })
@@ -124,7 +129,12 @@ export const scriptRecovery = `(() => {
   const missed = performance.getEntriesByType('resource').find(entry =>
     entry.initiatorType === 'script' &&
     entry.name.startsWith(location.origin + '/_next/static/chunks/') &&
-    (entry.responseStatus >= 400 || (!entry.responseStatus && entry.decodedBodySize === 0))
+    (entry.responseStatus >= 400 || (entry.decodedBodySize === 0 && (
+      entry.responseStatus === 0 ||
+      // WebKit omits status. Exclude 304s (header bytes) and memory hits
+      // (requestStart but no responseStart), which can both report zero body.
+      (entry.responseStatus == null && !entry.transferSize && (!entry.requestStart || entry.responseStart))
+    )))
   )
-  if (missed) recover(missed.name)
+  if (missed) recover(missed.name, true)
 })()`
