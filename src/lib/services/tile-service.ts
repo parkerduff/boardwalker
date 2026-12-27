@@ -1,3 +1,4 @@
+import { detectProductLink } from '@/lib/ingest/product-link'
 import { cachedUrls, signAssets, type SignableAsset, type SignedUrls } from './signed-urls'
 export type { SignedUrls } from './signed-urls'
 import { isPersonal } from '@/lib/personal'
@@ -119,6 +120,7 @@ export class TileServiceError extends Error {
 }
 
 export interface CreateTileOptions {
+  productUrl?: string
   userId: string
   boardId?: string
   boardHint?: string
@@ -568,6 +570,7 @@ interface CreateTileWithMediaOptions {
   boardId?: string
   title?: string | null
   caption?: string | null
+  productUrl?: string | null
   sourceUrl?: string | null
   metadata?: TileMetadata | null
   notes?: string | null
@@ -649,6 +652,7 @@ async function createTileWithMedia(opts: CreateTileWithMediaOptions): Promise<Ti
         id: tileId,
         owner_id: userId,
         source_url: sourceUrl ?? null,
+        product_url: opts.productUrl ?? null,
         title: title ?? null,
         caption: caption ?? null,
         notes: notes ?? null,
@@ -692,6 +696,7 @@ async function processAndStoreTile(
   userId: string,
   buffer: Buffer,
   options: {
+    productUrl?: string
     sourceUrl?: string
     metadata?: TileMetadata
     title?: string
@@ -710,6 +715,7 @@ async function processAndStoreTile(
       title: options.title,
       caption: options.caption,
       sourceUrl: options.sourceUrl,
+      productUrl: options.productUrl,
       metadata: options.metadata,
     })
 
@@ -850,7 +856,7 @@ export async function purgeOrphanAssets(
 async function processAndStoreMultiTile(
   userId: string,
   images: ExtractedImage[],
-  options: { sourceUrl: string; metadata: TileMetadata; boardId?: string }
+  options: { productUrl?: string; sourceUrl: string; metadata: TileMetadata; boardId?: string }
 ): Promise<TileModel> {
   let cover: ExtractedImage | undefined
   const collected: MediaAssetRow[] = []
@@ -890,6 +896,7 @@ async function processAndStoreMultiTile(
       boardId: options.boardId,
       title: cover.alt ?? undefined,
       sourceUrl: options.sourceUrl,
+      productUrl: options.productUrl,
       metadata: { ...options.metadata, extracted_from: cover.src },
     })
 
@@ -1053,6 +1060,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     }
     const { buffer } = await fetchAndValidateImage(url)
     const tile = await processAndStoreTile(userId, buffer, {
+      productUrl: options.productUrl,
       sourceUrl: url,
       boardId: targetBoardId,
     })
@@ -1070,6 +1078,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     if (error instanceof FetchError && error.code === 'INVALID_CONTENT_TYPE') {
       const { buffer } = await fetchAndValidateImage(url)
       const tile = await processAndStoreTile(userId, buffer, {
+        productUrl: options.productUrl,
         sourceUrl: url,
         boardId: targetBoardId,
       })
@@ -1092,6 +1101,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     throw new TileServiceError('No images found on the page', 'NO_IMAGES_FOUND')
   }
 
+  const productUrl = options.productUrl ?? detectProductLink(html, finalUrl)
   const metadata: TileMetadata = {
     page_title: pageTitle ?? undefined,
     page_description: pageDescription ?? undefined,
@@ -1109,6 +1119,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     // at MAX_MULTI_IMAGES to bound outbound requests and memory usage.
     const capped = qualifyingImages.slice(0, MAX_MULTI_IMAGES)
     const tile = await processAndStoreMultiTile(userId, capped, {
+      productUrl,
       sourceUrl: finalUrl,
       metadata,
       boardId: targetBoardId,
@@ -1123,6 +1134,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
   const { buffer } = await fetchAndValidateImage(targetImage.src)
 
   const tile = await processAndStoreTile(userId, buffer, {
+    productUrl,
     sourceUrl: finalUrl,
     metadata: { ...metadata, extracted_from: targetImage.src },
     title: targetImage.alt ?? undefined,
@@ -1408,6 +1420,7 @@ export async function copyAccessibleTile(
       boardId: targetBoardId,
       title: sourceTile.title, // No "(copy)" suffix for cross-user saves
       caption: sourceTile.caption,
+      productUrl: sourceTile.product_url,
       sourceUrl: sourceTile.source_url,
       // notes intentionally NOT copied (owner-private)
       metadata: sourceTile.metadata as TileMetadata | null,
@@ -1455,6 +1468,7 @@ export async function createTileFromUpload(options: CreateTileFromUploadOptions 
       title: title || filename?.replace(/\.[^/.]+$/, '') || undefined,
       caption,
       sourceUrl,
+      productUrl: options.productUrl,
       boardId: targetBoardId,
       imageHash: hash,
     })
@@ -1544,6 +1558,7 @@ export async function duplicateTile(
     assets,
     title: sourceTile.title ? `${sourceTile.title} (copy)` : null,
     caption: sourceTile.caption,
+    productUrl: sourceTile.product_url,
     sourceUrl: sourceTile.source_url,
     notes: sourceTile.notes,
     metadata: sourceTile.metadata as TileMetadata | null,

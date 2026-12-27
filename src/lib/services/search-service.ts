@@ -188,7 +188,7 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
   const ids = matchingIds('tiles', tsQuery, visibilityCondition, pagination)
   const sql = Prisma.sql`
     WITH page AS MATERIALIZED (${ids})
-    SELECT t.id, t.owner_id, t.source_url, t.title, t.caption, t.visibility,
+    SELECT t.id, t.owner_id, t.source_url, t.product_url, t.title, t.caption, t.visibility,
            t.created_at, t.updated_at, t.cover_media_id
     FROM page JOIN "Tile" t ON t.id = page.id
   `
@@ -284,7 +284,7 @@ export async function searchBoardTiles(options: BoardScopedSearchOptions): Promi
 
   // See note in searchTiles: sort by recency rather than ts_rank to scale.
   const sql = Prisma.sql`
-    SELECT t.id, t.owner_id, t.source_url,
+    SELECT t.id, t.owner_id, t.source_url, t.product_url,
            t.title, t.caption, t.visibility, t.created_at, t.updated_at, t.cover_media_id
     FROM "Tile" t
     JOIN "BoardTile" bt ON bt.tile_id = t.id

@@ -1,5 +1,7 @@
 'use client'
 
+import { ProductEditor, ProductLink } from './product-link'
+
 /**
  * Tile Lightbox Component
  * 
@@ -33,6 +35,7 @@ interface Tile {
   title: string | null
   caption: string | null
   sourceUrl: string | null
+  productUrl?: string | null
   notes?: string | null
   thumbnailUrl: string | null
   displayUrl?: string | null
@@ -132,9 +135,11 @@ export function TileLightbox({
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
   const current = tiles[currentIndex]
   const [titles, setTitles] = useState<Record<string, string | null>>({})
+  const [products, setProducts] = useState<Record<string, string | null>>({})
   const [captions, setCaptions] = useState<Record<string, string | null>>({})
   const tile = {
     ...current,
+    productUrl: current.id in products ? products[current.id] : current.productUrl,
     title: current.id in titles ? titles[current.id] : current.title,
     caption: current.id in captions ? captions[current.id] : current.caption,
   }
@@ -362,7 +367,7 @@ export function TileLightbox({
         <div className="viewer-content" onClick={event => event.stopPropagation()}>
           <div
             {...handlers}
-            className="viewer-stage touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden">
+            className="viewer-stage flex-col touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden">
             <div className="viewer-count hidden" aria-hidden="true">
               {currentIndex + 1}<span />{tiles.length}
             </div>
@@ -374,13 +379,20 @@ export function TileLightbox({
                 ))}
               </div>
             )}
-            <div ref={strip} className="viewer-track relative size-full min-h-0">
-              {slide(tile, mediaIndex)}
-              {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
-              {neighbor('down', 'ArrowDown', 'translateY(100%)')}
-              {neighbor('left', 'ArrowLeft', 'translateX(-100%)')}
-              {neighbor('right', 'ArrowRight', 'translateX(100%)')}
+            <div className="viewer-track relative size-full min-h-0 overflow-hidden">
+              <div ref={strip} className="relative size-full">
+                {slide(tile, mediaIndex)}
+                {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
+                {neighbor('down', 'ArrowDown', 'translateY(100%)')}
+                {neighbor('left', 'ArrowLeft', 'translateX(-100%)')}
+                {neighbor('right', 'ArrowRight', 'translateX(100%)')}
+              </div>
             </div>
+            {tile.productUrl && !showDetails && (
+              <div className="relative mt-2 max-w-full shrink-0 px-3">
+                <ProductLink url={tile.productUrl} />
+              </div>
+            )}
           </div>
 
           <footer className="viewer-tools relative text-white text-sm tabular-nums">
@@ -447,6 +459,10 @@ export function TileLightbox({
               done.current?.focus()
               }}>Back to photo</button>
             </div>
+            {isOwner && (
+              <ProductEditor tileId={tile.id} url={tile.productUrl}
+                onSave={value => setProducts(previous => ({ ...previous, [tile.id]: value }))} />
+            )}
             {source && (
               <a className="break-all text-sm mb-3 text-teal-800 hover:underline" href={source.href} target="_blank" rel="noreferrer">
                 {source.hostname} ↗

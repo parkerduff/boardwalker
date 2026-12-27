@@ -102,6 +102,7 @@ async function LibraryTilesAsync({ userId, filter, sort, page, selected }: {
       caption: true,
       notes: true,
       source_url: true,
+      product_url: true,
       _count: { select: { media: true } },
       cover_media: {
         select: {

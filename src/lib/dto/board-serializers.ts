@@ -58,6 +58,7 @@ function toBoardTileDto(boardTile: BoardTileModel, urls: Map<string, SignedUrls>
     title: tile.title,
     caption: tile.caption,
     source_url: tile.source_url,
+    product_url: tile.product_url ?? null,
     visibility: (tile.visibility || 'private') as 'private' | 'public' | 'link_shared',
     image: {
       thumbnail_url: signedUrls.thumbnail,
