@@ -84,7 +84,7 @@ export const scriptRecovery = `(() => {
     const link = event.target.closest?.('a[href]:not([download])')
     if (!link || (link.target && link.target !== '_self')) return
     if (link.origin !== location.origin || link.pathname + link.search !== page) leaving = true
-  }, { signal })
+  }, { capture: true, signal })
   window.addEventListener('input', event => {
     if (!event.target.matches?.(search)) cancel()
   }, { capture: true, signal })
