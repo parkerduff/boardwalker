@@ -5,6 +5,7 @@ export const scriptRecovery = `(() => {
   const page = location.pathname + location.search
   const controller = new AbortController()
   const { signal } = controller
+  const search = 'input[enterkeyhint="search"], input[type="search"]'
   let button
   let timer
   function cancel() {
@@ -47,6 +48,14 @@ export const scriptRecovery = `(() => {
     if (!navigation || navigation.type === 'reload') return
     let probing = false
     let attempts = 0
+    function reloadWhenIdle() {
+      if (leftPage() || document.querySelector('.navigation-pending, [role="search"][aria-busy="true"]')) return
+      if (Array.from(document.querySelectorAll(search)).some(input => input.value)) {
+        window.addEventListener('boardwalker:search-cleared', reloadWhenIdle, { once: true, signal })
+        return
+      }
+      location.reload()
+    }
     async function retry() {
       if (probing || !navigator.onLine || leftPage()) return
       clearTimeout(timer)
@@ -55,8 +64,7 @@ export const scriptRecovery = `(() => {
         const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
         if (response.ok) {
           await response.blob()
-          if (leftPage()) return
-          location.reload()
+          reloadWhenIdle()
           return
         }
       } catch {}
@@ -69,7 +77,7 @@ export const scriptRecovery = `(() => {
   // Hydration can finish before window.load, or while a probe is in flight.
   window.addEventListener('boardwalker:gallery-ready', cancel, { signal })
   window.addEventListener('input', event => {
-    if (!event.target.matches?.('input[enterkeyhint="search"], input[type="search"]')) cancel()
+    if (!event.target.matches?.(search)) cancel()
   }, { capture: true, signal })
   // A cached document is frozen, not discarded. Back resumes this same script.
   window.addEventListener('pagehide', event => {

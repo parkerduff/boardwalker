@@ -116,6 +116,10 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss, onActivate 
   const [selectedIndex, setSelectedIndex] = useState(-1)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    if (!query && !pending) window.dispatchEvent(new Event('boardwalker:search-cleared'))
+  }, [query, pending])
+
   // Sync input with URL when navigating to /search
   useEffect(() => {
     setQuery(urlQuery)
