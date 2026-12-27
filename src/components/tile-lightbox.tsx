@@ -120,6 +120,7 @@ export function TileLightbox({
   const [titles, setTitles] = useState<Record<string, string | null>>({})
   const tile = current.id in titles ? { ...current, title: titles[current.id] } : current
   const [showDetails, setShowDetails] = useState(false)
+  const done = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const openingTile = useRef(tile.id)
   const closing = useRef(false)
@@ -132,6 +133,7 @@ export function TileLightbox({
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     modal?.showModal()
+    done.current?.focus({ preventScroll: true })
     return () => {
       modal?.close()
       document.body.style.overflow = overflow
@@ -154,7 +156,6 @@ export function TileLightbox({
   const [positions, setPositions] = useState<Record<string, number>>({})
   const media = albums[tile.id]
   const mediaIndex = positions[tile.id] ?? 0
-  const done = useRef<HTMLButtonElement>(null)
 
   function selectPhoto(index: number) {
     setPositions(previous => ({ ...previous, [tile.id]: index }))
@@ -272,7 +273,8 @@ export function TileLightbox({
       ref={dialog}
       onKeyDown={event => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if ((event.target as Element).closest('input, textarea, select, [contenteditable], [data-tile-menu]')) return
+        if ((event.target as Element).closest('input, textarea, select, [contenteditable]')) return
+        if (dialog.current?.querySelector('[data-tile-menu] [aria-expanded=true]')) return
         if (event.key.startsWith('Arrow')) {
           event.preventDefault()
           move(event.key)
