@@ -62,7 +62,7 @@ export function ImageActions({ src, close }: { src: string; close: () => void })
       }
       // WebKit requires write() during the tap, before the image finishes loading.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': clipboardPng(src) })])
-      toast({ type: 'success', message: 'Image copied' })
+      toast({ type: 'success', message: 'Still image copied as PNG' })
       close()
     } catch {
       setFallback(true)
