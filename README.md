@@ -2,7 +2,27 @@
 
 Boardwalker is a tool for collecting, arranging, and sharing visual material without feeds, algorithms, or social pressure.
 
-Pieces:
+## Personal library on a Mac Mini
+
+Install Node.js 22 or 24 and start Docker Desktop with Compose v2 or newer. From a separate checkout for your personal library, run:
+
+```sh
+npm ci
+npm run personal -- --build
+```
+
+Open http://127.0.0.1:3000 on the Mac. Subsequent launches use `npm run personal`. Repeat the two commands after updating the code. Stop the app with Ctrl+C. To stop its database, run `docker stop boardwalker-personal-postgres-1`.
+
+This command runs a single library without login. Anyone using the Mac can open it. Keep the app on loopback and avoid forwarding its port. Boards, search, uploads, and Trash work locally. Delete Forever clears items from Trash manually.
+
+The launcher starts a dedicated PostgreSQL 16 container on loopback port 55438, runs migrations and stores the images and generated credentials under `~/.boardwalker`. Back up that directory **and** the PostgreSQL database. With the app stopped and the database running, use `docker exec boardwalker-personal-postgres-1 pg_dump -U postgres -Fc boardwalker > library.dump` outside the checkout. Keep the Docker volume when upgrading.
+
+## Public web deployment
+
+Use the default web mode with a separate database, Supabase authentication and private Storage bucket, and the variables in `.env.example`. Configure the public site URL for generated links. Run `npm ci`, `npm run db:generate`, `npx prisma migrate deploy`, `npm run build` and `npm start`. The personal launcher sets `BOARDWALKER_MODE=personal` only for its own processes. Web accounts and their data stay separate from the personal library.
+
+## Pieces
+
 1. Tile
 - An individual image or visual artifact.
 - A stable URL for that item.

@@ -1,5 +1,7 @@
 'use client'
 
+import { usePersonalLibrary } from './library-mode'
+
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from './toast'
@@ -9,6 +11,7 @@ interface CreateBoardModalProps {
 }
 
 export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
+  const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
 
@@ -86,6 +89,7 @@ export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
             <input
               type="text"
               id="name"
+              autoComplete="off"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -111,26 +115,28 @@ export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Visibility</label>
-            <div className="flex gap-2">
-              {(['private', 'public', 'link_shared'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setVisibility(v)}
-                  className={`px-3 py-1.5 text-sm rounded-md border transition-colors ${
-                    visibility === v
-                      ? 'border-teal-500 bg-teal-50 text-teal-700'
-                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  {v === 'link_shared' ? 'Link' : v.charAt(0).toUpperCase() + v.slice(1)}
-                </button>
-              ))}
+          {!personal && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Visibility</label>
+              <div className="flex gap-2">
+                {(['private', 'public', 'link_shared'] as const).map((v) => (
+                  <button
+                    key={v}
+                    aria-pressed={visibility === v}
+                    type="button"
+                    onClick={() => setVisibility(v)}
+                    className={`px-3 py-1.5 text-sm rounded-md border transition-colors ${
+                      visibility === v
+                        ? 'border-teal-500 bg-teal-50 text-teal-700'
+                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    {v === 'link_shared' ? 'Link only' : v.charAt(0).toUpperCase() + v.slice(1)}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-
+          )}
           <div className="flex gap-3 pt-2">
             <button
               type="button"

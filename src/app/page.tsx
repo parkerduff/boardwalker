@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 import Link from 'next/link'
 import { getOptionalSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
@@ -5,6 +6,7 @@ import { redirect } from 'next/navigation'
 export const dynamic = 'force-dynamic'
 
 export default async function Home() {
+  if (isPersonal) redirect('/dashboard')
   const user = await getOptionalSessionUser()
   
   if (user) {
@@ -27,7 +29,7 @@ export default async function Home() {
             </Link>
             <Link
               href="/signup"
-              className="rounded-md bg-[--color-accent] px-4 py-2 text-sm font-medium text-white hover:bg-[--color-accent-hover] transition-colors"
+              className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 transition-colors"
               data-testid="nav-signup-btn"
             >
               Sign up
@@ -50,7 +52,7 @@ export default async function Home() {
           <div className="mt-10 flex items-center justify-center gap-4">
             <Link
               href="/signup"
-              className="rounded-md bg-[--color-accent] px-6 py-3 text-sm font-medium text-white hover:bg-[--color-accent-hover] transition-colors"
+              className="rounded-md bg-teal-700 px-6 py-3 text-sm font-medium text-white hover:bg-teal-800 transition-colors"
               data-testid="hero-signup-btn"
             >
               Get started free

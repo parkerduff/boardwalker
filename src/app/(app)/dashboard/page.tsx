@@ -65,6 +65,7 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
         name: board.name,
         description: board.description,
         visibility: board.visibility,
+        invited: board.owner_id !== userId,
         _count: { board_tiles: Number(board.tile_count) },
         coverUrl: urls?.thumbnail,
         created_at: board.created_at.toISOString(),

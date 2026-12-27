@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Board View Page
  *
@@ -29,7 +30,7 @@ const getBoardForPage = cache(async (id: string, cursor: string | undefined) => 
   const board = await getBoardDetail(id, { cursor, pageSize: PAGE_SIZE })
   if (!board || board.deleted_at) throw new NotFoundError()
   // Owner controls for public boards resolve separately inside Suspense.
-  if (board.visibility === 'public') return { ...board, isOwner: undefined }
+  if (!isPersonal && board.visibility === 'public') return { ...board, isOwner: undefined }
 
   const user = await getOptionalSessionUser()
   await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
@@ -196,9 +197,9 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
                 <h1 className="text-3xl tracking-tight font-semibold truncate">
                   {board.name}
                 </h1>
-                <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
-                  {board.visibility}
-                </span>
+                {!isPersonal && <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
+                  {board.visibility === 'link_shared' ? 'Link only' : board.visibility}
+                </span>}
                 <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
               </div>
               {board.description && (
@@ -217,7 +218,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
                 />
               </div>
             )}
-            {board.visibility === 'public' && (
+            {!isPersonal && board.visibility === 'public' && (
               <Suspense fallback={null}>
                 <PublicBoardOwnerControlsAsync
                   boardId={board.id}

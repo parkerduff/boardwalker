@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Tile Service
  *
@@ -1333,10 +1334,23 @@ export async function copyAccessibleTile(
     return reuseExistingTile(sourceTileId, targetBoardId, userId)
   }
 
+  if (isPersonal) throw new TileServiceError('Tile not found', 'TILE_NOT_FOUND', 404)
+
   // Check public access first
   let hasAccess = sourceTile.visibility === 'public' || sourceTile.board_tiles.some(
     (bt) => bt.board.visibility === 'public' && !bt.board.deleted_at
   )
+
+  if (!hasAccess) {
+    const privateBoards = sourceTile.board_tiles
+      .filter(({ board }) => board.visibility === 'private' && !board.deleted_at)
+      .map(({ board }) => board.id)
+    if (privateBoards.length) {
+      hasAccess = !!await db.boardViewer.findFirst({
+        where: { user_id: userId, board_id: { in: privateBoards } },
+      })
+    }
+  }
 
   // If not publicly accessible, check share token for link_shared boards
   if (!hasAccess && shareToken) {

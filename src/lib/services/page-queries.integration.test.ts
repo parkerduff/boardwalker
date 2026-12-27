@@ -10,12 +10,13 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))(
   'page queries',
   () => {
     const owner_id = randomUUID()
+    const viewerId = randomUUID()
     const board_id = randomUUID()
     const query = 'fixture' + owner_id.replaceAll('-', '')
 
     beforeAll(async () => {
-      await db.user.create({
-        data: { id: owner_id, email: owner_id + '@example.test' },
+      await db.user.createMany({
+        data: [owner_id, viewerId].map((id) => ({ id, email: id + '@example.test' })),
       })
       await db.board.createMany({
         data: [
@@ -28,7 +29,7 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))(
 
     afterAll(async () => {
       await db.tile.deleteMany({ where: { owner_id } })
-      await db.user.delete({ where: { id: owner_id } })
+      await db.user.deleteMany({ where: { id: { in: [owner_id, viewerId] } } })
     })
 
     async function placeTile(position: number, is_cover: boolean) {
@@ -64,7 +65,20 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))(
     it('uses live covers, preserves empty boards and refreshes after deletion', async () => {
       const first = await placeTile(1, false)
       const cover = await placeTile(2, true)
-      expect(await listDashboardBoards(randomUUID())).toEqual([])
+      expect(await listDashboardBoards(viewerId)).toEqual([])
+      await db.boardViewer.create({
+        data: { board_id, user_id: viewerId, invited_by: owner_id },
+      })
+      expect(await listDashboardBoards(viewerId)).toMatchObject([
+        { id: board_id, owner_id, tile_count: 2n, asset_id: cover.asset.id },
+      ])
+      expect((await searchTiles({ query, userId: viewerId })).tiles).toHaveLength(2)
+      await db.board.update({ where: { id: board_id }, data: { visibility: 'link_shared' } })
+      expect(await listDashboardBoards(viewerId)).toEqual([])
+      expect((await searchTiles({ query, userId: viewerId })).tiles).toEqual([])
+      await db.board.update({ where: { id: board_id }, data: { visibility: 'private' } })
+      await db.boardViewer.deleteMany({ where: { board_id, user_id: viewerId } })
+      expect(await listDashboardBoards(viewerId)).toEqual([])
       const boards = await listDashboardBoards(owner_id)
       expect(boards).toHaveLength(2)
       expect(boards.find((b) => b.name === 'Empty')).toMatchObject({

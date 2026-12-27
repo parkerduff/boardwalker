@@ -1,0 +1,17 @@
+name: boardwalker-personal
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: boardwalker
+      POSTGRES_PASSWORD: ${PERSONAL_DB_PASSWORD:?Use npm run personal}
+    ports:
+      - "127.0.0.1:55438:5432"
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "boardwalker"]
+      interval: 2s
+      retries: 30
+volumes:
+  database:

@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Settings Page
  *
@@ -22,7 +23,7 @@ export default async function SettingsPage() {
   }
 
   // Fetch user's API keys
-  const apiKeys = await db.apiKey.findMany({
+  const apiKeys = isPersonal ? [] : await db.apiKey.findMany({
     select: {
       id: true,
       name: true,
@@ -55,7 +56,7 @@ export default async function SettingsPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-lg font-semibold text-gray-900">Settings</h1>
-        <div className="flex items-center gap-4">
+        {!isPersonal && <div className="flex items-center gap-4">
           <span className="text-sm text-gray-500">{user.email}</span>
           <form action={logout}>
             <button
@@ -65,11 +66,16 @@ export default async function SettingsPage() {
               Sign out
             </button>
           </form>
-        </div>
+        </div>}
       </div>
 
       <div className="max-w-3xl">
-        {/* Profile Section */}
+        {isPersonal ? (
+          <section className="mb-6">
+            <h2 className="text-xl font-semibold">Personal library</h2>
+            <p className="mt-2 text-sm text-stone-600">Images live in ~/.boardwalker/images on this computer. Local PostgreSQL stores your boards and edits.</p>
+          </section>
+        ) : (
         <section className="bg-white rounded-lg shadow p-6 mb-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Profile</h2>
           <div className="space-y-3">
@@ -88,7 +94,7 @@ export default async function SettingsPage() {
               <span className="ml-2 text-gray-900 font-mono text-xs">{user.id}</span>
             </div>
           </div>
-        </section>
+        </section>)}
 
         {/* Storage Section */}
         <section className="bg-white rounded-lg shadow p-6 mb-6">
@@ -110,14 +116,14 @@ export default async function SettingsPage() {
           </div>
         </section>
 
-        {/* API Keys Section */}
+        {!isPersonal && (
         <section className="bg-white rounded-lg shadow p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">API Keys</h2>
           <p className="text-sm text-gray-500 mb-4">
             API keys allow you to access Boardwalker programmatically. Keep them secret!
           </p>
           <ApiKeyManager initialKeys={serializedKeys} />
-        </section>
+        </section>)}
       </div>
     </>
   )

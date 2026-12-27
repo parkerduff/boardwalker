@@ -26,7 +26,7 @@ export function CreateTileButton({ preselectedBoardId }: CreateTileButtonProps) 
   const fetchBoards = async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/boards')
+      const res = await fetch('/api/boards?filter=owned')
       if (res.ok) {
         const data = await res.json()
         setBoards(data.data || [])

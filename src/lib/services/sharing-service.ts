@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Sharing Service
  *
@@ -109,6 +110,8 @@ export async function createShareLink(
     )
   }
 
+  if (isPersonal) throw new SharingServiceError('Board not found', 'NOT_FOUND', 404)
+
   // Verify board exists, not deleted, and owned by user
   const board = await db.board.findUnique({
     where: { id: boardId },
@@ -154,6 +157,8 @@ export async function listShareLinks(
   userId: string,
   options?: { includeRevoked?: boolean }
 ): Promise<ShareLinkModel[]> {
+  if (isPersonal) throw new SharingServiceError('Board not found', 'NOT_FOUND', 404)
+
   // Verify board exists, not deleted, and owned by user
   const board = await db.board.findUnique({
     where: { id: boardId },
@@ -183,6 +188,8 @@ export async function revokeShareLink(
   linkId: string,
   userId: string
 ): Promise<ShareLinkModel> {
+  if (isPersonal) throw new SharingServiceError('Board not found', 'NOT_FOUND', 404)
+
   // Verify board exists, not deleted, and owned by user
   const board = await db.board.findUnique({
     where: { id: boardId },
@@ -232,7 +239,7 @@ export const getBoardByShareToken = cache(async (
     owner: { id: string; username: string | null }
   }
 } | null> => {
-  if (!token.startsWith(SHARE_TOKEN_PREFIX)) {
+  if (isPersonal || !token.startsWith(SHARE_TOKEN_PREFIX)) {
     return null
   }
 
@@ -284,6 +291,8 @@ export async function listBoardViewers(
   boardId: string,
   userId: string
 ): Promise<BoardViewerModel[]> {
+  if (isPersonal) throw new SharingServiceError('Board not found', 'NOT_FOUND', 404)
+
   // Verify board exists, not deleted, and owned by user
   const board = await db.board.findUnique({
     where: { id: boardId },
@@ -331,6 +340,8 @@ export async function inviteViewer(
   ownerId: string,
   identifier: string
 ): Promise<BoardViewerModel> {
+  if (isPersonal) throw new SharingServiceError('Board not found', 'NOT_FOUND', 404)
+
   // Verify board exists, not deleted, and owned by user
   const board = await db.board.findUnique({
     where: { id: boardId },
@@ -362,16 +373,16 @@ export async function inviteViewer(
     select: { id: true, email: true, username: true },
   })
 
-  if (!targetUser) {
-    targetUser = await db.user.findFirst({
-      where: {
-        username: {
-          equals: normalizedIdentifier,
-          mode: 'insensitive',
-        },
-      },
+  if (!targetUser && !normalizedIdentifier.includes('@', 1)) {
+    const matches = await db.user.findMany({
+      where: { username: { equals: normalizedIdentifier.replace(/^@/, ''), mode: 'insensitive' } },
       select: { id: true, email: true, username: true },
+      take: 2,
     })
+    if (matches.length > 1) {
+      throw new SharingServiceError('Multiple accounts match. Use an email address.', 'AMBIGUOUS_USERNAME')
+    }
+    targetUser = matches[0]
   }
 
   if (!targetUser) {
@@ -432,6 +443,8 @@ export async function revokeViewer(
   viewerUserId: string,
   ownerId: string
 ): Promise<void> {
+  if (isPersonal) throw new SharingServiceError('Board not found', 'NOT_FOUND', 404)
+
   // Verify board exists, not deleted, and owned by user
   const board = await db.board.findUnique({
     where: { id: boardId },

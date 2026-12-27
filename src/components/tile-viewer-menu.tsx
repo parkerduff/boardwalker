@@ -62,7 +62,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
     if (boards.length > 0) return
     setIsLoadingBoards(true)
     try {
-      const res = await fetch('/api/boards')
+      const res = await fetch('/api/boards?filter=owned')
       if (res.status === 401) {
         // Not logged in - redirect to login
         setIsOpen(false)
@@ -107,6 +107,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
     
     try {
       const res = await fetch(imageUrl)
+      if (!res.ok) throw new Error('Download failed')
       const blob = await res.blob()
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -157,6 +158,8 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
   return (
     <div ref={menuRef} className="relative">
       <button
+        aria-label="Tile actions"
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()
