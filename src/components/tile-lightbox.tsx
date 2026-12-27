@@ -378,7 +378,7 @@ export function TileLightbox({
               </div>
               <div data-tile-menu>
                 {isOwner ? (
-                  <TileMenu fullPageUrl={fullPageUrl} onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
+                  <TileMenu photoSize={activeMedia} fullPageUrl={fullPageUrl} onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
                 ) : (
                   <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
                 )}

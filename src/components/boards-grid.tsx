@@ -104,7 +104,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
 
   return (
     <>
-      <div className="home-toolbar flex flex-wrap items-center gap-2 mb-2">
+      <div className="home-toolbar flex flex-wrap items-center gap-2 max-[360px]:gap-1 mb-2">
         <h1 className="sr-only">Library</h1>
         <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full focus-within:ring-2">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -143,7 +143,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
           }}
         >
           {expanded ? 'Collapse' : 'All boards'}
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <svg className="max-[360px]:hidden" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d={expanded ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} stroke="currentColor" strokeWidth="1.6" />
           </svg>
         </button>

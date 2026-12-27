@@ -27,11 +27,12 @@ interface TileMenuProps {
   currentBoardId?: string
   onRemove?: () => void
   imageUrl?: string | null
+  photoSize?: { width: number; height: number }
   fullPageUrl?: string
   onDetails?: () => void
 }
 
-export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRemove, onDetails, imageUrl }: TileMenuProps) {
+export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRemove, onDetails, imageUrl, photoSize }: TileMenuProps) {
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
@@ -51,6 +52,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
     created_at: string
     image: { width: number; height: number }
   } | null>(null)
+  const dimensions = photoSize ?? tileDetails?.image
   const [copied, setCopied] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingData, setIsLoadingData] = useState(false)
@@ -509,8 +511,8 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                 </div>}
                 <div>
                   <span className="text-gray-500">Dimensions:</span>{' '}
-                  {tileDetails ? (
-                    <span className="text-gray-900">{tileDetails.image.width} × {tileDetails.image.height}</span>
+                  {dimensions ? (
+                    <span className="text-gray-900">{dimensions.width} × {dimensions.height}</span>
                   ) : (
                     <span className="inline-block w-16 h-3 bg-gray-200 rounded animate-pulse" />
                   )}
