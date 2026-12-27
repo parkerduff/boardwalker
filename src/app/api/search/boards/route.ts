@@ -4,6 +4,7 @@
  * GET /api/search/boards - Search boards by name/description
  */
 
+import { CursorError } from '@/lib/pagination'
 import { NextRequest, NextResponse } from 'next/server'
 import { getOptionalAuth } from '@/lib/auth'
 import { searchBoards, MIN_SEARCH_WORD_LENGTH } from '@/lib/services/search-service'
@@ -26,6 +27,7 @@ export async function GET(request: NextRequest) {
 
   const searchParams = request.nextUrl.searchParams
   const query = searchParams.get('q')
+  const cursor = searchParams.get('cursor') || undefined
   const offsetParam = searchParams.get('offset')
   const offset = offsetParam ? parseInt(offsetParam, 10) : undefined
   const pageSizeParam = searchParams.get('pageSize')
@@ -47,8 +49,9 @@ export async function GET(request: NextRequest) {
     return badRequest('offset must be a non-negative number')
   }
 
+  if (cursor && offsetParam !== null) return badRequest('Choose cursor or offset')
   // Cap pagination depth to prevent expensive deep scans
-  const cappedOffset = offset != null ? Math.min(offset, MAX_OFFSET) : undefined
+  if (offset != null && offset > MAX_OFFSET) return badRequest('Use next_cursor for deeper pages')
 
   // Rate limit: authed users get a higher budget; anonymous traffic (keyed by
   // IP) is throttled tighter since it scans the public corpus.
@@ -64,14 +67,18 @@ export async function GET(request: NextRequest) {
       query,
       userId: user?.id,
       pageSize,
-      offset: cappedOffset,
+      cursor,
+      offset,
     })
 
     return NextResponse.json({
       data: result.boards,
-      next_offset: result.next_offset,
+      next_cursor: result.next_cursor ?? null,
+      next_offset: !cursor && result.next_offset != null && result.next_offset <= MAX_OFFSET
+        ? result.next_offset : null,
     })
   } catch (error) {
+    if (error instanceof CursorError) return badRequest(error.message)
     console.error('Search boards error:', error)
     return internalError()
   }

@@ -1,8 +1,10 @@
 'use client'
 
+import { loadBoards } from '@/app/(app)/dashboard/actions'
+import type { dashboardCounts, DashboardFilter, DashboardSort } from '@/lib/services/dashboard-boards'
 import { usePersonalLibrary } from './library-mode'
 
-import { useState, useMemo, useTransition } from 'react'
+import { useState, useRef, useTransition, useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { imageFilter, imageFilters, imageSort, imageSorts, libraryUrl } from '@/lib/library-filter'
 import { AddMenu } from './add-menu'
@@ -10,85 +12,59 @@ import Link from '@/components/pending-link'
 import { useTilePicker } from './use-tile-picker'
 import { CreateTileWizard } from './lazy-create-tile-wizard'
 
-interface Board {
-  id: string
-  name: string
-  description: string | null
-  visibility: string
-  invited?: boolean
-  _count: { board_tiles: number }
-  coverUrl?: string
-  created_at?: string
-  updated_at?: string
-}
-
-type VisibilityFilter = 'all' | 'private' | 'public' | 'link_shared' | 'invited'
-type SortOption = 'updated' | 'created' | 'name' | 'tiles'
+type BoardPage = Awaited<ReturnType<typeof loadBoards>>
 
 interface BoardsGridProps {
-  boards: Board[]
-  initialLimit?: number
-  showFilters?: boolean
+  initial: BoardPage
+  counts: Awaited<ReturnType<typeof dashboardCounts>>
 }
 
-export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: BoardsGridProps) {
+export function BoardsGrid({ initial, counts }: BoardsGridProps) {
   const router = useRouter()
   const [pending, navigate] = useTransition()
   const params = useSearchParams()
   const filter = imageFilter(params.get('filter'))
   const sort = imageSort(params.get('sort'))
   const personal = usePersonalLibrary()
-  const [expanded, setExpanded] = useState(false)
-  const [showAll, setShowAll] = useState(false)
   const picker = useTilePicker()
-  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all')
-  const [sortBy, setSortBy] = useState<SortOption>('updated')
-
-  // Filter and sort boards
-  const filteredAndSortedBoards = useMemo(() => {
-    let result = [...boards]
-    
-    // Filter by visibility
-    if (visibilityFilter === 'invited') {
-      result = result.filter(b => b.invited)
-    } else if (visibilityFilter !== 'all') {
-      result = result.filter(b => b.visibility === visibilityFilter)
-    }
-    
-    // Sort
-    result.sort((a, b) => {
-      switch (sortBy) {
-        case 'name':
-          return a.name.localeCompare(b.name)
-        case 'tiles':
-          return b._count.board_tiles - a._count.board_tiles
-        case 'created':
-          return (b.created_at || '').localeCompare(a.created_at || '')
-        case 'updated':
-        default:
-          return (b.updated_at || '').localeCompare(a.updated_at || '')
-      }
-    })
-    
-    return result
-  }, [boards, visibilityFilter, sortBy])
-
-  const visibleBoards = expanded && showAll ? filteredAndSortedBoards : filteredAndSortedBoards.slice(0, initialLimit)
-  const hasMore = filteredAndSortedBoards.length > initialLimit
-
-  // Count boards by visibility for filter badges
-  const counts = useMemo(() => ({
-    all: boards.length,
-    invited: boards.filter(b => b.invited).length,
-    private: boards.filter(b => b.visibility === 'private').length,
-    public: boards.filter(b => b.visibility === 'public').length,
-    link_shared: boards.filter(b => b.visibility === 'link_shared').length,
-  }), [boards])
-
-  // Convert boards to format expected by CreateTileWizard
+  const toolbar = useRef<HTMLDivElement>(null)
+  const [loading, changePage] = useTransition()
+  const [error, setError] = useState(false)
+  const [view, setView] = useState<{
+    initial: BoardPage
+    page: BoardPage
+    sort: DashboardSort
+    filter: DashboardFilter
+    history: (string | undefined)[]
+  } | null>(null)
+  const expanded = !!view
+  const visibilityFilter = view?.filter ?? 'all'
+  const sortBy = view?.sort ?? 'updated'
+  const { boards, next } = view?.page ?? initial
+  const history = view?.history ?? []
   const wizardBoards = boards.filter(b => !b.invited).map(b => ({ id: b.id, name: b.name }))
 
-  const filterOptions: { value: VisibilityFilter; label: string }[] = [
+  const browse = useCallback((order: DashboardSort, visibility: DashboardFilter, pages: (string | undefined)[] = [undefined]) => {
+    setError(false)
+    changePage(async () => {
+      try {
+        const page = await loadBoards(order, visibility, pages.at(-1))
+        setView({ initial, page, filter: visibility, sort: order, history: pages })
+        if (toolbar.current && toolbar.current.getBoundingClientRect().top < 0) {
+          toolbar.current.scrollIntoView()
+        }
+      } catch {
+        setError(true)
+      }
+    })
+  }, [initial])
+
+  // A router refresh after a mutation also invalidates expanded pages.
+  useEffect(() => {
+    if (view && view.initial !== initial && !error) browse(view.sort, view.filter, view.history)
+  }, [initial, view, browse, error])
+
+  const filterOptions: { value: DashboardFilter; label: string }[] = [
     { value: 'all', label: 'All' },
     { value: 'private', label: 'Private' },
     { value: 'public', label: 'Public' },
@@ -96,7 +72,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
     { value: 'invited', label: 'Shared with me' },
   ]
 
-  const sortOptions: { value: SortOption; label: string }[] = [
+  const sortOptions: { value: DashboardSort; label: string }[] = [
     { value: 'updated', label: 'Last updated' },
     { value: 'created', label: 'Date created' },
     { value: 'name', label: 'Name' },
@@ -105,7 +81,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
 
   return (
     <>
-      <div aria-busy={pending} className="aria-busy:opacity-65 home-toolbar flex flex-wrap items-center gap-2 max-[360px]:gap-1 mb-2">
+      <div ref={toolbar} aria-busy={pending || loading} className="aria-busy:opacity-65 home-toolbar flex flex-wrap items-center gap-2 max-[360px]:gap-1 mb-2">
         <h1 className="sr-only">Library</h1>
         <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -135,12 +111,14 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
           </select>
         </label>
         <button
-          className="home-all mobile-toolbar px-2 h-11 flex items-center gap-1 text-sm font-semibold text-stone-900 disabled:hidden"
-          disabled={!boards.length}
+          className="home-all mobile-toolbar px-2 h-11 flex items-center gap-1 text-sm font-semibold text-stone-900 disabled:opacity-60"
+          hidden={!counts.all} disabled={loading || !counts.all}
           aria-expanded={expanded}
           onClick={() => {
-            if (expanded) setVisibilityFilter('all')
-            setExpanded(!expanded)
+            setError(false)
+            if (expanded) setView(null)
+            else if (initial.next) browse('updated', 'all')
+            else setView({ initial, page: initial, filter: 'all', sort: 'updated', history: [undefined] })
           }}
         >
           {expanded ? 'Collapse' : 'All boards'}
@@ -148,27 +126,27 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
             <path d={expanded ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} stroke="currentColor" strokeWidth="1.6" />
           </svg>
         </button>
-        {showFilters && boards.length > 0 && (
+        {counts.all > 0 && (
           <div className={`flex flex-wrap gap-2 order-last w-full ${expanded ? '' : 'hidden'}`}>
             {!personal && (
-              <select aria-label="Filter boards" value={visibilityFilter}
+              <select disabled={loading} aria-label="Filter boards" value={visibilityFilter}
                 className="action action-secondary max-w-full"
-                onChange={event => setVisibilityFilter(event.target.value as VisibilityFilter)}>
+                onChange={event => browse(sortBy, event.target.value as DashboardFilter)}>
                 {filterOptions.map(({ value, label }) => (
                   <option key={value} value={value}>{label} ({counts[value]})</option>
                 ))}
               </select>
             )}
-            <select aria-label="Sort boards" value={sortBy}
+            <select disabled={loading} aria-label="Sort boards" value={sortBy}
               className="action action-secondary max-w-full"
-              onChange={event => setSortBy(event.target.value as SortOption)}>
+              onChange={event => browse(event.target.value as DashboardSort, visibilityFilter)}>
               {sortOptions.map(({ value, label }) => (
                 <option key={value} value={value}>{label}</option>
               ))}
             </select>
           </div>
         )}
-        <AddMenu boards={wizardBoards} />
+        <AddMenu boards={wizardBoards} hasBoards={counts.all > counts.invited} />
         {filter !== 'all' && (
           <div className="w-full order-last md:hidden">
             <Link href={libraryUrl('all', sort)} aria-label={`Clear filter: ${imageFilters[filter]}`}
@@ -178,12 +156,13 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
           </div>
         )}
       </div>
-      {boards.length === 0 && (
+      {error && <p role="alert">Couldn’t load boards. Try again or refresh the page.</p>}
+      {counts.all === 0 && (
         <p className="flex min-h-12 items-center justify-center text-center text-sm text-stone-600">Create your first board to start saving images.</p>
       )}
 
       {/* Empty state for filtered results */}
-      {filteredAndSortedBoards.length === 0 && visibilityFilter !== 'all' && (
+      {boards.length === 0 && counts.all > 0 && (
         <div className="rounded-lg border border-dashed border-gray-200 p-10 text-center">
           <p className="text-sm text-gray-400">No boards match this filter.</p>
         </div>
@@ -193,7 +172,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         ? 'grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-5'
         : 'flex gap-5 overflow-x-auto snap-x -mx-4 px-4 py-1 scroll-px-4 [scrollbar-width:none]'
       }>
-        {visibleBoards.map((board, index) => (
+        {boards.map((board, index) => (
           <article key={board.id} className={`relative min-w-0 ${expanded ? '' : 'shrink-0 snap-start'}`}>
             <Link
               href={`/boards/${board.id}`}
@@ -236,13 +215,21 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         ))}
       </div>
 
-      {expanded && hasMore && !showAll && (
-        <button
-          onClick={() => setShowAll(true)}
-          className="mt-4 w-full min-h-11 text-sm text-gray-600 hover:text-gray-700"
-        >
-          Show {filteredAndSortedBoards.length - initialLimit} more boards
-        </button>
+      {expanded && (next || history.length > 1) && (
+        <nav aria-label="Board pages" className="mt-4 flex justify-center gap-4">
+          {history.length > 1 && (
+            <button disabled={loading} className="action action-secondary"
+              onClick={() => browse(sortBy, visibilityFilter, history.slice(0, -1))}>
+              Previous boards
+            </button>
+          )}
+          {next && (
+            <button disabled={loading} className="action action-secondary"
+              onClick={() => browse(sortBy, visibilityFilter, [...history, next])}>
+              Next boards
+            </button>
+          )}
+        </nav>
       )}
 
       {picker.selection && (

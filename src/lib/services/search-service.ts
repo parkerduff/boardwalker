@@ -6,6 +6,8 @@ import { isPersonal } from '@/lib/personal'
  * Handles visibility rules: anonymous sees only public, authenticated sees owned + public + viewer access.
  */
 
+import { createHash } from 'node:crypto'
+import { createNextCursor, validateCursor } from '@/lib/pagination'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db/client'
 import { signAssets } from './signed-urls'
@@ -20,7 +22,8 @@ export interface SearchOptions {
   query: string
   userId?: string // null = anonymous
   pageSize?: number
-  offset?: number // Use offset pagination for search
+  cursor?: string
+  offset?: number
 }
 
 export interface BoardScopedSearchOptions {
@@ -35,11 +38,73 @@ export interface BoardScopedSearchOptions {
 export interface SearchTilesResult {
   tiles: TileListItemDto[]
   next_offset: number | null
+  next_cursor?: string | null
 }
 
 export interface SearchBoardsResult {
   boards: BoardListItemDto[]
   next_offset: number | null
+  next_cursor?: string | null
+}
+
+function searchPage(options: SearchOptions, group: 'boards' | 'tiles', tsQuery: string) {
+  const pageSize = Math.min(options.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
+  const offset = options.cursor ? 0 : options.offset ?? 0
+  const scope = [group, options.userId ?? 'anonymous', createHash('sha256').update(tsQuery).digest('hex')].join(':')
+  const after = validateCursor(options.cursor, 'search', scope)
+  const date = group === 'tiles' ? Prisma.sql`t.created_at` : Prisma.sql`t.updated_at`
+  const boundary = after
+    ? Prisma.sql`AND (${date}, t.id) < (${after.sortKey}::timestamp, ${after.itemId}::uuid)`
+    : Prisma.empty
+
+  function next<T extends { id: string; created_at: Date; updated_at: Date }>(rows: T[]) {
+    return createNextCursor(rows.slice(0, pageSize), {
+      resourceType: 'search', resourceId: scope, pageSize, hasMore: rows.length > pageSize,
+      sortKeyName: group === 'tiles' ? 'created_at' : 'updated_at',
+      sortKeyExtractor: row => (group === 'tiles' ? row.created_at : row.updated_at).toISOString(),
+      itemIdExtractor: row => row.id,
+    })
+  }
+  return { pageSize, offset, boundary, next }
+}
+
+function matchingIds(
+  group: 'tiles' | 'boards',
+  tsQuery: string,
+  visibilityCondition: Prisma.Sql,
+  { pageSize, offset, boundary }: ReturnType<typeof searchPage>
+) {
+  // A recency scan stops early for common terms but can walk the whole table
+  // for missing terms. Sample recent text first. For sparse terms, use GIN to
+  // collect a bounded candidate set. If it fills, fall back to the complete
+  // ordered scan. The sample only selects a plan, never which rows are visible.
+  const table = group === 'tiles' ? Prisma.sql`"Tile"` : Prisma.sql`"Board"`
+  const date = group === 'tiles' ? Prisma.sql`t.created_at` : Prisma.sql`t.updated_at`
+  const match = Prisma.sql`t.search_vector @@ to_tsquery('english', ${tsQuery})`
+  const eligible = Prisma.sql`t.deleted_at IS NULL ${boundary}`
+  const limit = Prisma.sql`ORDER BY ${date} DESC, t.id DESC LIMIT ${pageSize + 1} OFFSET ${offset}`
+  // Tile candidates require placement lookups, board visibility is cheaper.
+  const candidateLimit = group === 'tiles' ? 1280 : 5000
+  return Prisma.sql`
+    WITH candidates AS MATERIALIZED (
+      SELECT t.id, ${date}, t.owner_id, t.visibility FROM ${table} t
+      WHERE ${eligible} AND ${match} LIMIT ${candidateLimit}
+    ), plan AS MATERIALIZED (
+      SELECT CASE WHEN EXISTS (
+        SELECT 1 FROM (
+          SELECT t.search_vector FROM ${table} t WHERE ${eligible}
+          ORDER BY ${date} DESC, t.id DESC LIMIT 1024
+        ) t WHERE ${match} OFFSET 7
+      ) THEN true ELSE (SELECT count(*) FROM candidates) = ${candidateLimit} END AS broad
+    )
+      (SELECT t.id FROM ${table} t
+       WHERE (SELECT broad FROM plan) AND ${eligible} AND ${match} AND ${visibilityCondition}
+       ${limit})
+      UNION ALL
+      (SELECT t.id FROM candidates t
+       WHERE NOT (SELECT broad FROM plan) AND ${visibilityCondition}
+       ${limit})
+  `
 }
 
 type TileResult = TileListModel & CoverRow
@@ -49,7 +114,8 @@ type TileResult = TileListModel & CoverRow
 async function loadTileResults(
   pageSql: Prisma.Sql,
   pageSize: number,
-  offset: number
+  offset: number,
+  pagination?: ReturnType<typeof searchPage>
 ): Promise<SearchTilesResult> {
   const rows = await db.$queryRaw<TileResult[]>`
     SELECT page.*, a.id AS asset_id, a.width, a.height, a.bytes_display,
@@ -68,6 +134,7 @@ async function loadTileResults(
   const tiles = await Promise.all(page.map(tile => toTileListItemDto(tile, urls)))
   return {
     tiles: tiles.filter((tile) => tile !== null),
+    next_cursor: pagination?.next(rows),
     next_offset: rows.length > pageSize ? offset + pageSize : null,
   }
 }
@@ -79,19 +146,10 @@ async function loadTileResults(
  */
 export async function searchTiles(options: SearchOptions): Promise<SearchTilesResult> {
   const { query, userId } = options
-  const pageSize = Math.min(options.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
-  const offset = options.offset ?? 0
-
-  if (!query.trim()) {
-    return { tiles: [], next_offset: null }
-  }
-
   const tsQuery = formatTsQuery(query)
-
-  // If query contained only punctuation/whitespace, return empty results
-  if (!tsQuery) {
-    return { tiles: [], next_offset: null }
-  }
+  if (!tsQuery) return { tiles: [], next_offset: null, next_cursor: null }
+  const pagination = searchPage(options, 'tiles', tsQuery)
+  const { pageSize, offset } = pagination
 
   // Build visibility condition
   let visibilityCondition: Prisma.Sql
@@ -127,24 +185,15 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
     `
   }
 
-  // Explicitly list columns to avoid tsvector deserialization errors with Prisma.
-  // Sort by recency rather than ts_rank: ranking requires Postgres to compute a
-  // score for every match before applying LIMIT, which doesn't scale beyond a
-  // few hundred thousand rows. Recency sort keeps results useful for a feed-style
-  // product and lets the planner short-circuit on the LIMIT.
+  const ids = matchingIds('tiles', tsQuery, visibilityCondition, pagination)
   const sql = Prisma.sql`
-    SELECT t.id, t.owner_id, t.source_url,
-           t.title, t.caption, t.visibility, t.created_at, t.updated_at, t.cover_media_id
-    FROM "Tile" t
-    WHERE t.deleted_at IS NULL
-    AND t.search_vector @@ to_tsquery('english', ${tsQuery})
-    AND ${visibilityCondition}
-    ORDER BY t.created_at DESC, t.id DESC
-    LIMIT ${pageSize + 1}
-    OFFSET ${offset}
+    WITH page AS MATERIALIZED (${ids})
+    SELECT t.id, t.owner_id, t.source_url, t.title, t.caption, t.visibility,
+           t.created_at, t.updated_at, t.cover_media_id
+    FROM page JOIN "Tile" t ON t.id = page.id
   `
 
-  return loadTileResults(sql, pageSize, offset)
+  return loadTileResults(sql, pageSize, offset, pagination)
 }
 
 /**
@@ -155,63 +204,29 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
  */
 export async function searchBoards(options: SearchOptions): Promise<SearchBoardsResult> {
   const { query, userId } = options
-  const pageSize = Math.min(options.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
-  const offset = options.offset ?? 0
-
-  if (!query.trim()) {
-    return { boards: [], next_offset: null }
-  }
-
   const tsQuery = formatTsQuery(query)
+  if (!tsQuery) return { boards: [], next_offset: null, next_cursor: null }
+  const pagination = searchPage(options, 'boards', tsQuery)
+  const { pageSize, offset } = pagination
 
-  // If query contained only punctuation/whitespace, return empty results
-  if (!tsQuery) {
-    return { boards: [], next_offset: null }
-  }
-
-  // Build visibility condition
-  let visibilityCondition: string
+  let visibility = Prisma.sql`t.visibility = 'public'`
   if (isPersonal) {
-    visibilityCondition = userId ? 'b.owner_id = $2::uuid' : 'FALSE'
+    visibility = userId ? Prisma.sql`t.owner_id = ${userId}::uuid` : Prisma.sql`FALSE`
   } else if (userId) {
-    // Authenticated: owned OR public OR viewer (link_shared excluded for non-owners in global search)
-    visibilityCondition = `
-      (b.owner_id = $2::uuid
-       OR b.visibility = 'public'
-       OR (b.visibility = 'private' AND EXISTS (
-         SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = $2::uuid
-       )))
-    `
-  } else {
-    // Anonymous: only public
-    visibilityCondition = `b.visibility = 'public'`
+    visibility = Prisma.sql`(t.owner_id = ${userId}::uuid OR t.visibility = 'public'
+      OR (t.visibility = 'private' AND EXISTS (
+        SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = t.id AND bv.user_id = ${userId}::uuid
+      )))`
   }
 
-  const params: (string | number)[] = [tsQuery]
-  if (userId) params.push(userId)
-  params.push(pageSize + 1)
-  params.push(offset)
-
-  // See note in searchTiles: sort by recency rather than ts_rank to scale.
-  // Boards use updated_at — active boards rank above stale ones.
-  //
-  // tile_count joins Tile to exclude soft-deleted rows. BoardTile rows are
-  // preserved across tile soft-delete (so restore can recover placements),
-  // so a raw COUNT(*) would inflate the visible count after deletions and
-  // diverge from listUserBoards which already filters via Prisma _count.
-  const sql = `
-    SELECT b.id, b.owner_id, b.name, b.description, b.visibility, b.deleted_at,
-           b.created_at, b.updated_at,
-           (SELECT COUNT(*) FROM "BoardTile" bt
-              JOIN "Tile" t ON bt.tile_id = t.id
-              WHERE bt.board_id = b.id AND t.deleted_at IS NULL) as tile_count
-    FROM "Board" b
-    WHERE b.deleted_at IS NULL
-    AND b.search_vector @@ to_tsquery('english', $1)
-    AND ${visibilityCondition}
-    ORDER BY b.updated_at DESC, b.id DESC
-    LIMIT $${userId ? '3' : '2'}
-    OFFSET $${userId ? '4' : '3'}
+  // Apply pagination before counting live placements.
+  const ids = matchingIds('boards', tsQuery, visibility, pagination)
+  const sql = Prisma.sql`
+    WITH page AS MATERIALIZED (${ids})
+    SELECT b.id, b.owner_id, b.name, b.description, b.visibility, b.created_at, b.updated_at,
+      (SELECT COUNT(*) FROM "BoardTile" bt JOIN "Tile" t ON bt.tile_id = t.id
+       WHERE bt.board_id = b.id AND t.deleted_at IS NULL) AS tile_count
+    FROM page JOIN "Board" b ON b.id = page.id ORDER BY b.updated_at DESC, b.id DESC
   `
 
   type BoardRow = {
@@ -220,12 +235,11 @@ export async function searchBoards(options: SearchOptions): Promise<SearchBoards
     name: string
     description: string | null
     visibility: string
-    deleted_at: Date | null
     created_at: Date
     updated_at: Date
     tile_count: bigint
   }
-  const boards = (await db.$queryRawUnsafe(sql, ...params)) as BoardRow[]
+  const boards = await db.$queryRaw<BoardRow[]>(sql)
 
   const hasMore = boards.length > pageSize
   const resultBoards = hasMore ? boards.slice(0, pageSize) : boards
@@ -245,7 +259,7 @@ export async function searchBoards(options: SearchOptions): Promise<SearchBoards
 
   const nextOffset = hasMore ? offset + pageSize : null
 
-  return { boards: boardDtos, next_offset: nextOffset }
+  return { boards: boardDtos, next_offset: nextOffset, next_cursor: pagination.next(boards) }
 }
 
 /**

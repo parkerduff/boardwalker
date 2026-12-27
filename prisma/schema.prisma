@@ -124,6 +124,7 @@ model Board {
 
   @@index([owner_id])
   @@index([deleted_at])
+  @@index([updated_at, id])
   @@index([search_vector], type: Gin)
 }
 

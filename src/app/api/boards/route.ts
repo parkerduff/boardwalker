@@ -99,6 +99,7 @@ export async function GET(request: NextRequest) {
   try {
     const { boards, nextCursor } = await listUserBoards(user.id, {
       cursor,
+      query: searchParams.get('q') || undefined,
       pageSize,
       sort: sortParam as BoardSortOrder | undefined,
       filter: filterParam as BoardFilter | undefined,
@@ -111,6 +112,7 @@ export async function GET(request: NextRequest) {
       next_cursor: nextCursor,
     })
   } catch (error) {
+    if (error instanceof BoardServiceError) return badRequest(error.message)
     console.error('List boards error:', error)
     return internalError()
   }

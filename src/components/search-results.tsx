@@ -15,19 +15,19 @@ import type { TileListItemDto, BoardListItemDto } from '@/lib/dto/types'
 interface GroupProps<T> {
   query: string
   initial: T[]
-  offset: number | null
+  cursor: string | null
 }
 
 type SearchTile = Pick<TileListItemDto, 'id' | 'title'> & {
   image: { thumbnail_url: string } | null
 }
 
-function useSearchGroup<T>(group: 'boards' | 'tiles', query: string, initial: T[], offset: number | null) {
+function useSearchGroup<T>(group: 'boards' | 'tiles', query: string, initial: T[], cursor: string | null) {
   const [items, setItems] = useState(initial)
-  const [next, setNext] = useState(offset)
+  const [next, setNext] = useState(cursor)
   const [loading, setLoading] = useState(false)
-  // Offset zero retries a failed server read without reloading the other group.
-  const [failed, setFailed] = useState(offset === 0)
+  // An empty cursor retries a failed server read without reloading the other group.
+  const [failed, setFailed] = useState(cursor === '')
 
   async function loadMore() {
     if (next == null || loading) return
@@ -35,13 +35,13 @@ function useSearchGroup<T>(group: 'boards' | 'tiles', query: string, initial: T[
     setFailed(false)
     try {
       const response = await fetch(
-        `/api/search/${group}?q=${encodeURIComponent(query)}&pageSize=20&offset=${next}`
+        `/api/search/${group}?q=${encodeURIComponent(query)}&pageSize=20&cursor=${encodeURIComponent(next)}`
       )
       if (!response.ok) throw new Error()
       const page = await response.json()
       if (!Array.isArray(page.data)) throw new Error()
       setItems(previous => [...previous, ...page.data])
-      setNext(page.next_offset ?? null)
+      setNext(page.next_cursor ?? null)
     } catch {
       setFailed(true)
     } finally {
@@ -61,8 +61,8 @@ function useSearchGroup<T>(group: 'boards' | 'tiles', query: string, initial: T[
   return { items, next, pagination }
 }
 
-export function BoardResults({ query, initial, offset }: GroupProps<BoardListItemDto>) {
-  const boards = useSearchGroup('boards', query, initial, offset)
+export function BoardResults({ query, initial, cursor }: GroupProps<BoardListItemDto>) {
+  const boards = useSearchGroup('boards', query, initial, cursor)
   if (!boards.items.length && boards.next == null) return null
   return (
     <section>
@@ -102,8 +102,8 @@ export function BoardResults({ query, initial, offset }: GroupProps<BoardListIte
   )
 }
 
-export function TileResults({ query, initial, offset }: GroupProps<SearchTile>) {
-  const tiles = useSearchGroup('tiles', query, initial, offset)
+export function TileResults({ query, initial, cursor }: GroupProps<SearchTile>) {
+  const tiles = useSearchGroup('tiles', query, initial, cursor)
   if (!tiles.items.length && tiles.next == null) return null
   return (
     <section>
