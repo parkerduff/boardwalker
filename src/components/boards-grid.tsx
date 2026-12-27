@@ -256,7 +256,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
           </svg>
         </button>
         {showFilters && boards.length > 0 && (
-          <div className={`flex flex-wrap gap-2 max-md:order-last max-md:w-full ${expanded ? '' : 'max-md:hidden'}`}>
+          <div className={`flex flex-wrap gap-2 max-md:order-last max-md:w-full ${expanded || visibilityFilter !== 'all' ? '' : 'max-md:hidden'}`}>
             {!personal && (
               <FilterDropdown
                 value={visibilityFilter}
