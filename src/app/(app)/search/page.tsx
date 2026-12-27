@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { SearchPhotos } from '@/components/search-photos'
 import { db } from '@/lib/db/client'
 import { isPersonal } from '@/lib/personal'
-import { getTileSignedUrls } from '@/lib/services/tile-service'
+import { signAssets } from '@/lib/services/signed-urls'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser } from '@/lib/auth'
 import { searchBoards, searchTiles, MIN_SEARCH_WORD_LENGTH } from '@/lib/services/search-service'
@@ -124,11 +124,12 @@ async function SearchStart({ userId }: { userId: string }) {
       },
     }),
   ])
-  const photos = await Promise.all(tiles.map(async tile => ({
+  const urls = await signAssets(tiles.flatMap(tile => tile.cover_media ? [tile.cover_media.asset] : []))
+  const photos = tiles.map(tile => ({
     id: tile.id,
     title: tile.title,
-    thumbnail: (await getTileSignedUrls(tile))?.thumbnail,
-  })))
+    thumbnail: tile.cover_media ? urls.get(tile.cover_media.asset.id)?.thumbnail : undefined,
+  }))
 
   return (
     <>

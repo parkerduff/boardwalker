@@ -8,6 +8,7 @@ import { isPersonal } from '@/lib/personal'
 
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db/client'
+import { signAssets } from './signed-urls'
 import { coverFromRow, type CoverRow } from './cover-row'
 import type { TileListItemDto, BoardListItemDto } from '@/lib/dto/types'
 import { toTileListItemDto, type TileListModel } from '@/lib/dto/tile-serializers'
@@ -59,10 +60,12 @@ async function loadTileResults(
     ORDER BY page.created_at DESC, page.id DESC
   `
 
-  const tiles = await Promise.all(rows.slice(0, pageSize).map((row) => {
+  const page = rows.slice(0, pageSize).flatMap(row => {
     const cover_media = coverFromRow(row)
-    return cover_media ? toTileListItemDto({ ...row, cover_media }) : null
-  }))
+    return cover_media ? [{ ...row, cover_media }] : []
+  })
+  const urls = await signAssets(page.map(tile => tile.cover_media.asset))
+  const tiles = await Promise.all(page.map(tile => toTileListItemDto(tile, urls)))
   return {
     tiles: tiles.filter((tile) => tile !== null),
     next_offset: rows.length > pageSize ? offset + pageSize : null,

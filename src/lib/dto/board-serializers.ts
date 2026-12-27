@@ -8,7 +8,7 @@
  * - Tile image URL generation
  */
 
-import { getTileSignedUrls } from '@/lib/services/tile-service'
+import { signAssets, type SignedUrls } from '@/lib/services/signed-urls'
 import type {
   BoardListItemDto,
   BoardDetailDto,
@@ -42,13 +42,13 @@ export async function toBoardListItemDtoList(
   return Promise.all(boards.map(toBoardListItemDto))
 }
 
-async function toBoardTileDto(boardTile: BoardTileModel): Promise<BoardTileDto | null> {
+function toBoardTileDto(boardTile: BoardTileModel, urls: Map<string, SignedUrls>): BoardTileDto | null {
   const tile = boardTile.tile
-  const signedUrls = await getTileSignedUrls(tile)
-  if (!signedUrls) return null
 
   const coverAsset = tile.cover_media?.asset
   if (!coverAsset) return null
+  const signedUrls = urls.get(coverAsset.id)
+  if (!signedUrls) return null
 
   const animated = !coverAsset.bytes_display
 
@@ -77,7 +77,10 @@ async function toBoardTileDto(boardTile: BoardTileModel): Promise<BoardTileDto |
 export async function toBoardDetailDto(
   board: BoardDetailResult
 ): Promise<BoardDetailDto> {
-  const tilesOrNull = await Promise.all(board.board_tiles.map(toBoardTileDto))
+  const urls = await signAssets(board.board_tiles.flatMap(({ tile }) =>
+    tile.cover_media ? [tile.cover_media.asset] : []
+  ))
+  const tilesOrNull = board.board_tiles.map(row => toBoardTileDto(row, urls))
   const tiles = tilesOrNull.filter((t): t is BoardTileDto => t !== null)
 
   return {

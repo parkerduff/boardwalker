@@ -1,3 +1,5 @@
+import { cachedUrls, signAssets, type SignableAsset, type SignedUrls } from './signed-urls'
+export type { SignedUrls } from './signed-urls'
 import { isPersonal } from '@/lib/personal'
 /**
  * Tile Service
@@ -18,11 +20,6 @@ import type { ImageSizes, TileModel } from '@/lib/dto/tile-serializers'
 const STORAGE_BUCKET = 'tiles'
 const MIN_IMAGE_DIMENSION = 100 // Minimum 100x100 for qualifying images
 const MAX_MULTI_IMAGES = 20 // Cap images fetched per multi-tile ingest
-// Keep signed URLs short-lived so access revocation (viewer removal,
-// share-link revocation, visibility change) takes effect within ~1h.
-// Cached URLs are reused (see getAssetSignedUrls) until close to expiry,
-// so within an hour the storage backend is hit at most once per asset.
-const SIGNED_URL_EXPIRY_SECONDS = 60 * 60 // 1 hour
 
 async function verifyBoardOwnership(boardId: string, userId: string): Promise<void> {
   const board = await db.board.findUnique({
@@ -39,12 +36,6 @@ async function verifyBoardOwnership(boardId: string, userId: string): Promise<vo
 
 function computeImageHash(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex')
-}
-
-export interface SignedUrls {
-  thumbnail: string
-  display?: string
-  original: string
 }
 
 /**
@@ -406,81 +397,17 @@ export async function refreshAssetSignedUrls(
   assetId: string,
   existingImageSizes?: unknown
 ): Promise<SignedUrls | null> {
-  const storage = getStorageAdapter()
-
-  let imageSizes: ImageSizes
-  if (existingImageSizes) {
-    imageSizes = existingImageSizes as ImageSizes
-  } else {
-    const asset = await db.mediaAsset.findUnique({
-      where: { id: assetId },
-      select: { image_sizes: true },
-    })
-    if (!asset) return null
-    imageSizes = asset.image_sizes as unknown as ImageSizes
-  }
-
-  try {
-    const [thumbnailUrl, originalUrl] = await Promise.all([
-      storage.getSignedUrl(STORAGE_BUCKET, imageSizes.thumbnail, SIGNED_URL_EXPIRY_SECONDS),
-      storage.getSignedUrl(STORAGE_BUCKET, imageSizes.original, SIGNED_URL_EXPIRY_SECONDS),
-    ])
-
-    let displayUrl: string | undefined
-    if (imageSizes.display) {
-      displayUrl = await storage.getSignedUrl(STORAGE_BUCKET, imageSizes.display, SIGNED_URL_EXPIRY_SECONDS)
-    }
-
-    const signedUrls: SignedUrls = {
-      thumbnail: thumbnailUrl,
-      original: originalUrl,
-      ...(displayUrl && { display: displayUrl }),
-    }
-
-    const expiresAt = new Date(Date.now() + SIGNED_URL_EXPIRY_SECONDS * 1000)
-
-    await db.mediaAsset.update({
-      where: { id: assetId },
-      data: {
-        signed_urls: signedUrls,
-        signed_urls_expire_at: expiresAt,
-      },
-    })
-
-    return signedUrls
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    console.error(
-      `Failed to generate signed URLs for asset ${assetId}: ${msg} ` +
-        `(bucket=${STORAGE_BUCKET}, paths=${JSON.stringify(imageSizes)})`
-    )
-    return null
-  }
+  const sizes = existingImageSizes ?? (await db.mediaAsset.findUnique({
+    where: { id: assetId },
+    select: { image_sizes: true },
+  }))?.image_sizes
+  if (!sizes) return null
+  const results = await signAssets([{ id: assetId, image_sizes: sizes }])
+  return results.get(assetId) ?? null
 }
 
-/**
- * Get cached signed URLs for an asset, refreshing if expired or missing.
- */
-export async function getAssetSignedUrls(asset: {
-  id: string
-  signed_urls?: unknown
-  signed_urls_expire_at?: Date | null
-  image_sizes?: unknown
-}): Promise<SignedUrls | null> {
-  const now = new Date()
-  // Refresh ~5 min before expiry so callers always get URLs valid for at
-  // least a few minutes of client-side rendering / download.
-  const bufferMs = 5 * 60 * 1000
-
-  if (
-    asset.signed_urls &&
-    asset.signed_urls_expire_at &&
-    asset.signed_urls_expire_at.getTime() > now.getTime() + bufferMs
-  ) {
-    return asset.signed_urls as SignedUrls
-  }
-
-  return refreshAssetSignedUrls(asset.id, asset.image_sizes)
+export async function getAssetSignedUrls(asset: SignableAsset): Promise<SignedUrls | null> {
+  return cachedUrls(asset) ?? refreshAssetSignedUrls(asset.id, asset.image_sizes)
 }
 
 export interface MediaAssetRow {

@@ -17,6 +17,7 @@
 
 import { db } from '@/lib/db/client'
 import { getAssetSignedUrls } from '@/lib/services/tile-service'
+import { signAssets, type SignedUrls } from '@/lib/services/signed-urls'
 import type {
   TileDetailDto,
   TileImageDto,
@@ -119,11 +120,11 @@ async function resolveCoverAssetForSerializer(
   return fetched?.cover_media?.asset ?? null
 }
 
-async function generateImageDto(tile: TileListModel): Promise<TileImageDto | null> {
+async function generateImageDto(tile: TileListModel, urls?: Map<string, SignedUrls>): Promise<TileImageDto | null> {
   const asset = await resolveCoverAssetForSerializer(tile)
   if (!asset) return null
 
-  const signedUrls = await getAssetSignedUrls(asset)
+  const signedUrls = urls ? urls.get(asset.id) : await getAssetSignedUrls(asset)
   if (!signedUrls) return null
 
   const animated = isAssetAnimated(asset)
@@ -144,15 +145,10 @@ interface TileMediaWithAsset {
   asset: CoverAssetForSerializer
 }
 
-async function toTileMediaItemDto(
-  m: TileMediaWithAsset
-): Promise<TileMediaItemDto | null> {
-  const signed = await getAssetSignedUrls({
-    id: m.asset.id,
-    signed_urls: m.asset.signed_urls,
-    signed_urls_expire_at: m.asset.signed_urls_expire_at,
-    image_sizes: m.asset.image_sizes,
-  })
+function toTileMediaItemDto(
+  m: TileMediaWithAsset,
+  signed?: SignedUrls
+): TileMediaItemDto | null {
   if (!signed) return null
 
   const animated = isAssetAnimated(m.asset)
@@ -200,13 +196,12 @@ async function loadTileMedia(tileId: string): Promise<TileMediaWithAsset[]> {
 
 export async function getTileMediaItems(tileId: string) {
   const mediaRows = await loadTileMedia(tileId)
-  return (
-    await Promise.all(mediaRows.map(toTileMediaItemDto))
-  ).filter((m): m is TileMediaItemDto => m !== null)
+  const urls = await signAssets(mediaRows.map(row => row.asset))
+  return mediaRows.map(row => toTileMediaItemDto(row, urls.get(row.asset.id))).filter((m): m is TileMediaItemDto => m !== null)
 }
 
-export async function toTileListItemDto(tile: TileListModel): Promise<TileListItemDto | null> {
-  const image = await generateImageDto(tile)
+export async function toTileListItemDto(tile: TileListModel, urls?: Map<string, SignedUrls>): Promise<TileListItemDto | null> {
+  const image = await generateImageDto(tile, urls)
   if (!image) return null
 
   const dto: TileListItemDto = {
