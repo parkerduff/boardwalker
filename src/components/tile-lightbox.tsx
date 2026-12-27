@@ -148,13 +148,17 @@ export function TileLightbox({
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
   const tile = tiles[currentIndex]
   const [showDetails, setShowDetails] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const openingTile = useRef(tile.id)
   const closing = useRef(false)
   const source = getSource(tile.sourceUrl)
 
   useLayoutEffect(() => {
+    const modal = dialog.current
+    modal?.showModal()
     if (stage.current) animateFromGrid(stage.current, openingTile.current)
+    return () => modal?.close()
   }, [])
 
   const onClose = useCallback(() => {
@@ -294,10 +298,11 @@ export function TileLightbox({
   const showCarouselUI = totalMedia > 1
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-stone-950/95 flex items-center justify-center"
+    <dialog
+      ref={dialog}
+      onCancel={(event) => event.preventDefault()}
+      className="fixed inset-0 m-0 size-full max-w-none max-h-none bg-stone-950/95 backdrop:bg-transparent open:flex items-center justify-center"
       onClick={handleBackdropClick}
-      role="dialog"
       aria-modal="true"
       aria-label={tile.title || 'Tile detail'}
     >
@@ -522,6 +527,6 @@ export function TileLightbox({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
