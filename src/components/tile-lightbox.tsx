@@ -62,13 +62,14 @@ interface LightboxImageProps {
   alt: string
   active: boolean
   album: boolean
+  approaching: boolean
   preview: string | null
   onRetry: () => void
 }
 
-function LightboxImage({ src, alt, preview, active, album, onRetry }: LightboxImageProps) {
-  const [status, setStatus] = useState<ImageStatus>(() => initialImageStatus(active, album && preview !== src))
-  const image = viewerImage(status, active)
+function LightboxImage({ src, alt, preview, active, album, approaching, onRetry }: LightboxImageProps) {
+  const [status, setStatus] = useState<ImageStatus>(() => initialImageStatus(active, (album || !!preview) && preview !== src))
+  const image = viewerImage(status, active, !album && approaching)
   const thumbnail = preview && preview !== src ? preview : null
 
   // Cached images can finish before React attaches the load handler.
@@ -214,7 +215,7 @@ export function TileLightbox({
 
   const position = `${tile.id}:${mediaIndex}`
   const [heldPhoto, setHeldPhoto] = useState<string | null>(null)
-  const { strip, progress, handlers } = useViewerSwipe(position, move, () => setHeldPhoto(position))
+  const { strip, progress, approach, handlers } = useViewerSwipe(position, move, () => setHeldPhoto(position))
 
   const backToPhoto = useRef<HTMLButtonElement>(null)
 
@@ -306,6 +307,7 @@ export function TileLightbox({
         {src ? (
           <div className="viewer-image relative flex items-center justify-center size-full min-h-0" style={{ aspectRatio: `${width} / ${height}` }}>
             <LightboxImage key={src} src={src} active={active} album={!!photo || (item.mediaCount ?? 1) > 1}
+              approaching={approach === edge}
               alt={active ? item.title || '' : ''} preview={preview}
               onRetry={() => done.current?.focus({ preventScroll: true })} />
           </div>

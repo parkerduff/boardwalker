@@ -5,10 +5,16 @@ export function swipeAxis(dx: number, dy: number) {
   return null
 }
 
+const flickDistance = 28
+
+export function swipeTarget(axis: ReturnType<typeof swipeAxis>, delta: number, approached = false) {
+  return axis === 'vertical' && !approached && Math.abs(delta) >= flickDistance
+}
+
 export function swipeAction(axis: ReturnType<typeof swipeAxis>, dx: number, dy: number, span: number, velocity: number) {
   if (!axis || swipeAxis(dx, dy) !== axis) return null
   const delta = axis === 'vertical' ? dy : dx
-  const flick = Math.abs(delta) >= 28 && Math.sign(delta) * velocity > 0.5
+  const flick = Math.abs(delta) >= flickDistance && Math.sign(delta) * velocity > 0.5
   if (!flick && Math.abs(delta) < Math.min(94, span * 0.18)) return null
   if (axis === 'vertical') return dy < 0 ? 'ArrowDown' : 'ArrowUp'
   return dx < 0 ? 'ArrowRight' : 'ArrowLeft'
@@ -24,17 +30,17 @@ export function destination(key: string, tile: number, tiles: number, photo: num
   }
 }
 
-export type ImageStatus = 'waiting' | 'loading' | 'loaded' | 'error'
+export type ImageStatus = 'retry' | 'waiting' | 'loading' | 'loaded' | 'error'
 
-export function initialImageStatus(active: boolean, album: boolean): ImageStatus {
-  // Album neighbors already have thumbnails. Start full downloads only on
-  // selection, then keep the same request while the slide stays mounted.
-  return active || !album ? 'loading' : 'waiting'
+export function initialImageStatus(active: boolean, defer: boolean): ImageStatus {
+  return active || !defer ? 'loading' : 'waiting'
 }
 
-export function viewerImage(status: ImageStatus, active: boolean) {
-  if (status === 'waiting' && active) status = 'loading'
-  if (status === 'error' && !active) status = 'waiting'
+export function viewerImage(status: ImageStatus, active: boolean, approaching = false) {
+  if (status === 'waiting' && (active || approaching)) status = 'loading'
+  // A held drag must not restart a failed download. Retry on selection only.
+  if (status === 'error' && !active) status = 'retry'
+  if (status === 'retry' && active) status = 'loading'
   return {
     status,
     request: status === 'loading' || status === 'loaded',
