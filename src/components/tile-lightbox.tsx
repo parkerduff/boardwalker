@@ -133,17 +133,14 @@ export function TileLightbox({
   const current = tiles[currentIndex]
   const [titles, setTitles] = useState<Record<string, string | null>>({})
   const [captions, setCaptions] = useState<Record<string, string | null>>({})
-  const tile = {
-    ...current,
-    title: current.id in titles ? titles[current.id] : current.title,
-    caption: current.id in captions ? captions[current.id] : current.caption,
+  function withEdits(item: Tile) {
+    return {
+      ...item,
+      title: item.id in titles ? titles[item.id] : item.title,
+      caption: item.id in captions ? captions[item.id] : item.caption,
+    }
   }
-
-  function caption(item: Tile) {
-    const text = (item.id in captions ? captions[item.id] : item.caption)?.trim()
-      || (item.id in titles ? titles[item.id] : item.title)
-    return text && <span className="viewer-caption hidden">{text}</span>
-  }
+  const tile = withEdits(current)
   const [showDetails, setShowDetails] = useState(false)
   const done = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -289,6 +286,8 @@ export function TileLightbox({
     const src = active ? imageUrl : (photo ? photo.displayUrl : item.displayUrl) || preview
     const width = photo?.width ?? item.image_width
     const height = photo?.height ?? item.image_height
+    const title = item.title?.trim()
+    const description = item.caption?.trim()
     return (
       <div key={`${item.id}:${index}`} data-slide={edge} aria-hidden={!active || undefined}
         className="viewer-slide absolute inset-0 flex items-center justify-center" style={{ transform }}>
@@ -301,7 +300,12 @@ export function TileLightbox({
             <span className="text-[--color-text-faint]">No image</span>
           </div>
         )}
-        {caption(item)}
+        {(title || description) && (
+          <div className="viewer-caption hidden">
+            {title && <div className="truncate font-semibold">{title}</div>}
+            {description && <div className="truncate">{description}</div>}
+          </div>
+        )}
       </div>
     )
   }
@@ -309,7 +313,7 @@ export function TileLightbox({
   function neighbor(edge: string, key: string, transform: string) {
     const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
     if (!next) return null
-    const other = next.tile !== undefined ? tiles[next.tile] : tile
+    const other = next.tile !== undefined ? withEdits(tiles[next.tile]) : tile
     return slide(other, next.photo ?? positions[other.id] ?? 0, edge, transform)
   }
 

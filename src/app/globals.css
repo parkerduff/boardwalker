@@ -403,9 +403,6 @@ dialog.photo-actions .tile-actions {
     flex: none;
     max-width: 100%;
     padding: .875rem 1.25rem 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: #dedee2;
     font-size: .9375rem;
     line-height: 1.4;
