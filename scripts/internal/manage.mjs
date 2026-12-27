@@ -1,0 +1,117 @@
+import {
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs'
+import { join, resolve } from 'node:path'
+import {
+  create,
+  current,
+  database,
+  npm,
+  output,
+  release,
+  root,
+  run,
+  stage,
+} from './runtime.mjs'
+import { locked, paused, probe, serve } from './service.mjs'
+import { checkLibrary, restore, snapshot, verify } from './snapshot.mjs'
+
+const [command, revision, source] = process.argv.slice(2)
+for (const dir of ['backups', 'releases'])
+  mkdirSync(join(root, dir), { recursive: true })
+const active = () => release(realpathSync(current))
+
+async function backup(r) {
+  await database(r)
+  checkLibrary(r)
+  return snapshot(r)
+}
+
+async function deploy() {
+  if (!/^[a-f0-9]{7,40}$/.test(revision))
+    throw Error('Specify a Git commit hash')
+  const sha = output('git', ['rev-parse', '--verify', revision + '^{commit}'])
+  const previous = existsSync(current) ? active() : undefined
+  if (command === 'install' && previous)
+    throw Error('Already installed. Use deploy.')
+  if (command !== 'install' && !previous) throw Error('Use install first')
+  if (source && command === 'deploy')
+    throw Error('Use recover to select a saved snapshot')
+  if (command === 'recover' && !source)
+    throw Error('Specify a snapshot directory')
+  if (source) await verify(resolve(source))
+  const r = create(sha)
+  let promoted = false
+  try {
+    const env = await database(r, true)
+    stage(r, env)
+    await paused(async () => {
+      const saved = previous && (await backup(previous))
+      const path = source ? resolve(source) : saved
+      const counts = path && (await restore(r, path))
+      npm(r, env, 'run', 'db:migrate:deploy')
+      const sample = checkLibrary(r, counts)
+      await probe(r, env, sample)
+      const pointer = join(root, 'next-' + r.db)
+      symlinkSync(r.dir, pointer)
+      renameSync(pointer, current)
+      promoted = true
+      console.log('Activated', sha)
+    })
+    if (previous) run('docker', ['stop', previous.db])
+  } finally {
+    if (!promoted) {
+      console.error(
+        'Release failed before activation. Current library preserved.'
+      )
+      run('docker', ['stop', r.db])
+    }
+  }
+}
+
+async function drill(path) {
+  await verify(path)
+  const r = create(active().sha)
+  await database(r, true)
+  try {
+    await restore(r, path)
+    console.log('Restore verified:', path)
+  } finally {
+    run('docker', ['rm', '-f', r.db])
+    run('docker', ['volume', 'rm', r.db])
+    rmSync(r.dir, { recursive: true })
+  }
+}
+
+async function main() {
+  switch (command) {
+    case 'serve':
+      return serve()
+    case 'status':
+      return console.log(active())
+    case 'install':
+    case 'deploy':
+    case 'recover':
+      return locked('operation', deploy)
+    case 'backup':
+      return locked('operation', async () => {
+        const path = await paused(() => backup(active()))
+        await drill(path)
+      })
+    case 'verify':
+      return locked('operation', () => drill(resolve(revision)))
+    default:
+      throw Error(
+        'Use install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot>, serve, status, backup or verify <snapshot>'
+      )
+  }
+}
+main().catch((err) => {
+  console.error(err.message)
+  process.exitCode = 1
+})
