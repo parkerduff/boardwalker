@@ -39,7 +39,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
   const [removing, setRemoving] = useState<Board | null>(null)
   const [showSharePanel, setShowSharePanel] = useState(false)
   const [boards, setBoards] = useState<Board[]>([])
-  const [tileBoards, setTileBoards] = useState<Board[]>([])
+  const [tileBoards, setTileBoards] = useState<Array<Board & { owned: boolean }>>([])
   const [tileVisibility, setTileVisibility] = useState<'private' | 'public' | null>(null)
   const [tileDetails, setTileDetails] = useState<{
     title: string | null
@@ -204,7 +204,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
       }
 
       const added = boards.find(board => board.id === boardId)
-      if (added) setTileBoards(current => [...current, added])
+      if (added) setTileBoards(current => [...current, { ...added, owned: true }])
       toast({ message: 'Added to board!', type: 'success' })
       setIsOpen(false)
       setShowAddToBoard(false)
@@ -608,7 +608,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
                             className="min-w-0 flex-1 py-3 break-words hover:underline">
                             {board.name}
                           </a>
-                          {(board.id === currentBoardId || boards.some(owned => owned.id === board.id)) && (
+                          {board.owned && (
                             <button type="button" aria-label={`Remove from board: ${board.name}`}
                               disabled={isLoading} onClick={() => setRemoving(board)}
                               className="min-h-11 px-2 text-red-600 rounded-lg hover:bg-red-50">
