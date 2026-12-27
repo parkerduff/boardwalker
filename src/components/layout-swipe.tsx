@@ -84,7 +84,13 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
     // A held drag settles on the nearest page. Only a recent flick can
     // advance early, and reversing the flick can cancel a long drag.
     const width = track.current?.clientWidth || event.currentTarget.clientWidth
-    const velocity = event.timeStamp - sample.current.time < 80 ? sample.current.velocity : 0
+    const elapsed = event.timeStamp - sample.current.time
+    const lastDelta = end.clientX - sample.current.x
+    let velocity = 0
+    if (elapsed < 80) {
+      // Some browsers only report the final displacement on touchend.
+      velocity = elapsed > 0 && lastDelta !== 0 ? lastDelta / elapsed : sample.current.velocity
+    }
     const flick = Math.abs(velocity) > 0.5
     const advance = flick ? dx * velocity > 0 : Math.abs(dx) >= width / 2
     if (!advance || Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(dy) * 1.5) {
