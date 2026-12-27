@@ -156,7 +156,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
         <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {!showAddToBoard ? (
             <>
-              {imageUrl && <ImageActions key={imageUrl} src={imageUrl} close={() => setIsOpen(false)} />}
               {onDetails && (
                 <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
                   setIsOpen(false)
@@ -181,6 +180,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
                 </svg>
                 Copy link
               </button>
+              {imageUrl && <ImageActions key={imageUrl} src={imageUrl} close={() => setIsOpen(false)} />}
               <button
                 onClick={(e) => {
                   e.preventDefault()

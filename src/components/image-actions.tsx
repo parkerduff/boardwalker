@@ -75,17 +75,17 @@ export function ImageActions({ src, close }: { src: string; close: () => void })
   const row = 'flex items-center w-full text-sm hover:bg-gray-100 disabled:opacity-50'
   return (
     <>
-      <button className={row} onClick={save} disabled={busy}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
-        </svg>
-        Save image
-      </button>
       <button className={row} onClick={copy} disabled={busy}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M5 16H3V3h13v2" />
         </svg>
         Copy image
+      </button>
+      <button className={row} onClick={save} disabled={busy}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+        </svg>
+        Save image
       </button>
       {fallback && <a href={src} target="_blank" rel="noreferrer" className="block">Open image</a>}
       <hr />

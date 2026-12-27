@@ -254,8 +254,8 @@ select:focus-visible {
   bottom: calc(100% + 4px);
   max-height: calc(100dvh - 14rem);
 }
-/* Only the top-level action rows use dark glass; embedded forms stay light. */
-.viewer-tools .tile-actions:has(> button) {
+.viewer-tools .tile-actions {
+  color-scheme: dark;
   background: var(--glass-dark);
   color: white;
   width: min(15rem, calc(100vw - 2rem));
@@ -287,11 +287,28 @@ select:focus-visible {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.viewer-tools .tile-actions > button.text-red-600 {
-  margin-top: .5rem;
-  color: #ffadab;
-  background: #ff635512;
+.viewer-tools .tile-actions > div {
+  color: #f4f4f5;
+  font-size: .875rem;
 }
+.viewer-tools .tile-actions :is(.border-t, .border-b, input) { border-color: #ffffff24; }
+.viewer-tools .tile-actions :is(.text-gray-400, .text-gray-500, .text-stone-600) { color: #c6c6cb; }
+.viewer-tools .tile-actions :is(.text-gray-700, .text-gray-900) { color: #f4f4f5; }
+.viewer-tools .tile-actions .text-red-600 { color: #ffadab; }
+.viewer-tools .tile-actions :is(input, .bg-gray-100) {
+  background: #ffffff14;
+  color: white;
+  border-radius: .75rem;
+}
+.viewer-tools .tile-actions input { min-height: 44px; min-width: 0; font-size: 1rem; }
+.viewer-tools .tile-actions input::placeholder { color: #c6c6cb; }
+.viewer-tools .tile-actions > div button:not([role="switch"]) {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: .75rem;
+}
+.viewer-tools .tile-actions > div button:not([role="switch"]):is(:hover, :active) { background: #ffffff1a; }
+.viewer-tools .tile-actions button[role="switch"]:not([aria-checked="true"]) { background: #65656b; }
 .viewer-tools .tile-actions > button .text-teal-600 { color: #baf4df; }
 .viewer-tools .tile-actions > :is(button, a):is(:hover, :focus-visible, :active) { background: #ffffff25; }
 .viewer-pair button { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
