@@ -195,9 +195,10 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
               onClick={() => onTileClick(tile.id)}
               className="block h-full w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[--color-accent] focus-visible:ring-offset-2 rounded-lg"
               aria-label={tile.title || `Tile ${index + 1}`}
+              data-tile-id={tile.id}
               data-testid={`tile-card-${tile.id}`}
             >
-              <div className="rounded-lg border border-[--color-border] bg-[--color-bg-card] overflow-hidden hover:border-[--color-border-hover] hover:shadow-[--shadow-hover] transition-all h-full">
+              <div className="rounded-sm overflow-hidden h-full">
                 <div className="relative">
                   {tile.thumbnailUrl ? (
                     <img
@@ -234,9 +235,10 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
               href={`${tileBasePath}?tile=${tile.id}`}
               className="block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[--color-accent] focus-visible:ring-offset-2 rounded-lg"
               aria-label={tile.title || `Tile ${index + 1}`}
+              data-tile-id={tile.id}
               data-testid={`tile-card-${tile.id}`}
             >
-              <div className="rounded-lg border border-[--color-border] bg-[--color-bg-card] overflow-hidden hover:border-[--color-border-hover] hover:shadow-[--shadow-hover] transition-all h-full">
+              <div className="rounded-sm overflow-hidden h-full">
                 <div className="relative">
                   {tile.thumbnailUrl ? (
                     <img

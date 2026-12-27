@@ -3,19 +3,23 @@
 /**
  * Board Tiles View
  * 
- * Client component that manages the masonry grid and tile lightbox.
+ * Client component that manages the grid layout and tile lightbox.
  * Handles tile selection, keyboard navigation, and URL state.
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { MasonryGrid } from './masonry-grid'
+import { useSearchParams } from 'next/navigation'
+import dynamic from 'next/dynamic'
+import { TileMenu } from './tile-menu'
 import { TileLightbox } from './tile-lightbox'
+
+const MasonryGrid = dynamic(() => import('./masonry-grid').then((module) => module.MasonryGrid))
 
 interface Tile {
   id: string
   title: string | null
   caption: string | null
+  sourceUrl: string | null
   notes?: string | null
   thumbnailUrl: string | null
   displayUrl?: string | null
@@ -32,64 +36,50 @@ interface BoardTilesViewProps {
 }
 
 export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
-  
-  // Default basePath to /boards/:id if not provided
+  const selectedTile = searchParams.get('tile')
+  const selectedIndex = tiles.findIndex((tile) => tile.id === selectedTile)
+  const [layout, setLayout] = useState<'grid' | 'masonry'>('grid')
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
 
-  // Check for tile param on mount (for direct links/refresh)
   useEffect(() => {
-    const tileId = searchParams.get('tile')
-    if (tileId) {
-      const index = tiles.findIndex(t => t.id === tileId)
-      if (index !== -1) {
-        setSelectedIndex(index)
-      }
+    try {
+      if (localStorage.getItem('boardwalker:layout') === 'masonry') setLayout('masonry')
+    } catch {
+      // Embedded boards may not have access to browser storage.
     }
-  }, [searchParams, tiles])
+  }, [])
+
+  function selectLayout(next: typeof layout) {
+    setLayout(next)
+    try {
+      localStorage.setItem('boardwalker:layout', next)
+    } catch {
+      // Keep the selection for this page when persistence is unavailable.
+    }
+  }
 
   const handleTileClick = useCallback((tileId: string) => {
-    const index = tiles.findIndex(t => t.id === tileId)
-    if (index !== -1) {
-      setSelectedIndex(index)
-      // Update URL without navigation, preserving other params (like cursor)
-      const url = new URL(window.location.href)
-      url.searchParams.set('tile', tileId)
-      window.history.pushState({}, '', url.pathname + url.search)
-    }
-  }, [tiles])
+    const url = new URL(window.location.href)
+    url.searchParams.set('tile', tileId)
+    window.history.pushState({ fromGrid: true }, '', url)
+  }, [])
 
   const handleClose = useCallback(() => {
-    setSelectedIndex(null)
-    // Remove tile param from URL, preserving other params (like cursor)
+    if (window.history.state?.fromGrid) {
+      window.history.back()
+      return
+    }
+    // Direct links have no underlying board entry.
     const url = new URL(window.location.href)
     url.searchParams.delete('tile')
-    const search = url.searchParams.toString()
-    window.history.pushState({}, '', url.pathname + (search ? `?${search}` : ''))
+    window.history.replaceState({}, '', url)
   }, [])
 
   const handleNavigate = useCallback((index: number) => {
-    setSelectedIndex(index)
-  }, [])
-
-  // Handle browser back/forward
-  useEffect(() => {
-    const handlePopState = () => {
-      const url = new URL(window.location.href)
-      const tileId = url.searchParams.get('tile')
-      if (tileId) {
-        const index = tiles.findIndex(t => t.id === tileId)
-        setSelectedIndex(index !== -1 ? index : null)
-      } else {
-        setSelectedIndex(null)
-      }
-    }
-
-    window.addEventListener('popstate', handlePopState)
-    return () => window.removeEventListener('popstate', handlePopState)
+    const url = new URL(window.location.href)
+    url.searchParams.set('tile', tiles[index].id)
+    window.history.replaceState({ fromGrid: window.history.state?.fromGrid }, '', url)
   }, [tiles])
 
   if (tiles.length === 0) {
@@ -104,15 +94,69 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
 
   return (
     <>
-      <MasonryGrid
-        tiles={tiles}
-        boardId={boardId}
-        isOwner={isOwner}
-        onTileClick={handleTileClick}
-        basePath={effectiveBasePath}
-      />
+      <div className="flex justify-end mb-4">
+        <div role="group" aria-label="Board layout" className="flex gap-1 rounded-lg bg-stone-200/60 p-1">
+          {(['grid', 'masonry'] as const).map((mode) => (
+            <button
+              key={mode}
+              aria-pressed={layout === mode}
+              onClick={() => selectLayout(mode)}
+              className="flex items-center gap-2 rounded-md px-3 py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white aria-pressed:text-teal-800"
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                <path d={mode === 'grid'
+                  ? 'M0 0h6v6H0zM8 0h6v6H8zM0 8h6v6H0zM8 8h6v6H8z'
+                  : 'M0 0h6v8H0zM8 0h6v4H8zM0 10h6v4H0zM8 6h6v8H8z'} />
+              </svg>
+              {mode}
+            </button>
+          ))}
+        </div>
+      </div>
+      {layout === 'grid' ? (
+        <ul aria-label="Board tiles" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5">
+          {tiles.map((tile, index) => (
+            <li key={tile.id} className="group relative aspect-square min-w-0">
+              <button
+                onClick={() => handleTileClick(tile.id)}
+                data-testid={`tile-card-${tile.id}`}
+                data-tile-id={tile.id}
+                aria-label={tile.title || `Tile ${index + 1}`}
+                className="block size-full overflow-hidden rounded-sm bg-stone-200"
+              >
+                {tile.thumbnailUrl ? (
+                  <img
+                    src={tile.thumbnailUrl}
+                    alt={tile.title || ''}
+                    loading={index < 8 ? 'eager' : 'lazy'}
+                    className="size-full object-cover motion-safe:transition-transform duration-200 group-hover:scale-[1.025]"
+                  />
+                ) : 'No image'}
+                {(tile.mediaCount ?? 1) > 1 && (
+                  <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                    {tile.mediaCount} images
+                  </span>
+                )}
+              </button>
+              {isOwner && (
+                <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                  <TileMenu tileId={tile.id} currentBoardId={boardId} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <MasonryGrid
+          tiles={tiles}
+          boardId={boardId}
+          isOwner={isOwner}
+          onTileClick={handleTileClick}
+          basePath={effectiveBasePath}
+        />
+      )}
 
-      {selectedIndex !== null && (
+      {selectedIndex >= 0 && (
         <TileLightbox
           tiles={tiles}
           currentIndex={selectedIndex}

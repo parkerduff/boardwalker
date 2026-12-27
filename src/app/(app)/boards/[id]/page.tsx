@@ -32,7 +32,7 @@ const getBoardForPage = cache(async (id: string, cursor: string | undefined) => 
 // Loading skeleton shown while tiles stream in
 function TilesLoadingSkeleton() {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 animate-pulse">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5 animate-pulse">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
       ))}
@@ -102,6 +102,7 @@ async function BoardTilesAsync({
       id: bt.tile.id,
       title: bt.tile.title,
       caption: bt.tile.caption,
+      sourceUrl: bt.tile.source_url,
       notes: isOwner ? bt.tile.notes : null,
       thumbnailUrl: signedUrls.thumbnail,
       displayUrl: signedUrls.display || signedUrls.original || signedUrls.thumbnail,
@@ -227,13 +228,13 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
       <div className="flex items-start justify-between mb-6">
             <div className="min-w-0">
               <div className="flex items-center gap-3">
-                <h1 className="text-lg font-semibold text-gray-900 truncate">
+                <h1 className="text-3xl tracking-tight font-semibold truncate">
                   {board.name}
                 </h1>
-                <span className="text-xs text-gray-400 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
+                <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
                   {board.visibility}
                 </span>
-                <span className="text-xs text-gray-400 shrink-0">{board.tile_count} tiles</span>
+                <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
               </div>
               {board.description && (
                 <p className="mt-1 text-sm text-gray-500">{board.description}</p>

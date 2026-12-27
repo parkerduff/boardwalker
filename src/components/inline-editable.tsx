@@ -93,6 +93,7 @@ export function InlineEditable({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
+      e.preventDefault()
       setEditValue(value ?? '')
       setIsEditing(false)
     } else if (e.key === 'Enter' && !multiline) {
