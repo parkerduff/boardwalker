@@ -219,7 +219,7 @@ export function GlobalSearch() {
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleInputKeyDown}
           placeholder="Search boards and tiles..."
-          className="w-full h-10 pl-10 pr-12 sm:pr-28 text-sm bg-white border border-gray-200 rounded-full shadow-sm hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 transition-all placeholder:text-gray-400"
+          className="w-full h-10 pl-10 pr-12 sm:pr-28 text-sm bg-gray-100 md:bg-white border border-transparent md:border-gray-200 rounded-2xl md:rounded-full md:shadow-sm hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 transition-all placeholder:text-gray-400"
           data-testid="global-search-input"
           role="combobox"
           aria-expanded={showDropdown}
@@ -259,7 +259,7 @@ export function GlobalSearch() {
         <div
           id="global-search-listbox"
           role="listbox"
-          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
+          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[calc(100dvh-10rem-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
           data-testid="global-search-dropdown"
         >
           {/* Quick preview indicator */}

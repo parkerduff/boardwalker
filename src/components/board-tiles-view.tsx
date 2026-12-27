@@ -66,7 +66,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
     return (
       <div className="text-center py-16">
         <p className="text-sm text-[--color-text-muted]">
-          This board has no tiles yet.{isOwner && ' Click "Add" to get started.'}
+          This board has no tiles yet.{isOwner && ' Select "Add" to get started.'}
         </p>
       </div>
     )
@@ -74,14 +74,14 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
 
   return (
     <>
-      <div className="flex justify-end mb-4">
-        <div role="group" aria-label="Board layout" className="flex gap-1 rounded-lg bg-stone-200/60 p-1">
+      <div className="flex justify-center md:justify-end mb-3 md:mb-4">
+        <div role="group" aria-label="Board layout" className="flex max-md:w-full gap-1 rounded-xl md:rounded-lg bg-gray-100 md:bg-stone-200/60 p-1">
           {(['grid', 'masonry'] as const).map((mode) => (
             <button
               key={mode}
               aria-pressed={layout === mode}
               onClick={() => selectLayout(mode)}
-              className="flex items-center gap-2 rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white aria-pressed:text-teal-800"
+              className="flex max-md:flex-1 justify-center max-md:aria-pressed:shadow-sm max-md:rounded-lg items-center gap-2 rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white aria-pressed:text-teal-800"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
                 <path d={mode === 'grid'
@@ -94,7 +94,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
         </div>
       </div>
       {layout === 'grid' ? (
-        <ul aria-label="Board tiles" className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-1.5">
+        <ul aria-label="Board tiles" className="grid grid-cols-3 lg:grid-cols-4 max-md:-mx-4 gap-0.5 md:gap-1.5">
           {tiles.map((tile, index) => (
             <li key={tile.id} className="group relative aspect-square min-w-0">
               <button
@@ -102,7 +102,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
                 data-testid={`tile-card-${tile.id}`}
                 data-tile-id={tile.id}
                 aria-label={tile.title || `Tile ${index + 1}`}
-                className="block size-full overflow-hidden rounded-sm bg-stone-200"
+                className="block size-full overflow-hidden md:rounded-sm bg-stone-200"
               >
                 {tile.thumbnailUrl ? (
                   <img
@@ -114,7 +114,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
                   />
                 ) : 'No image'}
                 {(tile.mediaCount ?? 1) > 1 && (
-                  <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                  <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-white md:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                     {tile.mediaCount} images
                   </span>
                 )}

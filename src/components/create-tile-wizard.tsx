@@ -184,10 +184,10 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
   const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/35 backdrop-blur-sm md:p-4">
+      <div className="bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b">
+        <div className="flex items-center justify-between px-6 py-4 border-gray-100 border-b">
           <h2 className="text-xl font-semibold text-gray-900">Create Tile</h2>
           <button
             onClick={onClose}
@@ -225,7 +225,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <p className="text-lg text-gray-600 mb-2">
-                Drag and drop an image, or <span className="text-blue-600">browse</span>
+                <span className="hidden md:inline">Drag and drop an image, or browse</span>
+                <span className="md:hidden font-semibold text-accent">Choose a photo</span>
               </p>
               <p className="text-sm text-gray-400">JPEG, PNG, GIF, WebP up to 20MB</p>
             </div>
@@ -344,7 +345,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
 
         {/* Footer */}
         {file && (
-          <div className="flex items-center justify-between flex-wrap gap-2 px-3 sm:px-6 py-4 border-t bg-gray-50">
+          <div className="flex items-center justify-between flex-wrap gap-2 px-3 sm:px-6 py-4 border-t border-gray-100 bg-white">
             <button
               onClick={onClose}
               disabled={isSaving}

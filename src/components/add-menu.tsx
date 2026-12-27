@@ -41,11 +41,12 @@ export function AddMenu({ boards }: AddMenuProps) {
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 px-4 h-9 rounded-lg transition-colors flex items-center gap-1"
+          className="mobile-add text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 px-4 h-9 rounded-lg transition-colors flex items-center gap-1"
           data-testid="add-menu-button"
         >
-          + Add
-          <svg className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <span className="max-md:sr-only">+ Add</span>
+          <span aria-hidden="true" className="md:hidden text-[30px] font-light leading-none">+</span>
+          <svg className={`hidden md:block w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>
         </button>

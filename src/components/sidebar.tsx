@@ -19,7 +19,7 @@ export function Sidebar() {
   const pathname = usePathname()
 
   return (
-    <aside className="fixed bottom-0 inset-x-0 z-40 flex pb-[env(safe-area-inset-bottom)] border-t md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
+    <aside className="fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full max-md:bg-white/85 max-md:backdrop-blur-xl max-md:border max-md:border-black/5 max-md:shadow-[0_3px_24px_#0002] z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
       <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
@@ -32,12 +32,12 @@ export function Sidebar() {
               href={href}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
-              className={`group relative grid w-20 h-12 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
+              className={`group relative grid w-20 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
                 ${href === '/trash' ? 'md:mt-auto' : ''}
                 ${active ? 'bg-teal-50 text-teal-800' : 'text-stone-600'}`}
             >
-              <Icon className="size-5" />
-              <span className="text-xs md:hidden">{label}</span>
+              <Icon className="size-6 md:size-5" />
+              <span className="text-[11px] font-medium md:hidden">{label}</span>
               <span aria-hidden="true" className="hidden md:block pointer-events-none absolute left-full ml-3 rounded bg-stone-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
                 {label}
               </span>

@@ -121,7 +121,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-4">
       {tilesWithUrls.map((tile) => (
         <Link
           key={tile.id}
@@ -133,7 +133,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
             <img
               src={tile.thumbnailUrl}
               alt={tile.title || ''}
-              className="w-full aspect-square rounded-sm object-cover"
+              className="w-full aspect-square rounded-lg md:rounded-sm object-cover"
               loading="lazy"
             />
           ) : (
@@ -142,7 +142,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
             </div>
           )}
           {tile.title && (
-            <div className="pt-2">
+            <div className="sr-only md:not-sr-only md:pt-2">
               <p className="text-sm text-[--color-text-primary] truncate">{tile.title}</p>
             </div>
           )}
@@ -154,7 +154,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
 
 function RecentTilesSkeleton() {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 animate-pulse">
+    <div className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-4 animate-pulse">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
       ))}

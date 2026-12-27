@@ -10,11 +10,11 @@ export default async function LoginPage({
   const error = params.error
 
   return (
-    <div className="min-h-screen bg-[--color-bg] flex flex-col">
+    <div className="auth-page min-h-screen bg-(--color-bg) flex flex-col">
       {/* Header */}
-      <header className="border-b border-[--color-border] bg-[--color-bg-card]">
+      <header className="border-b border-(--color-border) bg-(--color-bg-card)">
         <div className="mx-auto max-w-6xl px-6 py-4">
-          <Link href="/" className="text-lg font-semibold text-[--color-text-primary]">
+          <Link href="/" className="text-lg font-semibold text-(--color-text-primary)">
             Boardwalker
           </Link>
         </div>
@@ -23,22 +23,22 @@ export default async function LoginPage({
       {/* Form */}
       <main className="flex-1 flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-sm">
-          <h1 className="text-2xl font-semibold text-[--color-text-primary] text-center">
+          <h1 className="text-2xl font-semibold text-(--color-text-primary) text-center">
             Sign in
           </h1>
-          <p className="mt-2 text-sm text-[--color-text-muted] text-center">
+          <p className="mt-2 text-sm text-(--color-text-muted) text-center">
             Welcome back to Boardwalker
           </p>
 
           {error && (
-            <div className="mt-6 rounded-md bg-[--color-error-light] border border-[--color-error]/20 p-3">
-              <p className="text-sm text-[--color-error]">{error}</p>
+            <div className="mt-6 rounded-md bg-(--color-error-light) border border-(--color-error)/20 p-3">
+              <p className="text-sm text-(--color-error)">{error}</p>
             </div>
           )}
 
           <form className="mt-8 space-y-4" action={login} data-testid="auth-login-form">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-[--color-text-secondary] mb-1.5">
+              <label htmlFor="email" className="block text-sm font-medium text-(--color-text-secondary) mb-1.5">
                 Email
               </label>
               <input
@@ -47,13 +47,13 @@ export default async function LoginPage({
                 type="email"
                 autoComplete="email"
                 required
-                className="block w-full rounded-md border border-[--color-border] bg-[--color-bg-card] px-3 py-2 text-sm text-[--color-text-primary] placeholder:text-[--color-text-faint] focus:border-[--color-accent] focus:ring-1 focus:ring-[--color-accent] transition-colors"
+                className="block w-full rounded-md border border-(--color-border) bg-(--color-bg-card) px-3 py-2 text-sm text-(--color-text-primary) placeholder:text-(--color-text-faint) focus:border-(--color-accent) focus:ring-1 focus:ring-(--color-accent) transition-colors"
                 placeholder="you@example.com"
                 data-testid="auth-email-input"
               />
             </div>
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-[--color-text-secondary] mb-1.5">
+              <label htmlFor="password" className="block text-sm font-medium text-(--color-text-secondary) mb-1.5">
                 Password
               </label>
               <input
@@ -62,7 +62,7 @@ export default async function LoginPage({
                 type="password"
                 autoComplete="current-password"
                 required
-                className="block w-full rounded-md border border-[--color-border] bg-[--color-bg-card] px-3 py-2 text-sm text-[--color-text-primary] placeholder:text-[--color-text-faint] focus:border-[--color-accent] focus:ring-1 focus:ring-[--color-accent] transition-colors"
+                className="block w-full rounded-md border border-(--color-border) bg-(--color-bg-card) px-3 py-2 text-sm text-(--color-text-primary) placeholder:text-(--color-text-faint) focus:border-(--color-accent) focus:ring-1 focus:ring-(--color-accent) transition-colors"
                 placeholder="••••••••"
                 data-testid="auth-password-input"
               />
@@ -80,10 +80,10 @@ export default async function LoginPage({
           <div className="mt-6">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-[--color-border]" />
+                <div className="w-full border-t border-(--color-border)" />
               </div>
               <div className="relative flex justify-center text-xs">
-                <span className="bg-[--color-bg] px-3 text-[--color-text-muted]">or</span>
+                <span className="bg-(--color-bg) px-3 text-(--color-text-muted)">or</span>
               </div>
             </div>
 
@@ -91,7 +91,7 @@ export default async function LoginPage({
               <form action={signInWithGoogle}>
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-md border border-[--color-border] bg-[--color-bg-card] px-4 py-2.5 text-sm font-medium text-[--color-text-secondary] hover:bg-[--color-bg] hover:border-[--color-border-hover] transition-colors"
+                  className="flex w-full items-center justify-center gap-2 rounded-md border border-(--color-border) bg-(--color-bg-card) px-4 py-2.5 text-sm font-medium text-(--color-text-secondary) hover:bg-(--color-bg) hover:border-(--color-border-hover) transition-colors"
                   data-testid="auth-google-btn"
                 >
                   <svg className="h-4 w-4" viewBox="0 0 24 24">
@@ -106,7 +106,7 @@ export default async function LoginPage({
               <form action={signInWithGithub}>
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-md border border-[--color-border] bg-[--color-bg-card] px-4 py-2.5 text-sm font-medium text-[--color-text-secondary] hover:bg-[--color-bg] hover:border-[--color-border-hover] transition-colors"
+                  className="flex w-full items-center justify-center gap-2 rounded-md border border-(--color-border) bg-(--color-bg-card) px-4 py-2.5 text-sm font-medium text-(--color-text-secondary) hover:bg-(--color-bg) hover:border-(--color-border-hover) transition-colors"
                   data-testid="auth-github-btn"
                 >
                   <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
@@ -118,9 +118,9 @@ export default async function LoginPage({
             </div>
           </div>
 
-          <p className="mt-8 text-center text-sm text-[--color-text-muted]">
+          <p className="mt-8 text-center text-sm text-(--color-text-muted)">
             Don&apos;t have an account?{' '}
-            <Link href="/signup" className="font-medium text-[--color-accent] hover:text-[--color-accent-hover] transition-colors">
+            <Link href="/signup" className="font-medium text-(--color-accent) hover:text-(--color-accent-hover) transition-colors">
               Sign up
             </Link>
           </p>

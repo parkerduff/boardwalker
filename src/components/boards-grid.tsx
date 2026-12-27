@@ -58,7 +58,7 @@ function FilterDropdown({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm max-md:rounded-full max-md:bg-gray-100 md:border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
         <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -133,7 +133,7 @@ function SortDropdown({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm max-md:rounded-full max-md:bg-gray-100 md:border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
         <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
@@ -282,7 +282,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
               className="group block"
               data-testid={`board-card-${board.id}`}
             >
-              <div className="aspect-[3/2] overflow-hidden rounded-xl bg-stone-200/60">
+              <div className="aspect-square md:aspect-[3/2] overflow-hidden rounded-[18px] md:rounded-xl bg-gray-100">
                 {board.coverUrl && (
                   <img
                     src={board.coverUrl}
@@ -292,19 +292,20 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
                   />
                 )}
               </div>
-              <div className="flex items-baseline justify-between mt-3 gap-2">
-                <h2 className="font-semibold truncate group-hover:text-teal-700">{board.name}</h2>
-                <span className="text-sm text-stone-600 shrink-0">
+              <div className="mt-2 md:mt-3 md:flex items-baseline justify-between gap-2">
+                <h2 className="font-semibold tracking-tight line-clamp-2 break-words md:block md:truncate group-hover:text-teal-700">{board.name}</h2>
+                <span className="text-[13px] text-gray-500 md:text-sm md:text-stone-600 shrink-0">
                   {board._count.board_tiles} {board._count.board_tiles === 1 ? 'tile' : 'tiles'}
                 </span>
               </div>
-              <p className="text-sm text-stone-500 truncate mt-0.5">
+              <p className="max-md:inline text-[13px] md:text-sm text-stone-500 truncate mt-0.5">
+                {!personal && <span className="md:hidden"> · </span>}
                 {!personal && (board.invited ? 'Shared with me' : board.visibility === 'link_shared' ? 'Link only' : board.visibility === 'public' ? 'Public' : 'Private')}
-                {board.description && (personal ? board.description : ' · ' + board.description)}
+                <span className="hidden md:inline">{board.description && (personal ? board.description : ' · ' + board.description)}</span>
               </p>
             </Link>
             {!board.invited && !board.coverUrl && (
-              <div className="absolute top-0 w-full aspect-[3/2] grid place-items-center pointer-events-none">
+              <div className="absolute top-0 w-full aspect-square md:aspect-[3/2] grid place-items-center pointer-events-none">
                 <button
                   className="pointer-events-auto text-sm font-medium rounded-full bg-white px-4 py-2 hover:text-teal-700"
                   onClick={() => setAddToBoardId(board.id)}

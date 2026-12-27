@@ -75,3 +75,46 @@ select:focus-visible {
     font-size: 16px;
   }
 }
+
+@media (width < 48rem) {
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --color-bg: white;
+    --color-text-primary: #1c1c1e;
+    --color-accent: #0066d6;
+    --color-teal-50: #e9f3ff;
+    --color-teal-600: var(--color-accent);
+    --color-teal-700: var(--color-accent);
+    --color-teal-800: #005ec7;
+    --color-gray-100: #f2f2f7;
+  }
+
+  h1:is(#main-content *, .auth-page *) {
+    font-size: clamp(1.875rem, 8.7vw, 2.125rem);
+    line-height: 1.12;
+    letter-spacing: -0.04em;
+    font-weight: 700;
+  }
+
+  .mobile-add {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  .auth-page :is(input, button) {
+    min-height: 48px;
+    border-radius: 14px;
+  }
+
+  .auth-page input {
+    background: var(--color-gray-100);
+    border-color: transparent;
+  }
+
+  .auth-page input:focus {
+    border-color: var(--color-accent);
+  }
+}

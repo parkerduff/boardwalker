@@ -191,13 +191,19 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
   return (
     <>
       {/* Inline board header - renders immediately */}
-      <div className="flex items-start justify-between gap-2 mb-4 md:mb-6">
-            <div className="min-w-0">
+      <div className="flex max-md:flex-wrap items-start justify-between gap-2 mb-4 md:mb-6">
+            <Link href="/dashboard" className="md:hidden flex items-center gap-1 h-11 text-accent font-medium">
+              <svg width="12" height="20" viewBox="0 0 12 20" fill="none" aria-hidden="true">
+                <path d="M10 2L2 10l8 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Boards
+            </Link>
+            <div className="min-w-0 max-md:w-full max-md:order-last">
               <div className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3">
-                <h1 className="max-md:w-full text-2xl md:text-3xl tracking-tight font-semibold truncate">
+                <h1 className="max-md:w-full text-2xl md:text-3xl tracking-tight font-semibold break-words md:truncate">
                   {board.name}
                 </h1>
-                {!isPersonal && <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
+                {!isPersonal && <span className="text-xs text-stone-600 capitalize px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
                   {board.visibility === 'link_shared' ? 'Link only' : board.visibility}
                 </span>}
                 <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>

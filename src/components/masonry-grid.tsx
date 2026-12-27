@@ -199,7 +199,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
               data-testid={`tile-card-${tile.id}`}
             >
               <div className="rounded-sm overflow-hidden h-full">
-                <div className="relative">
+                <div className="relative max-md:rounded-2xl max-md:overflow-hidden">
                   {tile.thumbnailUrl ? (
                     <img
                       src={tile.thumbnailUrl}
@@ -217,7 +217,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
                   )}
                 </div>
                 {(tile.title || tile.caption) && (
-                  <div className="p-3">
+                  <div className="p-3 max-md:px-1 max-md:pt-2">
                     {tile.title && (
                       <p className="text-sm font-medium text-[--color-text-primary] line-clamp-2 [overflow-wrap:anywhere]">{tile.title}</p>
                     )}
@@ -239,7 +239,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
               data-testid={`tile-card-${tile.id}`}
             >
               <div className="rounded-sm overflow-hidden h-full">
-                <div className="relative">
+                <div className="relative max-md:rounded-2xl max-md:overflow-hidden">
                   {tile.thumbnailUrl ? (
                     <img
                       src={tile.thumbnailUrl}
@@ -257,7 +257,7 @@ export function MasonryGrid({ tiles, boardId, isOwner, onTileClick, basePath }: 
                   )}
                 </div>
                 {(tile.title || tile.caption) && (
-                  <div className="p-3">
+                  <div className="p-3 max-md:px-1 max-md:pt-2">
                     {tile.title && (
                       <p className="text-sm font-medium text-[--color-text-primary] line-clamp-2 [overflow-wrap:anywhere]">{tile.title}</p>
                     )}

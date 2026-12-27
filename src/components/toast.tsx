@@ -63,7 +63,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
 function ToastContainer({ toasts, dismiss }: { toasts: Toast[]; dismiss: (id: string) => void }) {
   return (
-    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 max-w-[calc(100vw-2rem)] z-50 flex flex-col items-end gap-2 pointer-events-none">
+    <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 max-w-[calc(100vw-2rem)] z-50 flex flex-col items-end gap-2 pointer-events-none">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={() => dismiss(toast.id)} />
       ))}
@@ -80,7 +80,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
   }, [toast.duration, onDismiss])
 
   const bgColor = {
-    success: 'bg-green-600',
+    success: 'bg-zinc-900/90 backdrop-blur-lg md:bg-green-600',
     error: 'bg-red-600',
     info: 'bg-blue-600',
     warning: 'bg-yellow-600',
@@ -112,7 +112,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
   return (
     <div
       className={`
-        max-w-full flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg text-white
+        max-w-full flex items-center gap-3 px-4 py-3 rounded-full md:rounded-lg shadow-lg text-white
         animate-in slide-in-from-right-full duration-300
         ${bgColor}
       `}
