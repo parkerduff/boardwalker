@@ -12,6 +12,7 @@ interface LayoutSwipeProps {
 }
 
 const duration = 210
+const dragThreshold = 8
 
 // Only mount the neighboring gallery while paging. Both panels share one
 // transform so the seam stays under the finger even when their heights differ.
@@ -33,7 +34,7 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
       if (!origin || event.touches.length !== 1 || !event.cancelable) return
       const dx = Math.abs(event.touches[0].clientX - origin.clientX)
       const dy = Math.abs(event.touches[0].clientY - origin.clientY)
-      if (dx > dy * 1.5) event.preventDefault()
+      if (dx >= dragThreshold && dx >= dy * 1.5) event.preventDefault()
     }
     pager.addEventListener('touchmove', claimHorizontalDrag, { passive: false })
     return () => pager.removeEventListener('touchmove', claimHorizontalDrag)
@@ -70,7 +71,7 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
     const dx = event.touches[0].clientX - origin.clientX
     const dy = event.touches[0].clientY - origin.clientY
     if (!element.dataset.dragging) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < dragThreshold) return
       if (Math.abs(dx) < Math.abs(dy) * 1.5) {
         start.current = null
         return
