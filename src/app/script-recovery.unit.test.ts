@@ -9,7 +9,7 @@ class Script {
 function board(pathname = '/boards/123', type = 'navigate', resources: object[] = []) {
   vi.useFakeTimers()
   const window = new EventTarget()
-  const location = { origin: 'https://example.org', pathname, reload: vi.fn() }
+  const location = { origin: 'https://example.org', pathname, search: '', href: pathname, reload: vi.fn() }
   const fetch = vi.fn().mockResolvedValue(new Response('script'))
   const appendChild = vi.fn()
   const navigator = { onLine: true }
@@ -24,7 +24,7 @@ function board(pathname = '/boards/123', type = 'navigate', resources: object[] 
     Object.defineProperty(event, 'target', { value: new Script(src) })
     window.dispatchEvent(event)
   }
-  return { window, navigator, fetch, appendChild, fail, reload: location.reload }
+  return { window, location, navigator, fetch, appendChild, fail, reload: location.reload }
 }
 
 afterEach(() => { vi.useRealTimers() })
@@ -74,6 +74,14 @@ it.each(['/boards/123', '/b/share'])('recovers once after reconnecting on %s', a
   await vi.runAllTimersAsync()
   expect(page.appendChild).toHaveBeenCalledOnce()
   expect(page.fetch).toHaveBeenCalledOnce()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
+it('allows a skip-link fragment change on the same board', async () => {
+  const page = board()
+  page.fail()
+  page.location.href += '#main-content'
+  await vi.runAllTimersAsync()
   expect(page.reload).toHaveBeenCalledOnce()
 })
 

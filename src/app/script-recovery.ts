@@ -15,7 +15,7 @@ export const scriptRecovery = `(() => {
     if (url.origin !== location.origin || !url.pathname.startsWith('/_next/static/chunks/')) return
     stop()
 
-    const page = location.href
+    const page = location.pathname + location.search
     function showRetry() {
       const button = document.createElement('button')
       button.id = 'gallery-reload'
@@ -35,14 +35,14 @@ export const scriptRecovery = `(() => {
     let timer
     let attempts = 0
     async function retry() {
-      if (probing || !navigator.onLine || location.href !== page) return
+      if (probing || !navigator.onLine || location.pathname + location.search !== page) return
       clearTimeout(timer)
       probing = true
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
         if (response.ok) {
           await response.blob()
-          if (location.href !== page) return
+          if (location.pathname + location.search !== page) return
           location.reload()
           return
         }
