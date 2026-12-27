@@ -320,10 +320,6 @@ export function TileLightbox({
             <div className="viewer-heading flex items-center gap-2">
               <div className="viewer-label min-w-0 flex-1">
                 <h2 className="text-center truncate text-base font-semibold">{tile.title}</h2>
-                <span className="viewer-position hidden">
-                  Tile {currentIndex + 1}/{tiles.length}
-                  {showCarouselUI && ` · Photo ${mediaIndex + 1}/${totalMedia}`}
-                </span>
               </div>
               <div data-tile-menu>
                 {isOwner ? (
