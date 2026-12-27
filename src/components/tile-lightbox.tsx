@@ -388,7 +388,7 @@ export function TileLightbox({
               {hasMediaPrev && (
                 <button
                   onClick={goToMediaPrev}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                  className="absolute left-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
                   aria-label="Previous image"
                   data-testid="lightbox-media-prev-btn"
                 >
@@ -400,7 +400,7 @@ export function TileLightbox({
               {hasMediaNext && (
                 <button
                   onClick={goToMediaNext}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                  className="absolute right-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
                   aria-label="Next image"
                   data-testid="lightbox-media-next-btn"
                 >
