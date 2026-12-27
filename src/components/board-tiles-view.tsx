@@ -47,23 +47,6 @@ function canLimitCovers(list: HTMLUListElement) {
     Array.from(later).every(card => card.getBoundingClientRect().top >= window.innerHeight)
 }
 
-// Only limit native lazy loading if we can also release it before hydration.
-// The observer covers tall screens and restored positions in streamed markup.
-const coverBootstrap = `(() => {
-  const list = document.currentScript.parentElement
-  if (window.scrollY || !window.IntersectionObserver) return
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue
-      entry.target.removeAttribute('data-later')
-      observer.unobserve(entry.target)
-    }
-  })
-  list.querySelectorAll('[data-later]').forEach(card => observer.observe(card))
-  list.addEventListener('gallery-hydrated', () => observer.disconnect(), { once: true })
-  list.setAttribute('data-limit', '')
-})()`
-
 export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const home = !boardId
   const [savedLayout, setLayout] = useState<'grid' | 'masonry' | null>(null)
@@ -94,8 +77,16 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
       card.removeAttribute('data-later')
       visible.unobserve(card)
     }
+    // A first tap may still be handing off to the viewer when hydration
+    // finishes. Hold speculative batches briefly, never intersecting cards.
+    let settling = true
+    const settle = window.setTimeout(() => {
+      settling = false
+      check()
+    }, 250)
     let warmed = false
     const check = () => {
+      if (settling) return
       if (list.querySelector('li:not([data-later]) [data-pending-cover]')) return
       const images = list.querySelectorAll<HTMLImageElement>('li:not([data-later]) img')
       if (Array.from(images).some(image => !image.complete)) return
@@ -134,6 +125,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
     list.addEventListener('error', check, { capture: true, signal })
     signal.addEventListener('abort', () => {
       observer.disconnect()
+      window.clearTimeout(settle)
       visible.disconnect()
     })
     check()
@@ -258,7 +250,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                   </li>
                 )
               })}
-              {tiles.length > INITIAL_COVERS && <script dangerouslySetInnerHTML={{ __html: coverBootstrap }} />}
+              {mode === layout && tiles.length > INITIAL_COVERS && <template id="gallery-cover-limit" />}
             </ul>
           )
         }}
@@ -275,7 +267,7 @@ function Cover({ tile, index, masonry }: { tile: Tile; index: number; masonry: b
   return thumbnailUrl ? (
     <img src={thumbnailUrl} alt="" width={tile.image_width} height={tile.image_height}
       loading={index < 4 ? 'eager' : 'lazy'}
-      fetchPriority={index < 2 ? 'high' : 'auto'}
+      fetchPriority={index < 3 ? 'high' : 'auto'}
       className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
   ) : 'No image'
 }
