@@ -198,12 +198,14 @@ function BoardViewer({ tiles, boardName, boardId, isOwner, basePath }: BoardTile
     // Direct links have no underlying board entry.
     const url = new URL(window.location.href)
     url.searchParams.delete('tile')
+    url.searchParams.delete('photo')
     window.history.replaceState({}, '', url)
   }, [])
 
   const handleNavigate = useCallback((index: number) => {
     const url = new URL(window.location.href)
     url.searchParams.set('tile', tiles[index].id)
+    url.searchParams.delete('photo')
     window.history.replaceState({ fromGrid: window.history.state?.fromGrid }, '', url)
   }, [tiles])
 

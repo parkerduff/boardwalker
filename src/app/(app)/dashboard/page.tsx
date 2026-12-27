@@ -1,13 +1,13 @@
 /**
  * Dashboard Page
  *
- * Two independent sections (boards, recent tiles) stream in via Suspense.
+ * Two independent sections (boards, library images) stream in via Suspense.
  * Auth gate is the only blocking step before paint; everything else flows
  * in parallel.
  */
 
 import Link from 'next/link'
-import { imageFilter, libraryUrl, type ImageFilter } from '@/lib/library-filter'
+import { imageFilter, imageSort, libraryUrl, type ImageFilter, type ImageSort } from '@/lib/library-filter'
 import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic'
 const pageSize = 24
 
 export default async function DashboardPage({ searchParams }: {
-  searchParams: Promise<{ filter?: string; page?: string }>
+  searchParams: Promise<{ filter?: string; sort?: string; page?: string }>
 }) {
   let user
   try {
@@ -35,6 +35,7 @@ export default async function DashboardPage({ searchParams }: {
 
   const params = await searchParams
   const filter = imageFilter(params.filter)
+  const sort = imageSort(params.sort)
   const requested = Number(params.page)
   const page = Number.isInteger(requested) && requested > 0 && requested <= 1_000_000 ? requested : 1
   return (
@@ -47,10 +48,10 @@ export default async function DashboardPage({ searchParams }: {
 
       <section>
         <div className="sr-only">
-          <h2 className="text-xl tracking-tight font-semibold">Recent tiles</h2>
+          <h2 className="text-xl tracking-tight font-semibold">Library images</h2>
         </div>
-        <Suspense key={libraryUrl(filter, page)} fallback={<GallerySkeleton />}>
-          <RecentTilesAsync userId={user.id} filter={filter} page={page} />
+        <Suspense key={libraryUrl(filter, sort, page)} fallback={<GallerySkeleton />}>
+          <LibraryTilesAsync userId={user.id} filter={filter} sort={sort} page={page} />
         </Suspense>
       </section>
     </>
@@ -89,10 +90,14 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
 }
 
 // -----------------------------------------------------------------------------
-// Recent tiles section (streams in)
+// Library images section (streams in)
 // -----------------------------------------------------------------------------
 
-async function RecentTilesAsync({ userId, filter, page }: { userId: string; filter: ImageFilter; page: number }) {
+async function LibraryTilesAsync({ userId, filter, sort, page }: {
+  userId: string
+  filter: ImageFilter
+  sort: ImageSort
+  page: number }) {
   const tiles = await db.tile.findMany({
     where: {
       owner_id: userId,
@@ -102,7 +107,15 @@ async function RecentTilesAsync({ userId, filter, page }: { userId: string; filt
       source_url: filter === 'source' ? { not: '' } : undefined,
       OR: filter === 'untitled' ? [{ title: null }, { title: '' }] : undefined,
     },
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    orderBy: [
+      ({
+        newest: { created_at: 'desc' },
+        oldest: { created_at: 'asc' },
+        edited: { updated_at: 'desc' },
+        title: { title: { sort: 'asc', nulls: 'last' } },
+      } as const)[sort],
+      { id: sort === 'oldest' ? 'asc' : 'desc' },
+    ],
     skip: (page - 1) * pageSize,
     take: pageSize + 1,
     select: {
@@ -148,15 +161,15 @@ async function RecentTilesAsync({ userId, filter, page }: { userId: string; filt
       {tilesWithUrls.length === 0 && (filter !== 'all' || page > 1) ? (
         <div className="py-16 text-center text-sm text-stone-600">
           <p>No matching images</p>
-          <Link href="/dashboard" className="inline-block py-4 underline">Show all images</Link>
+          <Link href={libraryUrl('all', sort)} className="inline-block py-4 underline">Show all images</Link>
         </div>
       ) : (
         <BoardTilesView tiles={tilesWithUrls} isOwner basePath="/dashboard" />
       )}
       {(page > 1 || tiles.length > pageSize) && (
         <nav aria-label="Image pages" className="flex justify-center gap-6 text-sm font-medium">
-          {page > 1 && <Link className="p-4" href={libraryUrl(filter, page - 1)}>Newer images</Link>}
-          {tiles.length > pageSize && <Link className="p-4" href={libraryUrl(filter, page + 1)}>Older images</Link>}
+          {page > 1 && <Link className="p-4" href={libraryUrl(filter, sort, page - 1)}>Previous page</Link>}
+          {tiles.length > pageSize && <Link className="p-4" href={libraryUrl(filter, sort, page + 1)}>Next page</Link>}
         </nav>
       )}
     </>

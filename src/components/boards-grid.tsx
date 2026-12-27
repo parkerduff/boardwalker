@@ -4,7 +4,7 @@ import { usePersonalLibrary } from './library-mode'
 
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { imageFilter, imageFilters, libraryUrl } from '@/lib/library-filter'
+import { imageFilter, imageFilters, imageSort, imageSorts, libraryUrl } from '@/lib/library-filter'
 import { AddMenu } from './add-menu'
 import Link from 'next/link'
 import { useTilePicker } from './use-tile-picker'
@@ -179,7 +179,9 @@ interface BoardsGridProps {
 
 export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: BoardsGridProps) {
   const router = useRouter()
-  const filter = imageFilter(useSearchParams().get('filter'))
+  const params = useSearchParams()
+  const filter = imageFilter(params.get('filter'))
+  const sort = imageSort(params.get('sort'))
   const personal = usePersonalLibrary()
   const [expanded, setExpanded] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -250,14 +252,27 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
     <>
       <div className="home-toolbar flex flex-wrap items-center gap-2 mb-2">
         <h1 className="sr-only">Library</h1>
-        <label className="mobile-toolbar mr-auto relative flex items-center gap-2 px-3 h-11 text-sm font-medium rounded-full focus-within:ring-2">
+        <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full focus-within:ring-2">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4" />
+          </svg>
+          {{ newest: 'Newest', oldest: 'Oldest', edited: 'Edited', title: 'A–Z' }[sort]}
+          <select aria-label="Sort images" value={sort}
+            onChange={event => router.push(libraryUrl(filter, imageSort(event.target.value)))}
+            className="absolute inset-0 size-full opacity-0 cursor-pointer text-base">
+            {Object.entries(imageSorts).map(([value, name]) => (
+              <option key={value} value={value}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="mobile-toolbar mr-auto relative flex items-center justify-center gap-2 size-11 md:w-auto md:px-3 text-sm rounded-full focus-within:ring-2">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
             <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
             <circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" />
           </svg>
-          {filter === 'all' ? 'Filter' : imageFilters[filter]}
+          <span className="hidden md:inline">{filter === 'all' ? 'Filter' : imageFilters[filter]}</span>
           <select aria-label="Filter images" value={filter}
-            onChange={event => router.push(libraryUrl(imageFilter(event.target.value)))}
+            onChange={event => router.push(libraryUrl(imageFilter(event.target.value), sort))}
             className="absolute inset-0 size-full opacity-0 cursor-pointer text-base">
             {Object.entries(imageFilters).map(([value, name]) => (
               <option key={value} value={value}>{name}</option>
@@ -265,7 +280,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
           </select>
         </label>
         <button
-          className="home-all mobile-toolbar px-3 h-11 flex items-center gap-1 text-sm font-semibold text-stone-900 disabled:hidden"
+          className="home-all mobile-toolbar px-2 h-11 flex items-center gap-1 text-sm font-semibold text-stone-900 disabled:hidden"
           disabled={!boards.length}
           aria-expanded={expanded}
           onClick={() => {
@@ -296,6 +311,14 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
           </div>
         )}
         <AddMenu boards={wizardBoards} />
+        {filter !== 'all' && (
+          <div className="w-full order-last md:hidden">
+            <Link href={libraryUrl('all', sort)} aria-label={`Clear filter: ${imageFilters[filter]}`}
+              className="inline-flex items-center gap-3 rounded-full bg-stone-100 px-4 h-11 text-sm">
+              {imageFilters[filter]} <span aria-hidden="true">×</span>
+            </Link>
+          </div>
+        )}
       </div>
       {boards.length === 0 && (
         <p className="py-12 text-center text-stone-600">Create your first board to start saving images.</p>

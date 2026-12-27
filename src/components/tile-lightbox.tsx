@@ -183,7 +183,12 @@ export function TileLightbox({
   const mediaIndex = positions[tile.id] ?? 0
 
   function selectPhoto(index: number) {
+    const selected = media?.[index]
+    if (!selected) return
     setPositions(previous => ({ ...previous, [tile.id]: index }))
+    const url = new URL(window.location.href)
+    url.searchParams.set('photo', selected.id)
+    window.history.replaceState({ fromGrid: window.history.state?.fromGrid }, '', url)
   }
 
   function move(key: string) {
@@ -259,6 +264,9 @@ export function TileLightbox({
             animated: !!m.animated,
           })
         )
+        const photo = new URLSearchParams(window.location.search).get('photo')
+        const index = items.findIndex(item => item.id === photo)
+        if (index >= 0) setPositions(previous => ({ ...previous, [tile.id]: index }))
         setAlbums(previous => ({ ...previous, [tile.id]: items }))
       })
       .catch(() => {
