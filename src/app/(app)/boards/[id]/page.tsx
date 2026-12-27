@@ -13,9 +13,11 @@ import { notFound } from 'next/navigation'
 import { BoardHeader, BoardPagination } from '@/components/board-header'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser, NotFoundError, requireBoardAccess } from '@/lib/auth'
+import { boardEntry } from '@/lib/services/board-entry'
 import { galleryTiles } from '@/lib/services/gallery-tiles'
 import { getBoardDetail, BoardServiceError } from '@/lib/services/board-service'
 import { CreateTileButton } from '@/components/create-tile-button'
+import { BoardPhotoEntry } from '@/components/board-photo-entry'
 import { BoardTilesView } from '@/components/board-tiles-view'
 import { BoardMenu } from '@/components/board-menu'
 import type { BoardTileModel } from '@/lib/services/board-service'
@@ -71,6 +73,7 @@ async function PublicBoardOwnerControlsAsync({
 async function BoardTilesAsync({
   boardTiles,
   selected,
+  photo,
   boardName,
   boardId,
   ownerId,
@@ -79,6 +82,7 @@ async function BoardTilesAsync({
   boardName: string
   boardTiles: BoardTileModel[]
   selected?: string
+  photo?: string
   boardId: string
   ownerId: string
   /**
@@ -93,12 +97,17 @@ async function BoardTilesAsync({
   const owner = knownIsOwner ?? getOptionalSessionUser().then(user => user?.id === ownerId).catch(() => false)
   const { tiles, isOwner } = await galleryTiles(boardTiles.map(bt => bt.tile), owner, selected)
 
-  return <BoardTilesView boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} />
+  const entry = await boardEntry(boardTiles, selected, photo)
+  return (
+    <BoardPhotoEntry entry={entry} path={`/boards/${boardId}`}>
+      <BoardTilesView boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} />
+    </BoardPhotoEntry>
+  )
 }
 
 interface PageProps {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ cursor?: string; tile?: string }>
+  searchParams: Promise<{ cursor?: string; tile?: string; photo?: string }>
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
@@ -135,7 +144,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
 export default async function BoardViewPage({ params, searchParams }: PageProps) {
   const { id } = await params
-  const { cursor, tile } = await searchParams
+  const { cursor, tile, photo } = await searchParams
 
   let board
   try {
@@ -183,7 +192,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
       }>
         <BoardTilesAsync
           boardName={board.name}
-          selected={tile} boardTiles={board.board_tiles}
+          selected={tile} photo={photo} boardTiles={board.board_tiles}
           boardId={board.id}
           ownerId={board.owner_id}
           knownIsOwner={board.isOwner}

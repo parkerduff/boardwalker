@@ -267,6 +267,9 @@ html:not([data-titles]) .gallery-title { display: none; }
 }
 
 .viewer { background-color: #090909; }
+.viewer[data-entry] .viewer-tools { visibility: hidden; }
+.viewer[data-entry] .viewer-done { visibility: visible; }
+.viewer[data-entry] .viewer-image img { opacity: 1; }
 .viewer > [data-toasts] {
   inset: max(.75rem, env(safe-area-inset-top)) 0 auto;
   margin-inline: auto;
