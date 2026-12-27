@@ -1,14 +1,17 @@
 export function swipeAxis(dx: number, dy: number) {
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return null
-  if (Math.abs(dx) > 1.35 * Math.abs(dy)) return 'horizontal'
-  if (Math.abs(dy) > 1.35 * Math.abs(dx)) return 'vertical'
+  if (Math.abs(dx) > 1.3 * Math.abs(dy)) return 'horizontal'
+  if (Math.abs(dy) > 1.3 * Math.abs(dx)) return 'vertical'
   return null
 }
 
-export function swipeAction(axis: ReturnType<typeof swipeAxis>, dx: number, dy: number) {
+export function swipeAction(axis: ReturnType<typeof swipeAxis>, dx: number, dy: number, span: number, velocity: number) {
   if (!axis || swipeAxis(dx, dy) !== axis) return null
-  if (axis === 'vertical') return Math.abs(dy) < 42 ? null : dy < 0 ? 'ArrowDown' : 'ArrowUp'
-  return Math.abs(dx) < 42 ? null : dx < 0 ? 'ArrowRight' : 'ArrowLeft'
+  const delta = axis === 'vertical' ? dy : dx
+  const flick = Math.abs(delta) >= 28 && Math.sign(delta) * velocity > 0.5
+  if (!flick && Math.abs(delta) < Math.min(94, span * 0.18)) return null
+  if (axis === 'vertical') return dy < 0 ? 'ArrowDown' : 'ArrowUp'
+  return dx < 0 ? 'ArrowRight' : 'ArrowLeft'
 }
 
 export function destination(key: string, tile: number, tiles: number, photo: number, photos: number) {

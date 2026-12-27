@@ -3,7 +3,7 @@ import { destination, swipeAction, swipeAxis } from './gallery-navigation'
 import { masonryStyles } from './masonry-grid'
 
 function swipeKey(dx: number, dy: number) {
-  return swipeAction(swipeAxis(dx, dy), dx, dy)
+  return swipeAction(swipeAxis(dx, dy), dx, dy, 400, 0)
 }
 
 describe('gallery gestures', () => {
@@ -15,11 +15,18 @@ describe('gallery gestures', () => {
   })
 
   it('never dismisses on vertical swipes or switches axes mid-gesture', () => {
-    expect(swipeKey(0, 41)).toBeNull()
-    expect(swipeKey(0, 42)).toBe('ArrowUp')
+    expect(swipeKey(0, 71)).toBeNull()
+    expect(swipeKey(0, 72)).toBe('ArrowUp')
     expect(swipeKey(0, 500)).toBe('ArrowUp')
     expect(swipeKey(0, -500)).toBe('ArrowDown')
-    expect(swipeAction('horizontal', 30, 210)).toBeNull()
+    expect(swipeAction('horizontal', 30, 210, 400, 0)).toBeNull()
+  })
+
+  it('accepts short flicks only in the release direction and caps distance on large screens', () => {
+    expect(swipeAction('vertical', 0, -28, 800, -0.6)).toBe('ArrowDown')
+    expect(swipeAction('vertical', 0, -28, 800, 0.6)).toBeNull()
+    expect(swipeAction('horizontal', 27, 0, 400, 1)).toBeNull()
+    expect(swipeAction('vertical', 0, 94, 800, 0)).toBe('ArrowUp')
   })
 
   it('ignores taps, diagonals and endpoints without switching axes', () => {

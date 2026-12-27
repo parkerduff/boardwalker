@@ -8,11 +8,21 @@ interface Drag {
   axis: ReturnType<typeof swipeAxis>
   reduced: boolean
   offset: number
+  delta: number
   velocity: number
 }
 
 function translate(axis: Drag['axis'], distance: number) {
   return axis === 'horizontal' ? `translateX(${distance}px)` : `translateY(${distance}px)`
+}
+
+function sample(start: Drag, delta: number, time: number) {
+  const elapsed = time - start.time
+  if (elapsed > 0 && (delta !== start.delta || elapsed > 65)) {
+    start.velocity = elapsed > 100 ? 0 : (delta - start.delta) / elapsed
+    start.time = time
+    start.delta = delta
+  }
 }
 
 export function useViewerSwipe(position: string, move: (key: string) => boolean) {
@@ -21,7 +31,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
   const animation = useRef<Animation | null>(null)
   const pending = useRef<Drag | null>(null)
 
-  function settle(start: Drag) {
+  function settle(start: Drag, committed = false) {
     const track = strip.current
     if (!track) return
     track.style.transform = ''
@@ -29,13 +39,13 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
     animation.current = track.animate([
       { transform: translate(start.axis, start.offset) },
       { transform: 'none' },
-    ], { duration: Math.max(90, 170 - Math.abs(start.velocity) * 50), easing: 'ease-out' })
+    ], { duration: Math.max(105, (committed ? 205 : 155) - Math.abs(start.velocity) * 48), easing: 'cubic-bezier(.2,.65,.35,1)' })
   }
 
   useLayoutEffect(() => {
     const start = pending.current
     pending.current = null
-    if (start) settle(start)
+    if (start) settle(start, true)
     return () => {
       animation.current?.cancel()
       drag.current = null
@@ -57,7 +67,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       const touch = event.touches[0]
       drag.current = {
         x: touch.clientX, y: touch.clientY, axis: null,
-        time: event.timeStamp, velocity: 0, offset: 0,
+        time: event.timeStamp, velocity: 0, offset: 0, delta: 0,
         reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       }
     },
@@ -69,16 +79,16 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       const dy = touch.clientY - start.y
       const dx = touch.clientX - start.x
       start.axis ??= swipeAxis(dx, dy)
-      if (!start.axis || start.reduced) return
+      if (!start.axis) return
       const horizontal = start.axis === 'horizontal'
       const delta = horizontal ? dx : dy
+      sample(start, delta, event.timeStamp)
+      if (start.reduced) return
       const edge = horizontal ? (dx < 0 ? 'right' : 'left') : (dy < 0 ? 'down' : 'up')
       const limit = horizontal ? track.clientWidth : track.clientHeight
       const offset = track.querySelector(`[data-slide="${edge}"]`)
         ? Math.sign(delta) * Math.min(limit, Math.abs(delta))
-        : 36 * Math.tanh(delta / 160)
-      start.velocity = (offset - start.offset) / Math.max(1, event.timeStamp - start.time)
-      start.time = event.timeStamp
+        : 22 * Math.tanh(delta / 185)
       start.offset = offset
       track.style.transform = translate(start.axis, offset)
     },
@@ -94,15 +104,16 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       const dx = end.clientX - start.x
       const dy = end.clientY - start.y
       start.axis ??= swipeAxis(dx, dy)
-      const action = swipeAction(start.axis, dx, dy)
+      const horizontal = start.axis === 'horizontal'
+      const span = horizontal ? track.clientWidth : track.clientHeight
+      sample(start, horizontal ? dx : dy, event.timeStamp)
+      const action = swipeAction(start.axis, dx, dy, span, start.velocity)
       drag.current = null
-      if (event.timeStamp - start.time > 100) start.velocity = 0
       // A swipe starting on a thumbnail must not also activate its button.
-      if (action && event.cancelable) event.preventDefault()
+      if (start.axis && event.cancelable) event.preventDefault()
       if (action && move(action)) {
         // Once the destination renders at center, continue from its last dragged position.
-        const horizontal = start.axis === 'horizontal'
-        start.offset -= horizontal ? Math.sign(dx) * track.clientWidth : Math.sign(dy) * track.clientHeight
+        start.offset -= Math.sign(horizontal ? dx : dy) * span
         pending.current = start
       } else {
         settle(start)
