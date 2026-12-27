@@ -1,3 +1,4 @@
+import { SubmitButton } from '@/components/submit-button'
 import { BoardFields } from '@/components/board-fields'
 /**
  * Create Board Page
@@ -7,7 +8,7 @@ import { BoardFields } from '@/components/board-fields'
 
 import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import { createBoard } from '@/lib/services/board-service'
 
 export const dynamic = 'force-dynamic'
@@ -45,7 +46,7 @@ export default async function CreateBoardPage() {
         <BoardFields />
         <div className="mt-4 flex justify-end gap-3">
           <Link href="/dashboard" className="action action-secondary">Cancel</Link>
-          <button type="submit" className="action action-primary">Create board</button>
+          <SubmitButton className="action action-primary">Create board</SubmitButton>
         </div>
       </form>
     </div>

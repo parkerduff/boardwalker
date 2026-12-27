@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers'
+import { Suspense } from 'react'
 import { isPersonal } from '@/lib/personal'
 /**
  * App Layout
@@ -8,7 +9,6 @@ import { isPersonal } from '@/lib/personal'
  */
 
 import { PersonalLibraryProvider } from '@/components/library-mode'
-import { GalleryPreferences } from '@/components/gallery-preferences'
 import { Sidebar } from '@/components/sidebar'
 import { isTestAuthBypassEnabled } from '@/lib/env'
 import { hasSessionCookieForPrefetch } from '@/lib/supabase/server'
@@ -27,7 +27,8 @@ export default async function AppLayout({
         <Sidebar prefetchAccount={prefetchAccount} />
         <div className="md:ml-14 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
           <main id="main-content" className="max-w-6xl mx-auto py-3 md:py-6 px-4 md:px-6">
-            <GalleryPreferences>{children}</GalleryPreferences>
+            {/* Keep streamed route retries from rehydrating the already claimed main element. */}
+            <Suspense fallback={null}>{children}</Suspense>
           </main>
         </div>
       </div>

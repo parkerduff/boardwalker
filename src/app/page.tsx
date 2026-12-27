@@ -1,5 +1,5 @@
 import { isPersonal } from '@/lib/personal'
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import { getOptionalSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 

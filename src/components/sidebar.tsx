@@ -9,7 +9,7 @@
 import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { GlobalSearch } from './global-search'
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 import { usePathname } from 'next/navigation'
 
 const navItems = [
@@ -58,7 +58,7 @@ export function Sidebar({ prefetchAccount = true }: { prefetchAccount?: boolean 
       <Navigation trigger={trigger} searching={searching} prefetchAccount={prefetchAccount} />
       <header data-search-page={searchPage || undefined} className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching || searchPage ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
-          <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
+          <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full loading-frame" />}>
             <GlobalSearch onActivate={() => setSearching(true)} onDismiss={dismiss} inputRef={input} onOpen={open} onClose={close} />
           </Suspense>
         </div>

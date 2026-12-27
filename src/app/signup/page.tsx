@@ -1,6 +1,7 @@
+import { SubmitButton } from '@/components/submit-button'
 import { AuthPage, Credentials } from '@/components/auth-page'
 import { signup } from '@/lib/auth/actions'
-import Link from 'next/link'
+import Link from '@/components/pending-link'
 
 export default async function SignupPage({
   searchParams,
@@ -21,9 +22,9 @@ export default async function SignupPage({
 
   return (
     <AuthPage title="Create your account" description="Join Boardwalker to organize your visual bookmarks" error={error}>
-      <form className="mt-8 space-y-4" action={signup}>
+      <form className="mt-2 space-y-4" action={signup}>
         <Credentials signup />
-        <button type="submit" className="action action-primary w-full">Create account</button>
+        <SubmitButton className="action action-primary w-full">Create account</SubmitButton>
       </form>
       <p className="mt-8 text-center text-sm text-(--color-text-muted)">
         Already have an account?{' '}
