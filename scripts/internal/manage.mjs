@@ -86,22 +86,30 @@ async function deploy() {
       console.error(
         'Release failed before activation. Current library preserved.'
       )
-      run('docker', ['stop', r.db])
+      discard(r)
     }
   }
+}
+
+function discard(r) {
+  if (existsSync(current) && realpathSync(current) === r.dir)
+    throw Error('Cannot discard the active library')
+  if (r.provisioned) {
+    run('docker', ['rm', '-f', r.db])
+    run('docker', ['volume', 'rm', r.db])
+  }
+  rmSync(r.dir, { recursive: true })
 }
 
 async function drill(path) {
   const manifest = await verify(path)
   const r = create(manifest.commit)
-  await database(r, true)
   try {
+    await database(r, true)
     await restore(r, path)
     console.log('Restore verified:', path)
   } finally {
-    run('docker', ['rm', '-f', r.db])
-    run('docker', ['volume', 'rm', r.db])
-    rmSync(r.dir, { recursive: true })
+    discard(r)
   }
 }
 

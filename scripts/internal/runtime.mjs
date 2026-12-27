@@ -74,6 +74,7 @@ export async function database(r, fresh = false) {
       ],
       { env: { ...base, POSTGRES_PASSWORD: read(join(r.dir, 'postgres')) } }
     )
+    r.provisioned = true
   } else {
     run('docker', ['start', r.db])
   }
