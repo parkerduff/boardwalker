@@ -8,8 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { checkForDuplicate } from '@/lib/services/tile-service'
 import { badRequest, internalError, payloadTooLarge, handleAuthError } from '@/lib/api/errors'
-
-const MAX_UPLOAD_SIZE = 20 * 1024 * 1024 // 20MB
+import { MAX_FILE_SIZE, MAX_REQUEST_SIZE } from '@/lib/ingest/image-limits'
 
 export async function POST(request: NextRequest) {
   let user
@@ -27,8 +26,8 @@ export async function POST(request: NextRequest) {
 
   // Reject oversized requests before buffering the body.
   const contentLength = parseInt(request.headers.get('content-length') ?? '', 10)
-  if (!isNaN(contentLength) && contentLength > MAX_UPLOAD_SIZE) {
-    return payloadTooLarge(`File size exceeds maximum of ${MAX_UPLOAD_SIZE / (1024 * 1024)}MB`)
+  if (!isNaN(contentLength) && contentLength > MAX_REQUEST_SIZE) {
+    return payloadTooLarge('Multipart request exceeds 51 MiB')
   }
 
   let formData: FormData
@@ -43,8 +42,8 @@ export async function POST(request: NextRequest) {
     return badRequest('file field is required')
   }
 
-  if (file.size > MAX_UPLOAD_SIZE) {
-    return payloadTooLarge(`File size exceeds maximum of ${MAX_UPLOAD_SIZE / (1024 * 1024)}MB`)
+  if (file.size > MAX_FILE_SIZE) {
+    return payloadTooLarge(`File size exceeds maximum of ${MAX_FILE_SIZE / (1024 * 1024)}MB`)
   }
 
   try {

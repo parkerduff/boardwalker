@@ -6,6 +6,7 @@
  * Modal overlay for adding tiles via URL or file upload.
  */
 
+import { MAX_FILE_SIZE } from '@/lib/ingest/image-limits'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from './toast'
@@ -15,7 +16,6 @@ interface AddTileModalProps {
 }
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
-const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20MB
 
 export function AddTileModal({ boardId }: AddTileModalProps) {
   const router = useRouter()
@@ -81,7 +81,7 @@ export function AddTileModal({ boardId }: AddTileModalProps) {
       return
     }
     if (file.size > MAX_FILE_SIZE) {
-      toast({ message: 'File too large. Maximum size is 20MB.', type: 'error' })
+      toast({ message: 'File too large. Maximum size is 50 MiB.', type: 'error' })
       return
     }
 
@@ -220,7 +220,7 @@ export function AddTileModal({ boardId }: AddTileModalProps) {
                 <p className="text-sm text-gray-600">
                   Drag and drop an image, or <span className="text-blue-600">browse</span>
                 </p>
-                <p className="text-xs text-gray-400 mt-1">JPEG, PNG, GIF, WebP up to 20MB</p>
+                <p className="text-xs text-gray-400 mt-1">JPEG, PNG, GIF, WebP up to 50 MiB</p>
               </>
             )}
           </div>
