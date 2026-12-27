@@ -6,6 +6,18 @@ const board = process.env.TEST_GALLERY_PATH
 test.skip(!board, 'Set TEST_GALLERY_PATH to a local gallery with two photos')
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+test('releases pressed feedback if the client scripts never load', async ({ page }) => {
+  await page.route('**/_next/static/**/*.js*', route => route.abort())
+  await page.goto(board!, { waitUntil: 'commit' })
+  const card = page.locator('[data-tile-id]').nth(1)
+  await expect(card.locator('img')).toBeVisible()
+  await card.tap()
+  await expect(card).toHaveCSS('opacity', '0.65')
+  await expect(card).toHaveCSS('opacity', '1')
+  await expect(page.locator('.layout-tabs [aria-pressed]')).toHaveCount(0)
+  await expect(page.locator('dialog.viewer[open]')).toHaveCount(0)
+})
+
 for (const layout of ['grid', 'masonry']) {
   test(`opens a pre-hydration ${layout} tap once`, async ({ page, baseURL }) => {
     await page.addInitScript(mode => localStorage.setItem('boardwalker:layout', mode), layout)
@@ -32,6 +44,8 @@ for (const layout of ['grid', 'masonry']) {
     await card.tap()
     await expect(card).toHaveCSS('opacity', '0.65')
     await card.tap()
+    // A slow but successful download still opens the original selection.
+    if (layout === 'grid') await expect(card).toHaveCSS('opacity', '1')
     release()
     await expect(page.locator('dialog.viewer[open]')).toHaveCount(1)
     await expect(page).toHaveURL(selected.href)

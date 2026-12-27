@@ -9,7 +9,8 @@ const preferences = [
 ] as const
 
 // Run before streamed cards paint. Hold the pressed state with Web Animations
-// so the server markup stays untouched while React hydrates.
+// so the server markup stays untouched while React hydrates. Bound only the
+// visual effect: a late runtime can still consume the tap after it expires.
 const bootstrap = `try {
   for (const [attribute, key, value] of ${JSON.stringify(preferences)}) {
     document.documentElement.toggleAttribute(attribute, localStorage.getItem(key) === value)
@@ -32,7 +33,7 @@ const bootstrap = `try {
     const selected = new URLSearchParams(location.search).get('tile')
     if (selected && card.closest('ul')?.querySelector('button[data-tile-id="' + CSS.escape(selected) + '"]')) return
     pending = { card, href: location.href }
-    pending.feedback = card.animate?.({ opacity: 0.65 }, { fill: 'forwards' })
+    pending.feedback = card.animate?.({ opacity: [0.65, 0.65] }, 2500)
     window.addEventListener('pagehide', clear)
     window.addEventListener('popstate', clear)
   }
