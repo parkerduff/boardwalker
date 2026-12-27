@@ -1,0 +1,61 @@
+import { usePersonalLibrary } from './library-mode'
+
+type Visibility = 'private' | 'public' | 'link_shared'
+
+interface BoardFieldsProps {
+  name: string
+  setName: (name: string) => void
+  description: string
+  setDescription: (description: string) => void
+  visibility: Visibility
+  setVisibility: (visibility: Visibility) => void
+}
+
+export function BoardFields({
+  name, setName, description, setDescription, visibility, setVisibility,
+}: BoardFieldsProps) {
+  const personal = usePersonalLibrary()
+  return (
+    <>
+      <div className="rounded-2xl bg-stone-100 divide-y divide-stone-200">
+        <label className="block px-4 py-3 text-xs font-medium text-stone-600">
+          Name
+          <input
+            maxLength={100}
+            required
+            id="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="block w-full bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded pt-1 text-base font-normal text-stone-950"
+          />
+        </label>
+        <label className="block px-4 py-3 text-xs font-medium text-stone-600">
+          Description
+          <textarea
+            id="description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Optional"
+            maxLength={2000}
+            rows={2}
+            className="block w-full bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded resize-none pt-1 text-base font-normal text-stone-950"
+          />
+        </label>
+      </div>
+      {!personal && (
+        <label className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-100 pl-4 pr-3 text-sm font-medium text-stone-700">
+          Visibility
+          <select
+            value={visibility}
+            onChange={(e) => setVisibility(e.target.value as Visibility)}
+            className="min-w-0 h-12 flex-1 text-right bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded text-stone-950"
+          >
+            <option value="private">Private</option>
+            <option value="public">Public</option>
+            <option value="link_shared">Link only</option>
+          </select>
+        </label>
+      )}
+    </>
+  )
+}

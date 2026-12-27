@@ -28,14 +28,14 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <section className="mb-10">
+      <section className="mb-5 md:mb-10">
         <Suspense fallback={<BoardsSectionSkeleton />}>
           <BoardsSectionAsync userId={user.id} />
         </Suspense>
       </section>
 
       <section>
-        <div className="flex items-center justify-between mb-5">
+        <div className="max-md:sr-only flex items-center justify-between mb-5">
           <h2 className="text-xl tracking-tight font-semibold">Recent tiles</h2>
         </div>
         <Suspense fallback={<RecentTilesSkeleton />}>
@@ -95,7 +95,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
       cover_media: {
         select: {
           asset: {
-            select: { id: true, signed_urls: true, signed_urls_expire_at: true, image_sizes: true },
+            select: { id: true, width: true, height: true, signed_urls: true, signed_urls_expire_at: true, image_sizes: true },
           },
         },
       },
@@ -114,26 +114,28 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
 
   if (tilesWithUrls.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-[--color-border] p-10 text-center">
+      <div className="max-md:hidden rounded-lg border border-dashed border-[--color-border] p-10 text-center">
         <p className="text-sm text-[--color-text-muted]">No tiles yet. Open a board to add images.</p>
       </div>
     )
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+    <div className="max-md:columns-2 md:grid md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
       {tilesWithUrls.map((tile) => (
         <Link
           key={tile.id}
           href={`/tiles/${tile.id}`}
-          className="group min-w-0"
+          className="group min-w-0 block max-md:break-inside-avoid max-md:mb-4"
           data-testid={`tile-card-${tile.id}`}
         >
           {tile.thumbnailUrl ? (
             <img
               src={tile.thumbnailUrl}
               alt={tile.title || ''}
-              className="w-full aspect-square rounded-sm object-cover"
+              width={tile.cover_media?.asset.width}
+              height={tile.cover_media?.asset.height}
+              className="w-full h-auto md:aspect-square rounded-lg md:rounded-sm object-cover"
               loading="lazy"
             />
           ) : (
@@ -142,8 +144,8 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
             </div>
           )}
           {tile.title && (
-            <div className="pt-2">
-              <p className="text-sm text-[--color-text-primary] truncate">{tile.title}</p>
+            <div className="pt-1.5 md:pt-2">
+              <p className="text-xs line-clamp-2 break-words md:block md:text-sm md:truncate">{tile.title}</p>
             </div>
           )}
         </Link>
@@ -154,7 +156,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
 
 function RecentTilesSkeleton() {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 animate-pulse">
+    <div className="max-md:columns-2 md:grid md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4 animate-pulse">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
       ))}

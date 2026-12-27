@@ -1,5 +1,6 @@
 'use client'
 
+import { BoardFields } from './board-fields'
 import { usePersonalLibrary } from './library-mode'
 
 import { useState, useEffect } from 'react'
@@ -65,97 +66,30 @@ export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b">
-          <h2 className="text-lg font-semibold text-gray-900">Create Board</h2>
-          <button
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+    <div className="sheet-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+      <form role="dialog" aria-label="Create board" onSubmit={handleSubmit}
+        className="mobile-sheet rounded-2xl bg-white shadow-xl px-4 pb-4 w-full max-w-md max-h-[92dvh] overflow-y-auto">
+        <div className="sticky top-0 bg-white grid grid-cols-[1fr_auto_1fr] items-center py-2">
+          <button type="button" onClick={onClose} disabled={isSubmitting}
+            className="justify-self-start h-11 pr-2 text-sm text-stone-600">
+            Cancel
+          </button>
+          <h2 className="font-semibold text-stone-900">New board</h2>
+          <button type="submit" disabled={!name.trim() || isSubmitting}
+            className="justify-self-end h-11 pl-2 text-sm font-semibold disabled:opacity-40">
+            {isSubmitting ? 'Creating…' : 'Create'}
           </button>
         </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
-              Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              id="name"
-              autoComplete="off"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={100}
-              placeholder="My Inspiration Board"
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-              autoFocus
-            />
-          </div>
-
-          <div>
-            <label htmlFor="description" className="block text-sm font-medium text-gray-700">
-              Description
-            </label>
-            <textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              maxLength={2000}
-              placeholder="Optional description..."
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-            />
-          </div>
-
-          {!personal && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Visibility</label>
-              <div className="flex gap-2">
-                {(['private', 'public', 'link_shared'] as const).map((v) => (
-                  <button
-                    key={v}
-                    aria-pressed={visibility === v}
-                    type="button"
-                    onClick={() => setVisibility(v)}
-                    className={`px-3 py-1.5 text-sm rounded-md border transition-colors ${
-                      visibility === v
-                        ? 'border-teal-500 bg-teal-50 text-teal-700'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    {v === 'link_shared' ? 'Link only' : v.charAt(0).toUpperCase() + v.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!name.trim() || isSubmitting}
-              className="flex-1 px-4 py-2 text-sm font-medium text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50"
-            >
-              {isSubmitting ? 'Creating...' : 'Create'}
-            </button>
-          </div>
-        </form>
-      </div>
+        <BoardFields
+          name={name}
+          setName={setName}
+          description={description}
+          setDescription={setDescription}
+          visibility={visibility}
+          setVisibility={setVisibility}
+        />
+      </form>
     </div>
   )
 }

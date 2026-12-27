@@ -15,6 +15,9 @@ export interface StorageAdapter {
 
   delete(bucket: string, paths: string[]): Promise<void>
 
+  /** Validate files for reuse when generating a URL does not check storage. */
+  verifyFiles?(bucket: string, paths: string[]): Promise<void>
+
   /** Generate a signed URL (server-side, slower but works without cookies) */
   getSignedUrl(bucket: string, path: string, expiresIn?: number): Promise<string>
 

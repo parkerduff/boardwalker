@@ -5,6 +5,10 @@
  * Initial 20 of each fetched server-side; client loads more via API.
  */
 
+import Link from 'next/link'
+import { db } from '@/lib/db/client'
+import { listDashboardBoards } from '@/lib/services/board-service'
+import { getTileSignedUrls } from '@/lib/services/tile-service'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser } from '@/lib/auth'
 import { searchBoards, searchTiles, MIN_SEARCH_WORD_LENGTH } from '@/lib/services/search-service'
@@ -29,16 +33,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
   const { q } = await searchParams
   const query = (q ?? '').trim()
 
-  // Empty state: no query
   if (!query) {
-    return (
-      <div className="max-w-4xl">
-        <h1 className="text-2xl font-semibold text-gray-900 mb-2">Search</h1>
-        <p className="text-sm text-gray-500">
-          Use the search bar above to find boards and tiles.
-        </p>
-      </div>
-    )
+    const user = await getOptionalSessionUser()
+    return user ? <SearchStart userId={user.id} /> : <h1 className="sr-only">Search</h1>
   }
 
   // Too-short query: avoid hitting the API
@@ -92,5 +89,59 @@ export default async function SearchPage({ searchParams }: PageProps) {
         initialTilesNextOffset={tilesResult.next_offset}
       />
     </div>
+  )
+}
+
+async function SearchStart({ userId }: { userId: string }) {
+  const [boards, tiles] = await Promise.all([
+    listDashboardBoards(userId),
+    db.tile.findMany({
+      where: { owner_id: userId, deleted_at: null },
+      orderBy: { created_at: 'desc' },
+      take: 18,
+      select: {
+        id: true,
+        title: true,
+        cover_media: {
+          select: {
+            asset: {
+              select: { id: true, signed_urls: true, signed_urls_expire_at: true, image_sizes: true },
+            },
+          },
+        },
+      },
+    }),
+  ])
+  const photos = await Promise.all(tiles.map(async tile => ({
+    id: tile.id,
+    title: tile.title,
+    thumbnail: (await getTileSignedUrls(tile))?.thumbnail,
+  })))
+
+  return (
+    <>
+      <h1 className="sr-only">Search</h1>
+      {boards.length > 0 && (
+        <nav aria-label="Recent boards" className="flex gap-2 overflow-x-auto pb-4">
+          {boards.slice(0, 8).map(board => (
+            <Link key={board.id} href={`/boards/${board.id}`}
+              className="shrink-0 max-w-56 truncate rounded-full bg-stone-100 px-4 py-3 text-sm font-medium">
+              {board.name}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div className="grid grid-cols-3 md:grid-cols-5 gap-0.5 max-md:-mx-4">
+        {photos.map(photo => photo.thumbnail && (
+          <Link key={photo.id} href={`/tiles/${photo.id}`}>
+            <img src={photo.thumbnail} alt={photo.title || 'View photo'} loading="lazy"
+              className="aspect-square w-full object-cover" />
+          </Link>
+        ))}
+      </div>
+      {!boards.length && !photos.length && (
+        <p className="text-sm text-stone-500">Your recent boards and photos will appear here.</p>
+      )}
+    </>
   )
 }

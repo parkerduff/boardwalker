@@ -1,5 +1,6 @@
 'use client'
 
+import { BoardFields } from './board-fields'
 import { usePersonalLibrary } from './library-mode'
 
 /**
@@ -183,7 +184,7 @@ export function BoardMenu({
     <div ref={menuRef} className="relative">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="p-2 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+        className="max-md:size-11 max-md:grid max-md:place-items-center max-md:rounded-full max-md:text-zinc-900 p-2 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
         aria-label="Board options"
       >
         <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -231,55 +232,37 @@ export function BoardMenu({
 
       {/* Edit Modal */}
       {showEdit && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+        <div
+          className="sheet-overlay fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end md:items-center justify-center md:p-4"
+          onClick={closeAll}
+        >
           <form
+            role="dialog"
+            aria-labelledby="edit-board-heading"
             onSubmit={handleEditSubmit}
-            className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md"
+            className="mobile-sheet w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl md:rounded-2xl bg-white shadow-xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-medium text-gray-900 mb-4">Edit Board</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Name *</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Description</label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-                />
-              </div>
-              {!personal && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Visibility</label>
-                  <div className="space-y-2">
-                    {(['private', 'public', 'link_shared'] as const).map((v) => (
-                      <label key={v} className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          checked={visibility === v}
-                          onChange={() => setVisibility(v)}
-                          className="accent-teal-600"
-                        />
-                        <span className="text-sm">
-                          {v === 'private' && 'Private — You and invited viewers'}
-                          {v === 'public' && 'Public — Anyone'}
-                          {v === 'link_shared' && 'Link only'}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <div className="sticky top-0 bg-white grid grid-cols-[1fr_auto_1fr] items-center py-2">
+              <button type="button" autoFocus onClick={closeAll} disabled={isSubmitting}
+                className="justify-self-start h-11 pr-2 text-sm text-stone-600">
+                Cancel
+              </button>
+              <h3 id="edit-board-heading" className="font-semibold text-stone-900">Edit board</h3>
+              <button type="submit" disabled={isSubmitting || !name.trim()}
+                className="justify-self-end h-11 pl-2 text-sm font-semibold text-stone-950 disabled:opacity-40 flex items-center gap-1">
+                {isSubmitting && <Spinner className="size-4" />}
+                Save
+              </button>
             </div>
+            <BoardFields
+              name={name}
+              setName={setName}
+              description={description}
+              setDescription={setDescription}
+              visibility={visibility}
+              setVisibility={setVisibility}
+            />
             {!personal && visibility !== initialVisibility && (
               <p className="mt-3 text-sm text-stone-600">
                 {visibility === 'private'
@@ -289,27 +272,14 @@ export function BoardMenu({
                     : 'Everyone except you needs a share link, including previously invited viewers. Existing active links work again.'}
               </p>
             )}
-            <div className="flex gap-2 mt-6">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="rounded-md bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50 flex items-center gap-2"
-              >
-                {isSubmitting && <Spinner className="w-4 h-4" />}
-                {isSubmitting ? 'Saving...' : 'Save'}
-              </button>
-              <button type="button" onClick={closeAll} className="rounded-md border border-gray-200 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">
-                Cancel
-              </button>
-            </div>
           </form>
         </div>
       )}
 
       {/* Share Modal */}
       {showShare && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-overlay fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+          <div className="mobile-sheet bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h3 className="text-lg font-medium text-gray-900">Share board</h3>
               <button aria-label="Close sharing" onClick={closeAll} className="text-gray-400 hover:text-gray-600">
@@ -319,7 +289,7 @@ export function BoardMenu({
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
               <div className="text-sm text-stone-700 mb-4">
                 {initialVisibility === 'public' ? (
                   <p>Anyone can view this board without signing in. Saved share links resume if you return to Link only.</p>
@@ -416,8 +386,8 @@ export function BoardMenu({
 
       {/* Delete Confirmation */}
       {showDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
-          <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-overlay fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={closeAll}>
+          <div className="mobile-sheet bg-white rounded-lg shadow-xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-medium text-gray-900 mb-2">Delete Board</h3>
             <p className="text-sm text-gray-600 mb-4">
               Move &ldquo;{boardName}&rdquo; to Trash? You can restore it{personal ? ' from Trash' : ' for 30 days'}.
@@ -426,7 +396,7 @@ export function BoardMenu({
               <button
                 onClick={handleDelete}
                 disabled={isSubmitting}
-                className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
+                className="sheet-danger rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {isSubmitting && <Spinner className="w-4 h-4" />}
                 {isSubmitting ? 'Deleting...' : 'Delete'}
