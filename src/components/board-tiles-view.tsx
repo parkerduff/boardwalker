@@ -30,12 +30,13 @@ interface Tile {
 
 interface BoardTilesViewProps {
   tiles: Tile[]
+  boardName?: string
   boardId?: string
   isOwner: boolean
   basePath?: string // e.g. "/boards/abc" or "/b/token123"
 }
 
-export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps) {
+export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const home = !boardId
   const [layout, setLayout] = useState<'grid' | 'masonry'>(home ? 'masonry' : 'grid')
   const layoutKey = home ? 'boardwalker:home-layout' : 'boardwalker:layout'
@@ -158,7 +159,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
                     </button>
                     {isOwner && !home && (
                       <div className="hidden md:block absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                        <TileMenu tileId={tile.id} currentBoardId={boardId} />
+                        <TileMenu tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
                       </div>
                     )}
                   </li>
@@ -168,13 +169,13 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
           )
         }}
       </LayoutSwipe>
-      <BoardViewer tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
+      <BoardViewer boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
     </>
   )
 }
 
 // Subscribe only the viewer to URL changes, not all 50 cards and their menus.
-function BoardViewer({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps) {
+function BoardViewer({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const selectedTile = useSearchParams().get('tile')
   const router = useRouter()
   const removed = useRef<string | null>(null)
@@ -211,6 +212,7 @@ function BoardViewer({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps)
     <TileLightbox
       tiles={tiles}
       currentIndex={selectedIndex}
+      boardName={boardName}
       boardId={boardId}
       isOwner={isOwner}
       onClose={handleClose}

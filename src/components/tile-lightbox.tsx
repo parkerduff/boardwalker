@@ -48,6 +48,7 @@ interface Tile {
 interface TileLightboxProps {
   tiles: Tile[]
   currentIndex: number
+  boardName?: string
   boardId?: string
   isOwner: boolean
   onClose: () => void
@@ -115,6 +116,7 @@ function getSource(value: string | null) {
 export function TileLightbox({
   tiles,
   currentIndex,
+  boardName,
   boardId,
   isOwner,
   onClose: dismiss,
@@ -359,7 +361,7 @@ export function TileLightbox({
               </div>
               <div data-tile-menu>
                 {isOwner ? (
-                  <TileMenu onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} currentBoardId={boardId} />
+                  <TileMenu onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
                 ) : (
                   <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
                 )}

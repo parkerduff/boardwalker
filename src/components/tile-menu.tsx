@@ -21,13 +21,14 @@ interface Board {
 
 interface TileMenuProps {
   tileId: string
+  boardName?: string
   currentBoardId?: string
   onRemove?: () => void
   imageUrl?: string | null
   onDetails?: () => void
 }
 
-export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl }: TileMenuProps) {
+export function TileMenu({ tileId, boardName, currentBoardId, onRemove, onDetails, imageUrl }: TileMenuProps) {
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
@@ -279,8 +280,9 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
   const availableBoards = boards.filter(board =>
     board.id !== currentBoardId && !tileBoards.some(existing => existing.id === board.id)
   )
-  const currentBoard = tileBoards.find(board => board.id === currentBoardId && board.owned)
-  const isLastBoard = tileBoards.length <= 1
+  // The board page already verified ownership. Metadata should never shift the main menu.
+  const currentBoard = currentBoardId && boardName ? { id: currentBoardId, name: boardName } : null
+  const isLastBoard = tileBoards.length === 1 && tileBoards[0].id === removing?.id
 
   return (
     <div ref={menuRef} className="relative">

@@ -80,10 +80,12 @@ async function PublicBoardOwnerControlsAsync({
 // Async component that fetches signed URLs - streams in via Suspense
 async function BoardTilesAsync({
   boardTiles,
+  boardName,
   boardId,
   ownerId,
   knownIsOwner,
 }: {
+  boardName: string
   boardTiles: BoardTileModel[]
   boardId: string
   ownerId: string
@@ -121,7 +123,7 @@ async function BoardTilesAsync({
   })
   const tiles = (await Promise.all(tilesWithUrlsPromises)).filter((t): t is NonNullable<typeof t> => t !== null)
   
-  return <BoardTilesView tiles={tiles} boardId={boardId} isOwner={isOwner} />
+  return <BoardTilesView boardName={boardName} tiles={tiles} boardId={boardId} isOwner={isOwner} />
 }
 
 interface PageProps {
@@ -238,6 +240,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
           {/* Tiles stream in via Suspense - header shows immediately */}
           <Suspense fallback={<TilesLoadingSkeleton />}>
             <BoardTilesAsync
+              boardName={board.name}
               boardTiles={board.board_tiles}
               boardId={board.id}
               ownerId={board.owner_id}
