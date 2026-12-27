@@ -294,8 +294,8 @@ export function TileLightbox({
             {...handlers}
             className="viewer-stage relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden select-none">
             <div ref={strip} className="relative size-full flex items-center justify-center">
-              {neighbor('up', 'ArrowDown', 'translateY(-100%)')}
-              {neighbor('down', 'ArrowUp', 'translateY(100%)')}
+              {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
+              {neighbor('down', 'ArrowDown', 'translateY(100%)')}
               {neighbor('left', 'ArrowLeft', 'translateX(-100%)')}
               {neighbor('right', 'ArrowRight', 'translateX(100%)')}
               {imageUrl ? (
@@ -325,7 +325,7 @@ export function TileLightbox({
                 )}
               </div>
             </div>
-            <span className="sr-only">Swipe sideways for photos, up for the previous tile, down for the next tile.</span>
+            <span className="sr-only">Swipe sideways for photos, up for the next tile, down for the previous tile.</span>
             <span className="sr-only" role="status">
               {tile.title} Tile {currentIndex + 1} of {tiles.length}. Photo {mediaIndex + 1} of {totalMedia}.
             </span>

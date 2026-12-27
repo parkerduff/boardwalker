@@ -7,7 +7,7 @@ export function swipeAxis(dx: number, dy: number) {
 
 export function swipeAction(axis: ReturnType<typeof swipeAxis>, dx: number, dy: number) {
   if (!axis || swipeAxis(dx, dy) !== axis) return null
-  if (axis === 'vertical') return Math.abs(dy) < 42 ? null : dy < 0 ? 'ArrowUp' : 'ArrowDown'
+  if (axis === 'vertical') return Math.abs(dy) < 42 ? null : dy < 0 ? 'ArrowDown' : 'ArrowUp'
   return Math.abs(dx) < 42 ? null : dx < 0 ? 'ArrowRight' : 'ArrowLeft'
 }
 
