@@ -241,6 +241,9 @@ html:not([data-titles]) .gallery-title { display: none; }
     margin-inline: auto;
     max-width: 15rem;
   }
+  body:has([data-dock]) #gallery-reload {
+    bottom: calc(1.5rem + max(3.5rem, 56px) + env(safe-area-inset-bottom));
+  }
   body:has(.dock-picker) [data-dock] {
     right: calc(1rem + 68px);
   }
