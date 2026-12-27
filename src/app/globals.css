@@ -271,7 +271,7 @@ select:focus-visible {
 .viewer-control:disabled { opacity: .4; cursor: default; }
 .viewer-done { background: #f4f4f6; color: #171719; }
 .viewer-tools :focus-visible { outline: 2px solid #60a5fa; }
-@media (width < 48rem), (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
+@media (width < 48rem) and (pointer: coarse), (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
   .viewer-stage { flex-direction: column; }
   .viewer-count {
     display: flex;
@@ -341,7 +341,7 @@ select:focus-visible {
   }
   .viewer-tools .tile-actions { right: -64px; max-height: calc(100dvh - 9rem); }
 }
-@media (width < 48rem) and (orientation: portrait) {
+@media (width < 48rem) and (orientation: portrait) and (pointer: coarse) {
   .viewer-content {
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     padding-bottom: max(.75rem, env(safe-area-inset-bottom));
