@@ -237,8 +237,8 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
       setIsOpen(false)
       setRemoving(null)
       setTileBoards(current => current.filter(board => board.id !== removing.id))
-      if (removing.id === currentBoardId) onRemove?.()
-      router.refresh()
+      if (removing.id === currentBoardId && onRemove) onRemove()
+      else router.refresh()
     } catch (err) {
       toast({
         message: err instanceof Error ? err.message : 'Failed to remove',
@@ -264,8 +264,8 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
       toast({ message: 'Tile deleted', type: 'success' })
       setIsOpen(false)
       setRemoving(null)
-      onRemove?.()
-      router.refresh()
+      if (onRemove) onRemove()
+      else router.refresh()
     } catch (err) {
       toast({
         message: err instanceof Error ? err.message : 'Failed to delete',

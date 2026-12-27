@@ -51,6 +51,7 @@ interface TileLightboxProps {
   isOwner: boolean
   onClose: () => void
   onNavigate: (index: number) => void
+  onRemove: () => void
   basePath?: string
 }
 
@@ -113,6 +114,7 @@ export function TileLightbox({
   isOwner,
   onClose: dismiss,
   onNavigate,
+  onRemove,
   basePath,
 }: TileLightboxProps) {
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
@@ -167,12 +169,6 @@ export function TileLightbox({
   const [positions, setPositions] = useState<Record<string, number>>({})
   const media = albums[tile.id]
   const mediaIndex = positions[tile.id] ?? 0
-
-  function handleRemoval() {
-    if (new URLSearchParams(window.location.search).get('tile') !== tile.id) return
-    if (tiles.length === 1) onClose()
-    else onNavigate(currentIndex + 1 < tiles.length ? currentIndex + 1 : currentIndex - 1)
-  }
 
   function selectPhoto(index: number) {
     setPositions(previous => ({ ...previous, [tile.id]: index }))
@@ -352,7 +348,7 @@ export function TileLightbox({
               </div>
               <div data-tile-menu>
                 {isOwner ? (
-                  <TileMenu onRemove={handleRemoval} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} currentBoardId={boardId} />
+                  <TileMenu onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} currentBoardId={boardId} />
                 ) : (
                   <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
                 )}

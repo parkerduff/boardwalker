@@ -8,7 +8,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useGalleryTitles } from './gallery-preferences'
 import { LayoutSwipe } from './layout-swipe'
 import { masonryStyles } from './masonry-grid'
@@ -176,6 +176,17 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
 // Subscribe only the viewer to URL changes, not all 50 cards and their menus.
 function BoardViewer({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const selectedTile = useSearchParams().get('tile')
+  const router = useRouter()
+  const removed = useRef<string | null>(null)
+
+  // History restoration can discard a concurrent refresh. Wait for the new URL.
+  useEffect(() => {
+    if (removed.current && selectedTile !== removed.current) {
+      removed.current = null
+      router.refresh()
+    }
+  }, [selectedTile, router])
+
   const selectedIndex = tiles.findIndex((tile) => tile.id === selectedTile)
 
   const handleClose = useCallback(() => {
@@ -204,6 +215,16 @@ function BoardViewer({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps)
       isOwner={isOwner}
       onClose={handleClose}
       onNavigate={handleNavigate}
+      onRemove={() => {
+        const id = tiles[selectedIndex].id
+        if (new URLSearchParams(window.location.search).get('tile') !== id) {
+          router.refresh()
+          return
+        }
+        removed.current = id
+        if (tiles.length === 1) handleClose()
+        else handleNavigate(selectedIndex + 1 < tiles.length ? selectedIndex + 1 : selectedIndex - 1)
+      }}
       basePath={basePath}
     />
   )
