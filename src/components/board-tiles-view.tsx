@@ -86,9 +86,24 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
 
   const handleTileClick = useCallback((tileId: string) => {
     const url = new URL(window.location.href)
+    if (url.searchParams.get('tile') === tileId) return
     url.searchParams.set('tile', tileId)
+    url.searchParams.delete('photo')
     window.history.pushState({ fromGrid: true }, '', url)
   }, [])
+
+  useEffect(() => {
+    // Next installs its history integration in a parent effect. Wait for it
+    // before handing off from the bootstrap click listener to React.
+    queueMicrotask(() => {
+      const list = gallery.current
+      if (!list) return
+      const tap = window.takeGalleryTap?.()
+      if (!tap || tap.href !== location.href || !list.contains(tap.card)) return
+      const id = tap.card.dataset.tileId
+      if (id && !new URLSearchParams(location.search).has('tile')) handleTileClick(id)
+    })
+  }, [handleTileClick])
 
   return (
     <>

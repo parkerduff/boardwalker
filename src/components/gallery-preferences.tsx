@@ -13,7 +13,29 @@ const bootstrap = `try {
   for (const [attribute, key, value] of ${JSON.stringify(preferences)}) {
     document.documentElement.toggleAttribute(attribute, localStorage.getItem(key) === value)
   }
-} catch {}`
+} catch {}
+{
+  let pending
+  function capture(event) {
+    if (event.defaultPrevented || event.button !== 0) return
+    const card = event.target.closest?.('button[data-tile-id]')
+    if (!card) return
+    event.stopImmediatePropagation()
+    pending ??= { card, href: location.href }
+  }
+  document.addEventListener('click', capture, true)
+  window.takeGalleryTap = () => {
+    document.removeEventListener('click', capture, true)
+    delete window.takeGalleryTap
+    return pending
+  }
+}`
+
+declare global {
+  interface Window {
+    takeGalleryTap?: () => { card: HTMLButtonElement; href: string } | undefined
+  }
+}
 
 export function GalleryBootstrap() {
   useLayoutEffect(() => {
