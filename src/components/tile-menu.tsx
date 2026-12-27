@@ -279,6 +279,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
   const availableBoards = boards.filter(board =>
     board.id !== currentBoardId && !tileBoards.some(existing => existing.id === board.id)
   )
+  const currentBoard = tileBoards.find(board => board.id === currentBoardId && board.owned)
   const isLastBoard = tileBoards.length <= 1
 
   return (
@@ -356,6 +357,22 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl
             </div>
           ) : !showAddToBoard && !showDetails && !showSharePanel ? (
             <>
+              {currentBoard && (
+                <>
+                  <button type="button" className="flex w-full items-center text-sm text-red-600 hover:bg-red-50"
+                    onClick={event => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setRemoving(currentBoard)
+                    }}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <circle cx="12" cy="12" r="9" /><path d="M8 12h8" />
+                    </svg>
+                    Remove from board
+                  </button>
+                  <hr />
+                </>
+              )}
               <button
                 onClick={(e) => {
                   e.preventDefault()
