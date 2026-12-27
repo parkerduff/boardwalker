@@ -61,7 +61,7 @@ export const scriptRecovery = `(() => {
   const missed = performance.getEntriesByType('resource').find(entry =>
     entry.initiatorType === 'script' &&
     entry.name.startsWith(location.origin + '/_next/static/chunks/') &&
-    (entry.responseStatus >= 400 || (entry.responseStatus === 0 && entry.decodedBodySize === 0))
+    (entry.responseStatus >= 400 || (!entry.responseStatus && entry.decodedBodySize === 0))
   )
   if (missed) recover(missed.name)
 })()`

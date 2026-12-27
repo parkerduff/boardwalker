@@ -41,6 +41,15 @@ it('covers resource failures before the inline head script, not cache hits', asy
   expect(failed.reload).toHaveBeenCalledOnce()
 })
 
+it('detects a failed script without Resource Timing responseStatus', async () => {
+  const page = board('/b/share', 'navigate', [{
+    initiatorType: 'script', name: 'https://example.org/_next/static/chunks/page.js',
+    decodedBodySize: 0,
+  }])
+  await vi.runAllTimersAsync()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
 it('ignores slow loads, unrelated scripts and failures after load', async () => {
   const page = board()
   page.fail('https://other.org/_next/static/chunks/page.js')
