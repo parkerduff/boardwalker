@@ -56,8 +56,13 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
 
     // Hand off to native lazy loading on scroll or when the first batch
     // finishes, but don't start the next batch behind an open photo.
+    const controller = new AbortController()
+    const { signal } = controller
     function expand() {
-      if (!document.querySelector('dialog.viewer[open]')) setExpanded(true)
+      const viewer = document.querySelector('dialog.viewer[open]')
+      // The dialog is detached before its queued close event bubbles.
+      if (viewer) viewer.addEventListener('close', expand, { once: true, signal })
+      else setExpanded(true)
     }
     const check = () => {
       if (Array.from(list.querySelectorAll('img')).every(image => image.complete)) expand()
@@ -66,18 +71,11 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
     if (window.scrollY || next.getBoundingClientRect().top < window.innerHeight) expand()
     else check()
 
-    window.addEventListener('scroll', expand)
-    window.addEventListener('resize', expand)
-    document.addEventListener('close', expand, true)
-    list.addEventListener('load', check, true)
-    list.addEventListener('error', check, true)
-    return () => {
-      window.removeEventListener('scroll', expand)
-      window.removeEventListener('resize', expand)
-      document.removeEventListener('close', expand, true)
-      list.removeEventListener('load', check, true)
-      list.removeEventListener('error', check, true)
-    }
+    window.addEventListener('scroll', expand, { signal })
+    window.addEventListener('resize', expand, { signal })
+    list.addEventListener('load', check, { capture: true, signal })
+    list.addEventListener('error', check, { capture: true, signal })
+    return () => controller.abort()
   }, [expanded, tiles, layout])
 
   const anchor = useRef<{ index: number; top: number } | null>(null)
