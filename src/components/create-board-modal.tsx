@@ -1,7 +1,6 @@
 'use client'
 
 import { BoardFields } from './board-fields'
-import { usePersonalLibrary } from './library-mode'
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -12,7 +11,6 @@ interface CreateBoardModalProps {
 }
 
 export function CreateBoardModal({ onClose }: CreateBoardModalProps) {
-  const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
 
