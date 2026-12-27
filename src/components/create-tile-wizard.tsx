@@ -209,6 +209,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
         <div className="flex items-center justify-between px-6 py-4 border-gray-100 border-b">
           <h2 id="create-tile-title" className="text-xl font-semibold text-gray-900">Create Tile</h2>
           <button
+            autoFocus
             aria-label="Close"
             onClick={onClose}
             disabled={isSaving}
