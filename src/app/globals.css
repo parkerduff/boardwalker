@@ -247,7 +247,7 @@ select:focus-visible {
 @media (width < 48rem) {
   .tile-actions > a { display: block; }
 }
-.tile-actions > button + button, .tile-actions > a { border-top: 1px solid #0000000d; }
+
 .tile-actions > button svg { width: 18px; height: 18px; }
 .viewer-tools .tile-actions {
   top: auto;
@@ -258,13 +258,40 @@ select:focus-visible {
 .viewer-tools .tile-actions:has(> button) {
   background: var(--glass-dark);
   color: white;
-  box-shadow: inset 0 1px 1px #fff5, inset 0 0 0 1px #fff2, 0 5px 28px #0005;
+  width: min(15rem, calc(100vw - 2rem));
+  padding: .5rem;
+  box-shadow: inset 0 0 0 1px #ffffff20, 0 8px 28px #0004;
 }
 .viewer-tools .tile-actions > :is(button, a) {
   color: white;
-  border-color: #ffffff26;
+  min-height: 48px;
+  padding-inline: .875rem;
+  gap: .875rem;
+  border-radius: .875rem;
+  font-size: .9375rem;
+  font-weight: 450;
 }
-.viewer-tools .tile-actions > button.text-red-600 { color: #ffaaaa; }
+.viewer-tools .tile-actions > hr {
+  margin: .25rem .875rem;
+  border: 0;
+  height: 1px;
+  background: #ffffff29;
+}
+.viewer-tools .tile-actions > button svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.viewer-tools .tile-actions > button :is(svg, path) {
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.viewer-tools .tile-actions > button.text-red-600 {
+  margin-top: .5rem;
+  color: #ffadab;
+  background: #ff635512;
+}
 .viewer-tools .tile-actions > button .text-teal-600 { color: #baf4df; }
 .viewer-tools .tile-actions > :is(button, a):is(:hover, :focus-visible, :active) { background: #ffffff25; }
 .viewer-pair button { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }

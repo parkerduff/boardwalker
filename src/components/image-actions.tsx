@@ -88,6 +88,7 @@ export function ImageActions({ src, close }: { src: string; close: () => void })
         Copy image
       </button>
       {fallback && <a href={src} target="_blank" rel="noreferrer" className="block">Open image</a>}
+      <hr />
     </>
   )
 }
