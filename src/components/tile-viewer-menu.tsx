@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { ImageActions } from './image-actions'
 import { useToast } from './toast'
 import { Spinner } from './ui/spinner'
 
@@ -100,31 +101,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
     }
   }
 
-  const handleDownload = async () => {
-    if (!imageUrl) {
-      toast({ message: 'No image to download', type: 'error' })
-      return
-    }
-    
-    try {
-      const res = await fetch(imageUrl)
-      if (!res.ok) throw new Error('Download failed')
-      const blob = await res.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `tile-${tileId}.${blob.type.split('/')[1] || 'jpg'}`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      window.URL.revokeObjectURL(url)
-      toast({ message: 'Download started', type: 'success' })
-      setIsOpen(false)
-    } catch {
-      toast({ message: 'Failed to download', type: 'error' })
-    }
-  }
-
   const handleAddToBoard = async (boardId: string) => {
     setIsLoading(true)
     try {
@@ -180,6 +156,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
         <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {!showAddToBoard ? (
             <>
+              {imageUrl && <ImageActions key={imageUrl} src={imageUrl} close={() => setIsOpen(false)} />}
               {onDetails && (
                 <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
                   setIsOpen(false)
@@ -203,19 +180,6 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                 </svg>
                 Copy link
-              </button>
-              <button
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  handleDownload()
-                }}
-                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                Download
               </button>
               <button
                 onClick={(e) => {

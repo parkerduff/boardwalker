@@ -294,7 +294,7 @@ export function TileLightbox({
         <div className="viewer-content" onClick={event => event.stopPropagation()}>
           <div
             {...handlers}
-            className="viewer-stage touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden select-none">
+            className="viewer-stage touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden">
             <div ref={strip} className="relative size-full flex items-center justify-center">
               {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
               {neighbor('down', 'ArrowDown', 'translateY(100%)')}
@@ -321,7 +321,7 @@ export function TileLightbox({
               <h2 className="flex-1 text-center truncate text-base font-semibold">{tile.title}</h2>
               <div data-tile-menu>
                 {isOwner ? (
-                  <TileMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} currentBoardId={boardId} />
+                  <TileMenu imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} currentBoardId={boardId} />
                 ) : (
                   <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
                 )}

@@ -197,6 +197,7 @@ select:focus-visible {
   gap: .5rem;
   overflow: auto;
 }
+.viewer-stage img { -webkit-touch-callout: default; }
 .viewer-stage, .viewer-details { grid-area: 1 / 1; }
 .viewer-tools { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .viewer-details { z-index: 1; width: min(100%, 28rem); justify-self: center; }

@@ -10,6 +10,7 @@ import { usePersonalLibrary } from './library-mode'
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { ImageActions } from './image-actions'
 import { useToast } from './toast'
 import { Spinner } from './ui/spinner'
 
@@ -22,10 +23,11 @@ interface TileMenuProps {
   tileId: string
   currentBoardId?: string
   onRemove?: () => void
+  imageUrl?: string | null
   onDetails?: () => void
 }
 
-export function TileMenu({ tileId, currentBoardId, onRemove, onDetails }: TileMenuProps) {
+export function TileMenu({ tileId, currentBoardId, onRemove, onDetails, imageUrl }: TileMenuProps) {
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
@@ -359,6 +361,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove, onDetails }: TileMe
             </div>
           ) : !showAddToBoard && !showDetails && !showSharePanel ? (
             <>
+              {imageUrl && <ImageActions key={imageUrl} src={imageUrl} close={() => setIsOpen(false)} />}
               {onDetails && (
                 <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
                   setIsOpen(false)
