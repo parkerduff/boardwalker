@@ -474,7 +474,11 @@ dialog.photo-actions .tile-actions {
   .viewer-count { z-index: 1; background: #090909; width: 100%; justify-content: center; }
   .viewer-image { height: auto; }
   .viewer-caption {
-    display: block;
+    /* Keep the slide's centered layout tied to the two-line preview. */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    max-height: 2lh;
     position: relative;
     flex: none;
     width: calc(100% - 2.5rem);
@@ -483,6 +487,12 @@ dialog.photo-actions .tile-actions {
     font-size: .9375rem;
     line-height: 1.4;
     text-align: left;
+  }
+  .viewer-caption > * { flex: none; }
+  .viewer-caption:has(button[aria-expanded="true"]) > div {
+    background: #090909ed;
+    box-shadow: 0 0 0 .75rem #090909ed;
+    border-radius: .25rem;
   }
   .viewer-caption button {
     display: block;
@@ -507,6 +517,7 @@ dialog.photo-actions .tile-actions {
   }
   .viewer-caption button[aria-expanded="true"] {
     min-height: 44px;
+    background: #090909;
   }
   .viewer-strip [data-testid="lightbox-media-indicator"], .viewer-navigation > span,
   .viewer-label, .viewer-done span, .viewer-strip .viewer-control { display: none; }
