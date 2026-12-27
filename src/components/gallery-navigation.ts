@@ -23,3 +23,22 @@ export function destination(key: string, tile: number, tiles: number, photo: num
     default: return null
   }
 }
+
+export type ImageStatus = 'waiting' | 'loading' | 'loaded' | 'error'
+
+export function initialImageStatus(active: boolean, album: boolean): ImageStatus {
+  // Album neighbors already have thumbnails. Start full downloads only on
+  // selection, then keep the same request while the slide stays mounted.
+  return active || !album ? 'loading' : 'waiting'
+}
+
+export function viewerImage(status: ImageStatus, active: boolean) {
+  if (status === 'waiting' && active) status = 'loading'
+  if (status === 'error' && !active) status = 'waiting'
+  return {
+    status,
+    request: status === 'loading' || status === 'loaded',
+    showPreview: status !== 'loaded',
+    retry: status === 'error',
+  }
+}
