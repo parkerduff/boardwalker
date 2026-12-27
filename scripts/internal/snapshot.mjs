@@ -162,3 +162,22 @@ export async function restore(r, path) {
   checkLibrary(r, expected)
   return expected
 }
+
+// Prisma deploy does not enforce an immutable migration history on its own.
+export async function checkHistory(r) {
+  const rows = sql(
+    r,
+    'SELECT migration_name, checksum FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL'
+  )
+  if (!rows) throw Error('Missing migration history')
+  for (const row of rows.split('\n')) {
+    const [name, checksum] = row.split('|')
+    if (
+      !/^[a-zA-Z0-9_-]+$/.test(name) ||
+      (await hash(join(r.app, 'prisma/migrations', name, 'migration.sql'))) !==
+        checksum
+    ) {
+      throw Error('Changed migration: ' + name)
+    }
+  }
+}

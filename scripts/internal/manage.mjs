@@ -19,7 +19,15 @@ import {
   stage,
 } from './runtime.mjs'
 import { locked, paused, probe, serve } from './service.mjs'
-import { checkLibrary, restore, snapshot, verify } from './snapshot.mjs'
+import { enable } from './launchd.mjs'
+import { offsite, backupStatus } from './offsite.mjs'
+import {
+  checkHistory,
+  checkLibrary,
+  restore,
+  snapshot,
+  verify,
+} from './snapshot.mjs'
 
 const [command, revision, source] = process.argv.slice(2)
 for (const dir of ['backups', 'releases'])
@@ -28,7 +36,7 @@ const active = () => release(realpathSync(current))
 
 async function backup(r) {
   await database(r)
-  checkLibrary(r)
+  if (command !== 'recover') checkLibrary(r)
   return snapshot(r)
 }
 
@@ -54,7 +62,10 @@ async function deploy() {
       const saved = previous && (await backup(previous))
       const path = source ? resolve(source) : saved
       const counts = path && (await restore(r, path))
+      if (path) await checkHistory(r)
+      if (saved) offsite(saved)
       npm(r, env, 'run', 'db:migrate:deploy')
+      await checkHistory(r)
       const sample = checkLibrary(r, counts)
       await probe(r, env, sample)
       const pointer = join(root, 'next-' + r.db)
@@ -90,10 +101,13 @@ async function drill(path) {
 
 async function main() {
   switch (command) {
+    case 'enable':
+      active()
+      return locked('operation', enable)
     case 'serve':
       return serve()
     case 'status':
-      return console.log(active())
+      return console.log({ ...active(), ...backupStatus() })
     case 'install':
     case 'deploy':
     case 'recover':
@@ -102,12 +116,13 @@ async function main() {
       return locked('operation', async () => {
         const path = await paused(() => backup(active()))
         await drill(path)
+        offsite(path)
       })
     case 'verify':
       return locked('operation', () => drill(resolve(revision)))
     default:
       throw Error(
-        'Use install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot>, serve, status, backup or verify <snapshot>'
+        'Use enable, install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot>, serve, status, backup or verify <snapshot>'
       )
   }
 }

@@ -9,7 +9,9 @@ process.umask(0o077)
 export const root = join(homedir(), '.boardwalker-internal')
 export const current = join(root, 'current')
 export const base = {
-  PATH: process.env.PATH,
+  PATH: process.env.PATH.split(':')
+    .filter((dir) => dir.startsWith('/') && !dir.endsWith('/node_modules/.bin'))
+    .join(':'),
   HOME: homedir(),
   NEXT_TELEMETRY_DISABLED: '1',
 }
