@@ -64,7 +64,7 @@ async function PublicBoardOwnerControlsAsync({
   if (user?.id !== ownerId) return null
   
   return (
-    <div className="flex items-center gap-2 shrink-0">
+    <div className="mobile-toolbar flex items-center gap-2 shrink-0 max-md:pl-4">
       <CreateTileButton preselectedBoardId={boardId} />
       <BoardMenu
         boardId={boardId}
@@ -192,11 +192,10 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
     <>
       {/* Inline board header - renders immediately */}
       <div className="flex max-md:flex-wrap items-start justify-between gap-2 mb-4 md:mb-6">
-            <Link href="/dashboard" className="md:hidden flex items-center gap-1 h-11 text-zinc-900 text-sm font-medium">
-              <svg width="10" height="16" viewBox="0 0 12 20" fill="none" aria-hidden="true">
+            <Link href="/dashboard" aria-label="Back to boards" className="mobile-toolbar md:hidden grid place-items-center size-11 text-zinc-900">
+              <svg width="12" height="20" viewBox="0 0 12 20" fill="none" aria-hidden="true">
                 <path d="M10 2L2 10l8 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              Boards
             </Link>
             <div className="min-w-0 max-md:w-full max-md:order-last">
               <div className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3">
@@ -213,7 +212,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
               )}
             </div>
             {board.isOwner && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="mobile-toolbar flex items-center gap-2 shrink-0 max-md:pl-4">
                 <CreateTileButton preselectedBoardId={board.id} />
                 <BoardMenu
                   boardId={board.id}

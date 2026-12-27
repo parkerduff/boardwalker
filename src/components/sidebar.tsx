@@ -20,7 +20,7 @@ export function Sidebar() {
   const pathname = usePathname()
 
   return (
-    <aside className="fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full max-md:bg-white/75 max-md:backdrop-blur-xl max-md:border max-md:border-white/80 max-md:shadow-[0_3px_24px_#0002] z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
+    <aside className="fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg">
       <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
@@ -36,7 +36,7 @@ export function Sidebar() {
               className={`group relative grid w-20 max-md:flex-1 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
                 ${href === '/search' ? 'md:hidden' : ''}
                 ${href === '/trash' ? 'md:mt-auto' : ''}
-                ${active ? 'bg-teal-50 text-teal-800' : 'text-stone-600'}`}
+                ${active ? 'max-md:bg-black/10 max-md:text-black md:bg-teal-50 md:text-teal-800' : 'text-stone-600'}`}
             >
               <Icon className="size-6 md:size-5" />
               <span className="text-[11px] font-medium md:hidden">{label}</span>

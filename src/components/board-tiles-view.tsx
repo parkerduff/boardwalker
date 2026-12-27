@@ -81,7 +81,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
               key={mode}
               aria-pressed={layout === mode}
               onClick={() => selectLayout(mode)}
-              className="flex max-md:flex-1 justify-center max-md:aria-pressed:shadow-sm max-md:rounded-lg items-center gap-2 rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white aria-pressed:text-teal-800"
+              className="flex max-md:flex-1 justify-center max-md:aria-pressed:shadow-sm max-md:rounded-lg items-center gap-2 rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 aria-pressed:bg-white max-md:aria-pressed:text-black md:aria-pressed:text-teal-800"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
                 <path d={mode === 'grid'

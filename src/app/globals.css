@@ -89,6 +89,28 @@ select:focus-visible {
     --color-gray-100: #f2f2f7;
   }
 
+  .mobile-toolbar {
+    border-radius: 999px;
+    background-color: white;
+    box-shadow: inset 0 0 0 1px #0000000a, 0 2px 14px #00000014;
+  }
+
+  /* Keep blur off the board actions so fixed dialogs use the viewport. */
+  @supports (backdrop-filter: blur(1px)) {
+    aside.mobile-toolbar {
+      background-color: rgb(255 255 255 / 72%);
+      backdrop-filter: saturate(170%) blur(22px);
+      box-shadow: inset 0 0 0 1px #ffffffcc, 0 3px 22px #0002;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    aside.mobile-toolbar {
+      background-color: white;
+      backdrop-filter: none;
+    }
+  }
+
   .mobile-add {
     min-width: 44px;
     height: 44px;
