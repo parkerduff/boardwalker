@@ -105,7 +105,6 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
       const horizontal = start.axis === 'horizontal'
       const delta = horizontal ? dx : dy
       sample(start, delta, event.timeStamp)
-      if (start.reduced) return
       const edge = horizontal ? (dx < 0 ? 'right' : 'left') : (dy < 0 ? 'down' : 'up')
       const limit = horizontal ? track.clientWidth : track.clientHeight
       const adjacent = track.querySelector(`[data-slide="${edge}"]`)
@@ -113,6 +112,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
         start.approached = true
         setApproach(edge)
       }
+      if (start.reduced) return
       if (horizontal && progress.current) {
         const fraction = adjacent ? Math.min(1, Math.abs(delta) / limit) : 0
         progress.current.dataset.dragging = 'true'
