@@ -67,8 +67,7 @@ export function detectProductLink(html: string, pageUrl: string) {
         pinterest ||= attrs.content === 'pinterestapp:pin'
         product ||= attrs.content === 'product'
       }
-      if (key === 'pinterestapp:source' || key === 'og:see_also')
-        sources.push(attrs.content)
+      if (key === 'pinterestapp:source') sources.push(attrs.content)
     },
     ontext(text) {
       if (json !== undefined) json += text

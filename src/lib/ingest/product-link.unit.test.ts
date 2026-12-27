@@ -55,3 +55,10 @@ it('distinguishes clearing the link from invalid destinations', () => {
     expect(productUrl(value)).toBeUndefined()
   }
 })
+
+it('ignores related Pinterest links when there is one retailer offer', () => {
+  const related =
+    '<meta property="og:see_also" content="https://www.pinterest.com/pin/99/">'
+  const product = json({ '@type': 'Product', offers: { url: store } })
+  expect(detectProductLink(pin + related + product, page)).toBe(store)
+})
