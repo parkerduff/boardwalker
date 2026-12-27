@@ -183,7 +183,7 @@ export function BoardMenu({
     <div ref={menuRef} className="relative">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="max-md:size-11 max-md:grid max-md:place-items-center max-md:rounded-full max-md:bg-gray-100 max-md:text-accent p-2 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+        className="max-md:size-11 max-md:grid max-md:place-items-center max-md:rounded-full max-md:text-zinc-900 p-2 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
         aria-label="Board options"
       >
         <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">

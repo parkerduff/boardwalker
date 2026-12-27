@@ -192,8 +192,8 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
     <>
       {/* Inline board header - renders immediately */}
       <div className="flex max-md:flex-wrap items-start justify-between gap-2 mb-4 md:mb-6">
-            <Link href="/dashboard" className="md:hidden flex items-center gap-1 h-11 text-accent font-medium">
-              <svg width="12" height="20" viewBox="0 0 12 20" fill="none" aria-hidden="true">
+            <Link href="/dashboard" className="md:hidden flex items-center gap-1 h-11 text-zinc-900 text-sm font-medium">
+              <svg width="10" height="16" viewBox="0 0 12 20" fill="none" aria-hidden="true">
                 <path d="M10 2L2 10l8 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Boards

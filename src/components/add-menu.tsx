@@ -44,8 +44,8 @@ export function AddMenu({ boards }: AddMenuProps) {
           className="mobile-add text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 px-4 h-9 rounded-lg transition-colors flex items-center gap-1"
           data-testid="add-menu-button"
         >
-          <span className="max-md:sr-only">+ Add</span>
-          <span aria-hidden="true" className="md:hidden text-[30px] font-light leading-none">+</span>
+          <span aria-hidden="true" className="md:hidden text-xl font-normal">+</span>
+          <span><span className="hidden md:inline">+ </span>Add</span>
           <svg className={`hidden md:block w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>

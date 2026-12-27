@@ -54,11 +54,11 @@ export function CreateTileButton({ preselectedBoardId }: CreateTileButtonProps) 
         {loading ? (
           <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
         ) : (
-          <svg className="size-6 md:size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="size-5 md:size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
           </svg>
         )}
-        <span className="max-md:sr-only">Add</span>
+        Add
       </button>
 
       {isOpen && (
