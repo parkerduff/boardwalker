@@ -8,9 +8,10 @@ interface BoardHeaderProps {
 }
 
 export function BoardHeader({ board, visibility, owner, children }: BoardHeaderProps) {
+  const shared = visibility === 'public' || visibility === 'link_shared'
   return (
     <header className="board-header flex items-center justify-between gap-2 max-md:-mx-1 max-md:-mt-3 py-1.5">
-      <Link href="/dashboard" aria-label="Back to boards" className="mobile-toolbar shrink-0 md:hidden grid place-items-center size-11 text-zinc-900">
+      <Link href={shared ? '/' : '/dashboard'} aria-label={shared ? 'Back to home' : 'Back to boards'} className="mobile-toolbar shrink-0 md:hidden grid place-items-center size-11 text-zinc-900">
         <svg width="12" height="20" viewBox="0 0 12 20" fill="none" aria-hidden="true">
           <path d="M10 2L2 10l8 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
