@@ -347,11 +347,9 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                 <label htmlFor="upload-board" className="block text-sm font-medium text-gray-700 mb-2">
                   Board <span className="text-red-500">*</span>
                 </label>
-                {(choices.next || choices.query || choices.boards.length > 30) && (
-                  <input type="search" aria-label="Find a board" placeholder="Find a board"
-                    className="mb-2 h-11 w-full rounded-lg border border-gray-300 px-4"
-                    value={choices.query} onChange={event => choices.search(event.target.value)} />
-                )}
+                <input type="search" aria-label="Find a board" placeholder="Find a board"
+                  className="mb-2 h-11 w-full rounded-lg border border-gray-300 px-4"
+                  value={choices.query} onChange={event => choices.search(event.target.value)} />
                 <select
                   id="upload-board"
                   value={selectedBoardId}
