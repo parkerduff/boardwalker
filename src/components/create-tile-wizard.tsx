@@ -43,6 +43,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const { toast } = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const uploadKey = useRef<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [title, setTitle] = useState('')
@@ -72,6 +73,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
     }
 
     // Show form immediately
+    uploadKey.current = null
     setFile(f)
     setImageHash(null)
     setDuplicateInfo(null)
@@ -176,8 +178,12 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
       if (sourceUrl.trim()) formData.append('source_url', sourceUrl.trim())
       if (imageHash) formData.append('image_hash', imageHash)
 
+      // Keep the same intent if the server committed but the response was lost.
+      uploadKey.current ??= crypto.randomUUID?.() ??
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
       const res = await fetch('/api/tiles', {
         method: 'POST',
+        headers: { 'Idempotency-Key': uploadKey.current },
         body: formData,
       })
 
