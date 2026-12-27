@@ -259,7 +259,7 @@ export function GlobalSearch() {
         <div
           id="global-search-listbox"
           role="listbox"
-          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
+          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
           data-testid="global-search-dropdown"
         >
           {/* Quick preview indicator */}
