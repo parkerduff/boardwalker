@@ -41,17 +41,14 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
   const layoutKey = home ? 'boardwalker:home-layout' : 'boardwalker:layout'
   const { titles } = useGalleryTitles()
   const gallery = useRef<HTMLUListElement>(null)
-  const anchor = useRef<{ card: HTMLElement; top: number } | null>(null)
-  const masonry = layout === 'masonry'
-  const styles = masonry ? masonryStyles(tiles.map(tile => tile.image_height / tile.image_width), titles) : null
-
+  const anchor = useRef<{ index: number; top: number } | null>(null)
   function rememberPosition() {
-    const edge = document.querySelector('.gallery-tabs')?.getBoundingClientRect().bottom ?? 0
+    const edge = document.querySelector('.layout-tabs')?.getBoundingClientRect().bottom ?? 0
     const cards = gallery.current?.querySelectorAll<HTMLElement>('[data-tile-id]') ?? []
-    for (const card of cards) {
+    for (const [index, card] of Array.from(cards).entries()) {
       const { top, bottom } = card.getBoundingClientRect()
       if (bottom > edge && top < innerHeight) {
-        anchor.current = { card, top }
+        anchor.current = { index, top }
         return
       }
     }
@@ -59,8 +56,9 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
 
   useLayoutEffect(() => {
     if (!anchor.current) return
-    const { card, top } = anchor.current
-    window.scrollBy(0, card.getBoundingClientRect().top - top)
+    const { index, top } = anchor.current
+    const card = gallery.current?.querySelectorAll<HTMLElement>('[data-tile-id]')[index]
+    if (card) window.scrollBy(0, card.getBoundingClientRect().top - top)
     anchor.current = null
   }, [layout])
 
@@ -104,63 +102,74 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
 
   return (
     <>
-      <LayoutSwipe onSelect={selectLayout}>
-        <div className="sticky top-0 md:top-14 bg-bg z-10 flex justify-center md:justify-end max-md:-mx-4 md:mb-2">
-          <div role="group" aria-label="Board layout" className="gallery-tabs flex max-md:w-full md:gap-1 md:rounded-lg md:bg-stone-200/60 md:p-1">
-            {(['grid', 'masonry'] as const).map((mode) => (
-              <button
-                key={mode}
-                aria-pressed={layout === mode}
-                onClick={() => selectLayout(mode)}
-                className="flex max-md:flex-1 justify-center max-md:h-12 max-md:border-b-2 max-md:border-transparent max-md:aria-pressed:border-black items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 md:aria-pressed:bg-white max-md:aria-pressed:text-black md:aria-pressed:text-teal-800"
-              >
-                <svg className="max-md:size-5" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-                  <path d={mode === 'grid'
-                    ? 'M0 0h6v6H0zM8 0h6v6H8zM0 8h6v6H0zM8 8h6v6H8z'
-                    : 'M0 0h6v8H0zM8 0h6v4H8zM0 10h6v4H0zM8 6h6v8H8z'} />
-                </svg>
-                <span className="max-md:sr-only">{mode}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <ul ref={gallery} aria-label={home ? 'Recent tiles' : 'Board tiles'}
-          className={`grid items-start lg:grid-cols-4 md:mx-0 md:gap-1.5 [overflow-anchor:none] ${masonry
-            ? 'grid-cols-2 min-[600px]:grid-cols-3 gap-1.5 -mx-2'
-            : 'grid-cols-3 -mx-4 gap-0.5'}`}>
-          {tiles.map((tile, index) => {
-            const name = tile.title || tile.caption || `Tile ${index + 1}`
-            const count = tile.mediaCount ?? 1
-            return (
-              <li key={tile.id} style={styles?.[index]} className={`group relative min-w-0 ${masonry ? 'masonry-item' : ''}`}>
+      <LayoutSwipe
+        layout={layout}
+        onSelect={selectLayout}
+        tabs={select => (
+          <div className="sticky top-0 md:top-14 bg-bg z-10 flex justify-center md:justify-end max-md:-mx-4 md:mb-2">
+            <div role="group" aria-label="Board layout" className="layout-tabs flex max-md:w-full md:gap-1 md:rounded-lg md:bg-stone-200/60 md:p-1">
+              {(['grid', 'masonry'] as const).map((mode) => (
                 <button
-                  onClick={() => handleTileClick(tile.id)}
-                  data-testid={`tile-card-${tile.id}`}
-                  data-tile-id={tile.id}
-                  title={name}
-                  aria-label={count > 1 ? `${name}, ${count} photos` : name}
-                  className="block w-full scroll-mb-24 scroll-mt-16 focus-visible:-outline-offset-2"
+                  key={mode}
+                  aria-pressed={layout === mode}
+                  onClick={() => select(mode)}
+                  className="flex max-md:flex-1 justify-center max-md:h-12 items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 md:aria-pressed:bg-white max-md:aria-pressed:text-black md:aria-pressed:text-teal-800"
                 >
-                  <span className={`relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
-                    style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
-                    {tile.thumbnailUrl ? (
-                      <img src={tile.thumbnailUrl} alt="" loading={index < 8 ? 'eager' : 'lazy'}
-                        fetchPriority={index < 4 ? 'high' : 'auto'}
-                        className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
-                    ) : 'No image'}
-                    {count > 1 && <CarouselBadge count={count} />}
-                  </span>
-                  {titles && <span className="block truncate text-left px-1 text-xs leading-6">{name}</span>}
+                  <svg className="max-md:size-5" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                    <path d={mode === 'grid'
+                      ? 'M0 0h6v6H0zM8 0h6v6H8zM0 8h6v6H0zM8 8h6v6H8z'
+                      : 'M0 0h6v8H0zM8 0h6v4H8zM0 10h6v4H0zM8 6h6v8H8z'} />
+                  </svg>
+                  <span className="max-md:sr-only">{mode}</span>
                 </button>
-                {isOwner && !home && (
-                  <div className="hidden md:block absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                    <TileMenu tileId={tile.id} currentBoardId={boardId} />
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+              ))}
+            </div>
+          </div>
+        )}
+      >
+        {mode => {
+          const masonry = mode === 'masonry'
+          const styles = masonry ? masonryStyles(tiles.map(tile => tile.image_height / tile.image_width), titles) : null
+          return (
+            <ul ref={mode === layout ? gallery : undefined} aria-label={home ? 'Recent tiles' : 'Board tiles'}
+              className={`grid items-start lg:grid-cols-4 md:mx-0 md:gap-1.5 [overflow-anchor:none] ${masonry
+                ? 'grid-cols-2 min-[600px]:grid-cols-3 gap-1.5 -mx-2'
+                : 'grid-cols-3 -mx-4 gap-0.5'}`}>
+              {tiles.map((tile, index) => {
+                const name = tile.title || tile.caption || `Tile ${index + 1}`
+                const count = tile.mediaCount ?? 1
+                return (
+                  <li key={tile.id} style={styles?.[index]} className={`group relative min-w-0 ${masonry ? 'masonry-item' : ''}`}>
+                    <button
+                      onClick={() => handleTileClick(tile.id)}
+                      data-testid={`tile-card-${tile.id}`}
+                      data-tile-id={mode === layout ? tile.id : undefined}
+                      title={name}
+                      aria-label={count > 1 ? `${name}, ${count} photos` : name}
+                      className="block w-full scroll-mb-24 scroll-mt-16 focus-visible:-outline-offset-2"
+                    >
+                      <span className={`relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
+                        style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
+                        {tile.thumbnailUrl ? (
+                          <img src={tile.thumbnailUrl} alt="" loading={index < 8 ? 'eager' : 'lazy'}
+                            fetchPriority={index < 4 ? 'high' : 'auto'}
+                            className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
+                        ) : 'No image'}
+                        {count > 1 && <CarouselBadge count={count} />}
+                      </span>
+                      {titles && <span className="block truncate text-left px-1 text-xs leading-6">{name}</span>}
+                    </button>
+                    {isOwner && !home && (
+                      <div className="hidden md:block absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                        <TileMenu tileId={tile.id} currentBoardId={boardId} />
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )
+        }}
       </LayoutSwipe>
       <BoardViewer tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
     </>

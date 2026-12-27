@@ -224,17 +224,24 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
     selectableItems.findIndex((it) => it.type === 'tile' && it.id === id)
   const indexOfViewAll = () => selectableItems.findIndex((it) => it.type === 'view-all')
 
+  function handleMobileKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!window.matchMedia('(width < 48rem)').matches) return
+    if (event.key === 'Escape' && event.target !== inputRef.current) dismissSearch()
+    if (event.key !== 'Tab') return
+
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>('input, button, a[href]')
+    const first = controls[0]
+    const last = controls[controls.length - 1]
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault()
+      const target = event.shiftKey ? last : first
+      target.focus()
+    }
+  }
+
   return (
-    <div ref={containerRef} className="relative w-full max-w-xl flex items-center">
+    <div ref={containerRef} onKeyDown={handleMobileKeys} className="relative w-full max-w-xl flex items-center">
       <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/30 touch-none" onClick={dismissSearch} />
-      <button
-        type="button"
-        aria-label="Cancel search"
-        className="md:hidden order-last h-11 px-2 ml-1 text-base font-medium"
-        onClick={dismissSearch}
-      >
-        Cancel
-      </button>
       <div className="relative group flex-1 min-w-0">
         <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
         <input
@@ -286,6 +293,15 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
           )}
         </div>
       </div>
+
+      <button
+        type="button"
+        aria-label="Cancel search"
+        className="md:hidden h-11 px-2 ml-1 text-base font-medium"
+        onClick={dismissSearch}
+      >
+        Cancel
+      </button>
 
       {showDropdown && (
         <div
