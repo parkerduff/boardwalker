@@ -198,7 +198,6 @@ select:focus-visible {
   overflow: auto;
 }
 .viewer-stage, .viewer-details { grid-area: 1 / 1; }
-.viewer-stage { touch-action: pinch-zoom; }
 .viewer-tools { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .viewer-details { z-index: 1; width: min(100%, 28rem); justify-self: center; }
 .viewer-tools {

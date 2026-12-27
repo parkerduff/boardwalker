@@ -294,7 +294,7 @@ export function TileLightbox({
         <div className="viewer-content" onClick={event => event.stopPropagation()}>
           <div
             {...handlers}
-            className="viewer-stage relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden select-none">
+            className="viewer-stage touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden select-none">
             <div ref={strip} className="relative size-full flex items-center justify-center">
               {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
               {neighbor('down', 'ArrowDown', 'translateY(100%)')}
@@ -332,7 +332,7 @@ export function TileLightbox({
               {tile.title} Tile {currentIndex + 1} of {tiles.length}. Photo {mediaIndex + 1} of {totalMedia}.
             </span>
             {showCarouselUI && (
-              <div>
+              <div {...handlers} className="touch-pinch-zoom select-none">
                 <div className="flex justify-center items-center gap-2">
                   {arrow('ArrowLeft', 'Previous photo', 'lightbox-media-prev-btn', 180)}
                   {media?.slice(first, first + 3).map((item, i) => (

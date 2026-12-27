@@ -97,6 +97,8 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       const action = swipeAction(start.axis, dx, dy)
       drag.current = null
       if (event.timeStamp - start.time > 100) start.velocity = 0
+      // A swipe starting on a thumbnail must not also activate its button.
+      if (action && event.cancelable) event.preventDefault()
       if (action && move(action)) {
         // Once the destination renders at center, continue from its last dragged position.
         const horizontal = start.axis === 'horizontal'
