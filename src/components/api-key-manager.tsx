@@ -107,8 +107,8 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
     <div>
       {/* New Key Modal */}
       {newRawKey && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6">
+        <div className="sheet-overlay fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="mobile-sheet bg-white rounded-lg shadow-xl max-w-lg w-full p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               API Key Created
             </h3>
