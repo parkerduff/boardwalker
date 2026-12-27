@@ -19,7 +19,8 @@ interface AddMenuProps {
 export function AddMenu({ boards }: AddMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const picker = useTilePicker()
-  const [showBoardModal, setShowBoardModal] = useState(false)
+  const [boardOpener, setBoardOpener] = useState<'dock' | 'menu' | null>(null)
+  const dock = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -45,9 +46,9 @@ export function AddMenu({ boards }: AddMenuProps) {
 
   return (
     <>
-      <button aria-label={boards.length ? 'Add photo' : 'Create your first board'}
+      <button ref={dock} aria-label={boards.length ? 'Add photo' : 'Create your first board'}
         className="dock-picker mobile-toolbar md:hidden"
-        onClick={() => boards.length ? picker.open() : setShowBoardModal(true)}>
+        onClick={() => boards.length ? picker.open() : setBoardOpener('dock')}>
         <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <path d="M12 4v16M4 12h16" />
         </svg>
@@ -75,7 +76,7 @@ export function AddMenu({ boards }: AddMenuProps) {
             <button
               onClick={() => {
                 setIsOpen(false)
-                setShowBoardModal(true)
+                setBoardOpener('menu')
               }}
               className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
             >
@@ -97,8 +98,8 @@ export function AddMenu({ boards }: AddMenuProps) {
         )}
       </div>
 
-      {showBoardModal && (
-        <CreateBoardModal returnFocus={trigger} onClose={() => setShowBoardModal(false)} />
+      {boardOpener && (
+        <CreateBoardModal returnFocus={boardOpener === 'dock' ? dock : trigger} onClose={() => setBoardOpener(null)} />
       )}
 
       {picker.selection && (
