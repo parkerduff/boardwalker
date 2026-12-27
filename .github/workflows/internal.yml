@@ -25,7 +25,7 @@ jobs:
           node scripts/internal/manage.mjs serve &
           server=$!
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/dashboard -o /dev/null
-          board=$(curl -fsS -H 'Content-Type: application/json' -d '{"name":"Release test"}' http://127.0.0.1:3000/api/boards | jq -er .data.id)
+          board=$(curl -fsS -H 'Content-Type: application/json' -d '{"name":"Release test NEXT_HTTP_ERROR_FALLBACK $RX("}' http://127.0.0.1:3000/api/boards | jq -er .data.id)
           node -e 'require(process.env.HOME + "/.boardwalker-internal/current/app/node_modules/sharp")({create:{width:120,height:100,channels:3,background:"teal"}}).png().toFile("/tmp/photo.png")'
           curl -fsS -F "board_id=$board" -F file=@/tmp/photo.png http://127.0.0.1:3000/api/tiles | jq -e '.data[0].id'
           npm run internal -- backup

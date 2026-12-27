@@ -114,8 +114,8 @@ export async function probe(r, env, sample) {
         const html = (await request(testPort, '/dashboard')).toString()
         if (
           !html.includes('Library images') ||
-          html.includes('NEXT_HTTP_ERROR_FALLBACK') ||
-          html.includes('$RX(')
+          /<script[^>]*>(?:\$RX=|\$RX\()/.test(html) ||
+          html.includes('<!--$!--><template data-dgst=')
         ) {
           throw Error('Failed to render dashboard')
         }
