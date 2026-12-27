@@ -6,6 +6,9 @@
  * in parallel.
  */
 
+import Link from 'next/link'
+import { imageFilter, libraryUrl, type ImageFilter } from '@/lib/library-filter'
+import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
@@ -18,7 +21,11 @@ import { BoardsSectionSkeleton } from './loading'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DashboardPage() {
+const pageSize = 24
+
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<{ filter?: string; page?: string }>
+}) {
   let user
   try {
     user = await requireSessionUser()
@@ -26,6 +33,10 @@ export default async function DashboardPage() {
     redirect('/login')
   }
 
+  const params = await searchParams
+  const filter = imageFilter(params.filter)
+  const requested = Number(params.page)
+  const page = Number.isInteger(requested) && requested > 0 && requested <= 1_000_000 ? requested : 1
   return (
     <>
       <section className="mb-0">
@@ -38,8 +49,8 @@ export default async function DashboardPage() {
         <div className="sr-only">
           <h2 className="text-xl tracking-tight font-semibold">Recent tiles</h2>
         </div>
-        <Suspense fallback={<RecentTilesSkeleton />}>
-          <RecentTilesAsync userId={user.id} />
+        <Suspense key={libraryUrl(filter, page)} fallback={<GallerySkeleton />}>
+          <RecentTilesAsync userId={user.id} filter={filter} page={page} />
         </Suspense>
       </section>
     </>
@@ -81,14 +92,19 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
 // Recent tiles section (streams in)
 // -----------------------------------------------------------------------------
 
-async function RecentTilesAsync({ userId }: { userId: string }) {
+async function RecentTilesAsync({ userId, filter, page }: { userId: string; filter: ImageFilter; page: number }) {
   const tiles = await db.tile.findMany({
     where: {
       owner_id: userId,
       deleted_at: null,
+      board_tiles: filter === 'unfiled' ? { none: { board: { deleted_at: null } } } : undefined,
+      notes: filter === 'notes' ? { not: '' } : undefined,
+      source_url: filter === 'source' ? { not: '' } : undefined,
+      OR: filter === 'untitled' ? [{ title: null }, { title: '' }] : undefined,
     },
-    orderBy: { created_at: 'desc' },
-    take: 8,
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    skip: (page - 1) * pageSize,
+    take: pageSize + 1,
     select: {
       id: true,
       title: true,
@@ -108,7 +124,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
 
   const tilesWithUrls = (
     await Promise.all(
-      tiles.map(async (tile) => {
+      tiles.slice(0, pageSize).map(async (tile) => {
         const signedUrls = await getTileSignedUrls(tile)
         if (!signedUrls || !tile.cover_media) return null
         return {
@@ -127,15 +143,22 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     )
   ).filter((t) => t !== null)
 
-  return <BoardTilesView tiles={tilesWithUrls} isOwner basePath="/dashboard" />
-}
-
-function RecentTilesSkeleton() {
   return (
-    <div className="grid grid-cols-2 min-[600px]:grid-cols-3 lg:grid-cols-4 gap-1.5 motion-safe:animate-pulse">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
-      ))}
-    </div>
+    <>
+      {tilesWithUrls.length === 0 && (filter !== 'all' || page > 1) ? (
+        <div className="py-16 text-center text-sm text-stone-600">
+          <p>No matching images</p>
+          <Link href="/dashboard" className="inline-block py-4 underline">Show all images</Link>
+        </div>
+      ) : (
+        <BoardTilesView tiles={tilesWithUrls} isOwner basePath="/dashboard" />
+      )}
+      {(page > 1 || tiles.length > pageSize) && (
+        <nav aria-label="Image pages" className="flex justify-center gap-6 text-sm font-medium">
+          {page > 1 && <Link className="p-4" href={libraryUrl(filter, page - 1)}>Newer images</Link>}
+          {tiles.length > pageSize && <Link className="p-4" href={libraryUrl(filter, page + 1)}>Older images</Link>}
+        </nav>
+      )}
+    </>
   )
 }

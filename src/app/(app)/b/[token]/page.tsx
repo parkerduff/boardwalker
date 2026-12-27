@@ -1,3 +1,4 @@
+import { GallerySkeleton } from '@/components/gallery-skeleton'
 /**
  * Shared Board View Page
  *
@@ -13,17 +14,6 @@ import { getBoardByShareToken } from '@/lib/services/sharing-service'
 import { getBoardDetail, BoardServiceError, type BoardTileModel } from '@/lib/services/board-service'
 import { getTileSignedUrls } from '@/lib/services/tile-service'
 import { BoardTilesView } from '@/components/board-tiles-view'
-
-// Loading skeleton shown while tiles stream in
-function TilesLoadingSkeleton() {
-  return (
-    <div className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-1.5 animate-pulse">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
-      ))}
-    </div>
-  )
-}
 
 // Async tiles - streams in via Suspense
 async function SharedBoardTilesAsync({
@@ -136,7 +126,7 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
       </div>
 
       {/* Tiles stream in via Suspense */}
-      <Suspense fallback={<TilesLoadingSkeleton />}>
+      <Suspense fallback={<GallerySkeleton />}>
         <SharedBoardTilesAsync boardTiles={board.board_tiles} boardId={board.id} basePath={`/b/${token}`} />
       </Suspense>
 

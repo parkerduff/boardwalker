@@ -10,7 +10,7 @@ import { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { GlobalSearch } from './global-search'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 
 const navItems = [
   { href: '/dashboard', label: 'Library', icon: BoardsIcon },
@@ -20,11 +20,10 @@ const navItems = [
 ]
 
 export function Sidebar() {
-  const router = useRouter()
   const searchPage = usePathname() === '/search'
   const [searching, setSearching] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLAnchorElement>(null)
   const dismiss = useCallback(() => {
     setSearching(false)
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
@@ -56,7 +55,7 @@ export function Sidebar() {
 
   return (
     <>
-      <Navigation trigger={trigger} onSearch={() => router.push('/search')} searching={searching} />
+      <Navigation trigger={trigger} searching={searching} />
       <header data-search-page={searchPage || undefined} className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching || searchPage ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
           <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
@@ -69,12 +68,11 @@ export function Sidebar() {
 }
 
 interface NavigationProps {
-  trigger: React.RefObject<HTMLButtonElement | null>
-  onSearch: () => void
+  trigger: React.RefObject<HTMLAnchorElement | null>
   searching: boolean
 }
 
-function Navigation({ trigger, onSearch, searching }: NavigationProps) {
+function Navigation({ trigger, searching }: NavigationProps) {
   const pathname = usePathname()
 
   return (
@@ -86,11 +84,11 @@ function Navigation({ trigger, onSearch, searching }: NavigationProps) {
         {navItems.map(({ href, label, icon: Icon }) => {
           if (href === '/search') {
             return (
-              <button key={href} ref={trigger} onClick={onSearch} aria-current={pathname === '/search' ? 'page' : undefined}
+              <Link key={href} ref={trigger} href={href} aria-current={pathname === '/search' ? 'page' : undefined}
                 className="rounded-full aria-current:bg-black/10 md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
                 <Icon className="size-6" />
                 <span className="text-[11px] font-medium">Search</span>
-              </button>
+              </Link>
             )
           }
           const active = pathname === href || (href === '/dashboard' && pathname.startsWith('/boards/'))

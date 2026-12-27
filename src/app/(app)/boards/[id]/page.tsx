@@ -1,3 +1,4 @@
+import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { isPersonal } from '@/lib/personal'
 /**
  * Board View Page
@@ -36,17 +37,6 @@ const getBoardForPage = cache(async (id: string, cursor: string | undefined) => 
   await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
   return { ...board, isOwner: user?.id === board.owner_id }
 })
-
-// Loading skeleton shown while tiles stream in
-function TilesLoadingSkeleton() {
-  return (
-    <div className="grid grid-cols-3 lg:grid-cols-4 gap-1 md:gap-1.5 animate-pulse">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
-      ))}
-    </div>
-  )
-}
 
 // Async owner controls - streams in via Suspense (only used for public boards)
 async function PublicBoardOwnerControlsAsync({
@@ -238,7 +228,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
           </div>
           
           {/* Tiles stream in via Suspense - header shows immediately */}
-          <Suspense fallback={<TilesLoadingSkeleton />}>
+          <Suspense fallback={<GallerySkeleton />}>
             <BoardTilesAsync
               boardName={board.name}
               boardTiles={board.board_tiles}

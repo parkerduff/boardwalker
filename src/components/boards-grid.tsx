@@ -3,6 +3,8 @@
 import { usePersonalLibrary } from './library-mode'
 
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { imageFilter, imageFilters, libraryUrl } from '@/lib/library-filter'
 import { AddMenu } from './add-menu'
 import Link from 'next/link'
 import { useTilePicker } from './use-tile-picker'
@@ -59,7 +61,7 @@ function FilterDropdown({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm max-md:rounded-full max-md:bg-gray-100 md:border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="min-h-11 flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm max-md:rounded-full max-md:bg-gray-100 md:border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
         <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -134,7 +136,7 @@ function SortDropdown({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm max-md:rounded-full max-md:bg-gray-100 md:border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
+        className="min-h-11 flex items-center gap-1.5 px-2 md:px-3 py-2 md:py-1.5 text-sm max-md:rounded-full max-md:bg-gray-100 md:border border-gray-200 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition-colors"
       >
         <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
@@ -176,6 +178,8 @@ interface BoardsGridProps {
 }
 
 export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: BoardsGridProps) {
+  const router = useRouter()
+  const filter = imageFilter(useSearchParams().get('filter'))
   const personal = usePersonalLibrary()
   const [expanded, setExpanded] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -245,7 +249,21 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
   return (
     <>
       <div className="home-toolbar flex flex-wrap items-center gap-2 mb-2">
-        <h1 className="mr-auto text-[1.625rem] font-bold tracking-tight">Library</h1>
+        <h1 className="sr-only">Library</h1>
+        <label className="mobile-toolbar mr-auto relative flex items-center gap-2 px-3 h-11 text-sm font-medium rounded-full focus-within:ring-2">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
+            <circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" />
+          </svg>
+          {filter === 'all' ? 'Filter' : imageFilters[filter]}
+          <select aria-label="Filter images" value={filter}
+            onChange={event => router.push(libraryUrl(imageFilter(event.target.value)))}
+            className="absolute inset-0 size-full opacity-0 cursor-pointer text-base">
+            {Object.entries(imageFilters).map(([value, name]) => (
+              <option key={value} value={value}>{name}</option>
+            ))}
+          </select>
+        </label>
         <button
           className="home-all mobile-toolbar px-3 h-11 flex items-center gap-1 text-sm font-semibold text-stone-900 disabled:hidden"
           disabled={!boards.length}
