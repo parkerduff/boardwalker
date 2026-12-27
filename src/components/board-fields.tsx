@@ -1,14 +1,16 @@
+'use client'
+
 import { usePersonalLibrary } from './library-mode'
 
 type Visibility = 'private' | 'public' | 'link_shared'
 
 interface BoardFieldsProps {
-  name: string
-  setName: (name: string) => void
-  description: string
-  setDescription: (description: string) => void
-  visibility: Visibility
-  setVisibility: (visibility: Visibility) => void
+  name?: string
+  setName?: (name: string) => void
+  description?: string
+  setDescription?: (description: string) => void
+  visibility?: Visibility
+  setVisibility?: (visibility: Visibility) => void
 }
 
 export function BoardFields({
@@ -24,8 +26,9 @@ export function BoardFields({
             maxLength={100}
             required
             id="name"
+            name="name"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => setName?.(e.target.value)}
             className="block w-full bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded pt-1 text-base font-normal text-stone-950"
           />
         </label>
@@ -33,8 +36,9 @@ export function BoardFields({
           Description
           <textarea
             id="description"
+            name="description"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => setDescription?.(e.target.value)}
             placeholder="Optional"
             maxLength={2000}
             rows={2}
@@ -46,8 +50,9 @@ export function BoardFields({
         <label className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-100 pl-4 pr-3 text-sm font-medium text-stone-700">
           Visibility
           <select
+            name="visibility"
             value={visibility}
-            onChange={(e) => setVisibility(e.target.value as Visibility)}
+            onChange={(e) => setVisibility?.(e.target.value as Visibility)}
             className="min-w-0 h-12 flex-1 text-right bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded text-stone-950"
           >
             <option value="private">Private</option>

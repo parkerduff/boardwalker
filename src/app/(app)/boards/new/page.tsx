@@ -1,4 +1,4 @@
-import { isPersonal } from '@/lib/personal'
+import { BoardFields } from '@/components/board-fields'
 /**
  * Create Board Page
  *
@@ -40,109 +40,14 @@ export default async function CreateBoardPage() {
 
   return (
     <div className="max-w-xl">
-        <div className="mb-6">
-          <Link href="/dashboard" className="text-sm text-gray-500 hover:text-gray-900">
-            ← Dashboard
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold text-gray-900">
-            Create New Board
-          </h1>
+      <h1 className="mb-4 text-lg font-semibold">New board</h1>
+      <form action={handleCreateBoard}>
+        <BoardFields />
+        <div className="mt-4 flex justify-end gap-3">
+          <Link href="/dashboard" className="action action-secondary">Cancel</Link>
+          <button type="submit" className="action action-primary">Create board</button>
         </div>
-        <form action={handleCreateBoard} className="bg-white rounded-lg shadow p-6 space-y-6">
-          {/* Name */}
-          <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
-              Board Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              id="name"
-              name="name"
-              required
-              maxLength={100}
-              placeholder="My Inspiration Board"
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-            <p className="mt-1 text-xs text-gray-500">Max 100 characters</p>
-          </div>
-
-          {/* Description */}
-          <div>
-            <label htmlFor="description" className="block text-sm font-medium text-gray-700">
-              Description
-            </label>
-            <textarea
-              id="description"
-              name="description"
-              rows={3}
-              maxLength={2000}
-              placeholder="A collection of inspiring images..."
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-            <p className="mt-1 text-xs text-gray-500">Optional, max 2000 characters</p>
-          </div>
-
-          {!isPersonal && <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Visibility
-            </label>
-            <div className="space-y-2">
-              <label className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 cursor-pointer hover:bg-gray-50">
-                <input
-                  type="radio"
-                  name="visibility"
-                  value="private"
-                  defaultChecked
-                  className="mt-0.5"
-                />
-                <div>
-                  <span className="font-medium text-gray-900">Private</span>
-                  <p className="text-sm text-gray-500">You and invited viewers</p>
-                </div>
-              </label>
-              <label className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 cursor-pointer hover:bg-gray-50">
-                <input
-                  type="radio"
-                  name="visibility"
-                  value="public"
-                  className="mt-0.5"
-                />
-                <div>
-                  <span className="font-medium text-gray-900">Public</span>
-                  <p className="text-sm text-gray-500">Anyone can view this board</p>
-                </div>
-              </label>
-              <label className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 cursor-pointer hover:bg-gray-50">
-                <input
-                  type="radio"
-                  name="visibility"
-                  value="link_shared"
-                  className="mt-0.5"
-                />
-                <div>
-                  <span className="font-medium text-gray-900">Link only</span>
-                  <p className="text-sm text-gray-500">Only people with the link can view</p>
-                </div>
-              </label>
-            </div>
-          </div>}
-
-          {/* Submit */}
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              Create Board
-            </button>
-            <Link
-              href="/dashboard"
-              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Cancel
-            </Link>
-          </div>
-        </form>
+      </form>
     </div>
   )
 }

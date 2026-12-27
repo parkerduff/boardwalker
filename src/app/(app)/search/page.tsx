@@ -6,6 +6,7 @@
  */
 
 import Link from 'next/link'
+import { SearchPhotos } from '@/components/search-photos'
 import { db } from '@/lib/db/client'
 import { isPersonal } from '@/lib/personal'
 import { getTileSignedUrls } from '@/lib/services/tile-service'
@@ -42,7 +43,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
   if (query.length < MIN_SEARCH_WORD_LENGTH) {
     return (
       <div className="max-w-4xl">
-        <h1 className="text-2xl font-semibold text-gray-900 mb-2">Search</h1>
+        <h1 className="[overflow-wrap:anywhere] text-lg md:text-2xl font-semibold text-gray-900 mb-2">Search</h1>
         <p className="text-sm text-gray-500">
           Type at least {MIN_SEARCH_WORD_LENGTH} characters to search.
         </p>
@@ -62,7 +63,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
   return (
     <div className="max-w-4xl">
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-gray-900">
+        <h1 className="[overflow-wrap:anywhere] text-lg md:text-2xl font-semibold text-gray-900">
           Results for <span className="text-teal-600">&ldquo;{query}&rdquo;</span>
         </h1>
         <p className="mt-1 text-sm text-gray-500">
@@ -142,14 +143,7 @@ async function SearchStart({ userId }: { userId: string }) {
           ))}
         </nav>
       )}
-      <div className="grid grid-cols-3 md:grid-cols-5 gap-0.5 max-md:-mx-4">
-        {photos.map((photo, index) => photo.thumbnail && (
-          <Link key={photo.id} href={`/tiles/${photo.id}`}>
-            <img src={photo.thumbnail} alt={photo.title || 'View photo'} loading={index < 6 ? 'eager' : 'lazy'}
-              className="aspect-square w-full object-cover" />
-          </Link>
-        ))}
-      </div>
+      <SearchPhotos photos={photos.filter(photo => photo.thumbnail)} />
       {!boards.length && !photos.length && (
         <p className="text-sm text-stone-500">Your recent boards and photos will appear here.</p>
       )}

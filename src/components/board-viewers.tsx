@@ -8,7 +8,14 @@ interface Viewer {
   email: string
 }
 
-export function BoardViewers({ boardId, active }: { boardId: string; active: boolean }) {
+interface BoardViewersProps {
+  boardId: string
+  active: boolean
+  disabled: boolean
+  onSaving: (saving: boolean) => void
+}
+
+export function BoardViewers({ boardId, active, disabled, onSaving }: BoardViewersProps) {
   const endpoint = `/api/boards/${boardId}/viewers`
   const [viewers, setViewers] = useState<Viewer[]>([])
   const [identifier, setIdentifier] = useState('')
@@ -33,6 +40,7 @@ export function BoardViewers({ boardId, active }: { boardId: string; active: boo
   }, [endpoint])
 
   async function update(removeId?: string) {
+    onSaving(true)
     setBusy(true)
     setError('')
     try {
@@ -54,6 +62,7 @@ export function BoardViewers({ boardId, active }: { boardId: string; active: boo
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update viewers')
     } finally {
+      onSaving(false)
       setBusy(false)
     }
   }
@@ -66,9 +75,9 @@ export function BoardViewers({ boardId, active }: { boardId: string; active: boo
           <label className="block mb-2" htmlFor="viewer">Invite an existing user to view this board</label>
           <div className="flex gap-2">
             <input id="viewer" value={identifier} onChange={event => setIdentifier(event.target.value)}
-              placeholder="Email or username" disabled={busy} required
+              placeholder="Email or username" disabled={disabled || busy} required
               className="min-w-0 flex-1 rounded-md border border-stone-300 px-3 py-2" />
-            <button disabled={busy || !identifier.trim()} className="rounded-md bg-teal-700 text-white px-4 disabled:opacity-50">Invite</button>
+            <button disabled={disabled || busy || !identifier.trim()} className="action action-primary">Invite</button>
           </div>
         </form>
       ) : (
@@ -79,7 +88,7 @@ export function BoardViewers({ boardId, active }: { boardId: string; active: boo
         {viewers.map(viewer => (
           <li key={viewer.user_id} className="flex items-center justify-between gap-3 border-t py-3">
             <span className="truncate">{viewer.username && '@' + viewer.username + ' · '}{viewer.email}</span>
-            <button disabled={busy} onClick={() => update(viewer.user_id)}
+            <button disabled={disabled || busy} onClick={() => update(viewer.user_id)}
               className="text-red-700" aria-label={'Remove ' + viewer.email}>Remove</button>
           </li>
         ))}

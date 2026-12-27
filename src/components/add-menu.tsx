@@ -20,6 +20,7 @@ export function AddMenu({ boards }: AddMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const picker = useTilePicker()
   const [showBoardModal, setShowBoardModal] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -53,6 +54,7 @@ export function AddMenu({ boards }: AddMenuProps) {
       )}
       <div className="relative" ref={menuRef}>
         <button
+          ref={trigger}
           aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           className="mobile-toolbar max-md:size-11 justify-center text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 md:px-4 h-9 rounded-lg transition-colors flex items-center gap-1"
@@ -96,7 +98,7 @@ export function AddMenu({ boards }: AddMenuProps) {
       </div>
 
       {showBoardModal && (
-        <CreateBoardModal onClose={() => setShowBoardModal(false)} />
+        <CreateBoardModal returnFocus={trigger} onClose={() => setShowBoardModal(false)} />
       )}
 
       {picker.selection && (

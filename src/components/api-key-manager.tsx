@@ -6,8 +6,9 @@
  * Create and manage API keys with copy functionality.
  */
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Sheet } from './ui/sheet'
 import { useToast } from './toast'
 
 interface ApiKey {
@@ -26,8 +27,7 @@ interface ApiKeyManagerProps {
 export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
   const router = useRouter()
   const { toast } = useToast()
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [keys, setKeys] = useState<ApiKey[]>(initialKeys)
+  const createButton = useRef<HTMLButtonElement>(null)
   const [newKeyName, setNewKeyName] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [newRawKey, setNewRawKey] = useState<string | null>(null)
@@ -90,11 +90,14 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
   }
 
   const copyToClipboard = async () => {
-    if (newRawKey) {
+    if (!newRawKey) return
+    try {
       await navigator.clipboard.writeText(newRawKey)
       setCopied(true)
       toast({ message: 'Copied to clipboard!', type: 'success' })
       setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast({ message: 'Select the key and copy it manually.', type: 'error' })
     }
   }
 
@@ -107,7 +110,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
     <div>
       {/* New Key Modal */}
       {newRawKey && (
-        <div className="sheet-overlay fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <Sheet label="API key created" returnFocus={createButton}>
           <div className="mobile-sheet bg-white rounded-lg shadow-xl max-w-lg w-full p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               API Key Created
@@ -125,10 +128,10 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
             <div className="flex gap-3">
               <button
                 onClick={copyToClipboard}
-                className={`flex-1 rounded-md px-4 py-2 text-sm font-medium ${
+                className={`action flex-1 ${
                   copied
                     ? 'bg-green-600 text-white'
-                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                    : 'action-primary'
                 }`}
               >
                 {copied ? '✓ Copied!' : 'Copy to Clipboard'}
@@ -145,7 +148,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
               This key will only be shown once. Make sure to copy it now.
             </p>
           </div>
-        </div>
+        </Sheet>
       )}
 
       {/* Create new key form */}
@@ -154,15 +157,17 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
           type="text"
           value={newKeyName}
           onChange={(e) => setNewKeyName(e.target.value)}
+          aria-label="Key name"
           placeholder="Key name (e.g., 'My Script')"
           className="min-w-0 min-h-11 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
           required
           maxLength={100}
         />
         <button
+          ref={createButton}
           type="submit"
           disabled={isCreating}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="action action-primary"
         >
           {isCreating ? 'Creating...' : 'Create Key'}
         </button>
@@ -196,7 +201,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
               </div>
               <button
                 onClick={() => handleRevoke(key.id)}
-                className="text-sm text-red-600 hover:text-red-800"
+                className="action action-danger"
               >
                 Revoke
               </button>
@@ -210,7 +215,7 @@ export function ApiKeyManager({ initialKeys }: ApiKeyManagerProps) {
         <div className="mt-4">
           <button
             onClick={() => setShowRevoked(!showRevoked)}
-            className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
+            className="flex min-h-11 items-center gap-1 text-sm text-stone-600 hover:text-stone-800"
           >
             <svg
               className={`w-4 h-4 transition-transform ${showRevoked ? 'rotate-90' : ''}`}

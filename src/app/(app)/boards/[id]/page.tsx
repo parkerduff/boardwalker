@@ -10,7 +10,7 @@ import { isPersonal } from '@/lib/personal'
 
 import { Suspense, cache } from 'react'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
+import { BoardHeader, BoardPagination } from '@/components/board-header'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser, NotFoundError, requireBoardAccess } from '@/lib/auth'
 import { getTileSignedUrls } from '@/lib/services/tile-service'
@@ -182,83 +182,42 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
 
   return (
     <>
-      {/* Inline board header - renders immediately */}
-      <div className="board-header flex items-center justify-between gap-2 max-md:-mx-1 max-md:-mt-3 py-1.5">
-            <Link href="/dashboard" aria-label="Back to boards" className="mobile-toolbar shrink-0 md:hidden grid place-items-center size-11 text-zinc-900">
-              <svg width="12" height="20" viewBox="0 0 12 20" fill="none" aria-hidden="true">
-                <path d="M10 2L2 10l8 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </Link>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap md:flex-nowrap items-center gap-x-2 md:gap-3">
-                <h1 className="max-md:w-full text-lg leading-6 md:text-2xl tracking-tight font-semibold truncate">
-                  {board.name}
-                </h1>
-                {!isPersonal && <span className="text-xs text-stone-600 capitalize shrink-0">
-                  {board.visibility === 'link_shared' ? 'Link only' : board.visibility}
-                </span>}
-                <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
-              </div>
-              {board.description && (
-                <p className="mt-1 break-words text-sm text-stone-600">{board.description}</p>
-              )}
-            </div>
-            {board.isOwner && (
-              <div className="mobile-toolbar flex items-center gap-2 shrink-0">
-                <CreateTileButton preselectedBoardId={board.id} />
-                <BoardMenu
-                  boardId={board.id}
-                  boardName={board.name}
-                  initialName={board.name}
-                  initialDescription={board.description}
-                  initialVisibility={board.visibility as 'private' | 'public' | 'link_shared'}
-                />
-              </div>
-            )}
-            {!isPersonal && board.visibility === 'public' && (
-              <Suspense fallback={null}>
-                <PublicBoardOwnerControlsAsync
-                  boardId={board.id}
-                  ownerId={board.owner_id}
-                  boardName={board.name}
-                  boardDescription={board.description}
-                />
-              </Suspense>
-            )}
-          </div>
-          
-          {/* Tiles stream in via Suspense - header shows immediately */}
-          <Suspense fallback={<GallerySkeleton />}>
-            <BoardTilesAsync
+      <BoardHeader board={board} visibility={isPersonal ? undefined : board.visibility}>
+        {board.isOwner && (
+          <div className="mobile-toolbar flex items-center gap-2 shrink-0">
+            <CreateTileButton preselectedBoardId={board.id} />
+            <BoardMenu
+              boardId={board.id}
               boardName={board.name}
-              boardTiles={board.board_tiles}
+              initialName={board.name}
+              initialDescription={board.description}
+              initialVisibility={board.visibility as 'private' | 'public' | 'link_shared'}
+            />
+          </div>
+        )}
+        {!isPersonal && board.visibility === 'public' && (
+          <Suspense fallback={null}>
+            <PublicBoardOwnerControlsAsync
               boardId={board.id}
               ownerId={board.owner_id}
-              knownIsOwner={board.isOwner}
+              boardName={board.name}
+              boardDescription={board.description}
             />
           </Suspense>
+        )}
+      </BoardHeader>
 
-        {/* Pagination */}
-        <div className="mt-10 flex justify-center gap-3">
-          {cursor && (
-            <Link
-              href={`/boards/${board.id}`}
-              className="inline-flex items-center px-4 py-2 text-sm font-medium text-[--color-text-secondary] bg-[--color-bg-card] border border-[--color-border] rounded-md hover:border-[--color-border-hover] hover:text-[--color-text-primary] transition-colors"
-              data-testid="pagination-first-btn"
-            >
-              ← First
-            </Link>
-          )}
-          {board.nextCursor && (
-            <Link
-              href={`/boards/${board.id}?cursor=${encodeURIComponent(board.nextCursor)}`}
-              className="inline-flex items-center px-4 py-2 text-sm font-medium text-[--color-text-secondary] bg-[--color-bg-card] border border-[--color-border] rounded-md hover:border-[--color-border-hover] hover:text-[--color-text-primary] transition-colors"
-              data-testid="pagination-next-btn"
-            >
-              Next →
-            </Link>
-          )}
-      </div>
+      <Suspense fallback={<GallerySkeleton />}>
+        <BoardTilesAsync
+          boardName={board.name}
+          boardTiles={board.board_tiles}
+          boardId={board.id}
+          ownerId={board.owner_id}
+          knownIsOwner={board.isOwner}
+        />
+      </Suspense>
+
+      <BoardPagination path={`/boards/${board.id}`} cursor={cursor} nextCursor={board.nextCursor} />
     </>
   )
 }
