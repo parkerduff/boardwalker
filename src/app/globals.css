@@ -478,7 +478,10 @@ dialog.photo-actions .tile-actions {
   .viewer-count span { height: 1em; width: 1px; background: #717177; transform: rotate(18deg); }
   .viewer-slide { flex-direction: column; padding-inline: 4px; }
   .viewer-count { z-index: 1; background: #090909; width: 100%; justify-content: center; }
-  .viewer-image { height: auto; }
+  .viewer-image {
+    height: auto;
+    max-width: calc(100% - 2 * var(--viewer-inset));
+  }
   .viewer-caption {
     /* Keep the slide's centered layout tied to the two-line preview. */
     display: flex;
@@ -620,7 +623,12 @@ dialog.photo-actions .tile-actions {
     bottom: auto;
     max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom));
   }
-  .viewer-details { z-index: 3; }
+  .viewer-content .viewer-details {
+    z-index: 3;
+    margin-top: 52px;
+    max-height: calc(100% - 52px);
+    max-width: calc(100% - 2 * var(--viewer-inset));
+  }
 }
 
 /* Use the space beside tall photos for controls and text, freeing the
