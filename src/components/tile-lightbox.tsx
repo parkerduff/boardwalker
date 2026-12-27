@@ -118,7 +118,18 @@ export function TileLightbox({
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
   const current = tiles[currentIndex]
   const [titles, setTitles] = useState<Record<string, string | null>>({})
-  const tile = current.id in titles ? { ...current, title: titles[current.id] } : current
+  const [captions, setCaptions] = useState<Record<string, string | null>>({})
+  const tile = {
+    ...current,
+    title: current.id in titles ? titles[current.id] : current.title,
+    caption: current.id in captions ? captions[current.id] : current.caption,
+  }
+
+  function caption(item: Tile) {
+    const text = (item.id in captions ? captions[item.id] : item.caption)?.trim()
+      || (item.id in titles ? titles[item.id] : item.title)
+    return text && <span className="viewer-caption hidden">{text}</span>
+  }
   const [showDetails, setShowDetails] = useState(false)
   const done = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -178,8 +189,9 @@ export function TileLightbox({
     const photo = albums[other.id]?.[next.photo ?? positions[other.id] ?? 0]
     const src = photo?.displayUrl || photo?.thumbnailUrl || other.displayUrl || other.thumbnailUrl
     return (
-      <div data-slide={edge} aria-hidden="true" className="absolute inset-0" style={{ transform }}>
+      <div data-slide={edge} aria-hidden="true" className="viewer-slide absolute inset-0" style={{ transform }}>
         {src && <img src={src} fetchPriority="low" alt="" className="size-full object-contain" />}
+        {caption(other)}
       </div>
     )
   }
@@ -295,7 +307,10 @@ export function TileLightbox({
           <div
             {...handlers}
             className="viewer-stage touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden">
-            <div ref={strip} className="relative size-full flex items-center justify-center">
+            <div className="viewer-count hidden" aria-hidden="true">
+              {currentIndex + 1}<span />{tiles.length}
+            </div>
+            <div ref={strip} className="viewer-slide relative size-full flex items-center justify-center">
               {neighbor('up', 'ArrowUp', 'translateY(-100%)')}
               {neighbor('down', 'ArrowDown', 'translateY(100%)')}
               {neighbor('left', 'ArrowLeft', 'translateX(-100%)')}
@@ -312,8 +327,8 @@ export function TileLightbox({
                   <span className="text-[--color-text-faint]">No image</span>
                 </div>
               )}
+              {caption(tile)}
             </div>
-
           </div>
 
           <footer className="viewer-tools relative text-white text-sm tabular-nums">
@@ -357,10 +372,10 @@ export function TileLightbox({
                 {arrow('ArrowUp', 'Previous tile', 'lightbox-prev-btn', -90)}
                 {arrow('ArrowDown', 'Next tile', 'lightbox-next-btn', 90)}
               </div>
-              <button ref={done} onClick={onClose} className="viewer-control viewer-done h-11 px-4 font-semibold" data-testid="lightbox-close-btn">
+              <button ref={done} aria-label="Close" onClick={onClose} className="viewer-control viewer-done h-11 px-4 font-semibold" data-testid="lightbox-close-btn">
                 <span>Close</span>
                 <svg className="hidden" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none">
-                  <path strokeLinecap="round" strokeWidth="2" d="M5 5l14 14M19 5 5 19" />
+                  <path strokeLinecap="round" strokeWidth="1.5" d="M5 5l14 14M19 5 5 19" />
                 </svg>
               </button>
             </div>
@@ -406,6 +421,7 @@ export function TileLightbox({
                 <InlineEditable
                   tileId={tile.id}
                   field="caption"
+                  onSave={caption => setCaptions(previous => ({ ...previous, [tile.id]: caption }))}
                   value={tile.caption}
                   placeholder="Add a caption..."
                   multiline
