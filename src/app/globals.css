@@ -139,3 +139,15 @@ select:focus-visible {
     border-color: var(--color-accent);
   }
 }
+
+@media (width < 48rem) {
+  .mobile-search-bar {
+    position: fixed;
+    inset-inline: 1rem;
+    bottom: calc(max(var(--keyboard, 0px), env(safe-area-inset-bottom)) + .75rem);
+    z-index: 40;
+    background: white;
+    border-radius: 2rem;
+    box-shadow: 0 3px 22px #0002;
+  }
+}

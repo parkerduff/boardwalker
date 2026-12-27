@@ -42,7 +42,13 @@ type SelectableItem =
 const DEBOUNCE_MS = 300
 const MIN_QUERY_LENGTH = 3
 
-export function GlobalSearch() {
+interface GlobalSearchProps {
+  inputRef: React.RefObject<HTMLInputElement | null>
+  onOpen: () => void
+  onClose: () => void
+}
+
+export function GlobalSearch({ inputRef, onOpen, onClose }: GlobalSearchProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -55,15 +61,14 @@ export function GlobalSearch() {
   const [isLoading, setIsLoading] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+
 
   // Sync input with URL when navigating to /search
   useEffect(() => {
     setQuery(urlQuery)
-    if (pathname === '/search' && !urlQuery && window.matchMedia('(width < 48rem)').matches) {
-      inputRef.current?.focus()
-    }
-  }, [pathname, urlQuery])
+    setIsOpen(false)
+    onClose()
+  }, [pathname, urlQuery, onClose])
 
   // Debounced search
   useEffect(() => {
@@ -134,33 +139,31 @@ export function GlobalSearch() {
     const onClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false)
+        onClose()
       }
     }
     document.addEventListener('mousedown', onClick)
     return () => document.removeEventListener('mousedown', onClick)
-  }, [])
+  }, [onClose])
 
   // Global keyboard shortcuts: Cmd+K to focus
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
-        if (pathname !== '/search' && window.matchMedia('(width < 48rem)').matches) {
-          router.push('/search')
-          return
-        }
-        inputRef.current?.focus()
+        onOpen()
         setIsOpen(true)
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [pathname, router])
+  }, [onOpen])
 
   const handleSelect = useCallback(() => {
     setIsOpen(false)
     setQuery('')
-  }, [])
+    onClose()
+  }, [onClose])
 
   // Input-level keyboard handling: arrow keys, enter, escape
   const handleInputKeyDown = useCallback(
@@ -168,6 +171,7 @@ export function GlobalSearch() {
       if (e.key === 'Escape') {
         setIsOpen(false)
         inputRef.current?.blur()
+        onClose()
         return
       }
 
@@ -177,6 +181,7 @@ export function GlobalSearch() {
           e.preventDefault()
           router.push(`/search?q=${encodeURIComponent(query.trim())}`)
           setIsOpen(false)
+          onClose()
         }
         return
       }
@@ -196,7 +201,7 @@ export function GlobalSearch() {
         }
       }
     },
-    [isOpen, selectableItems, selectedIndex, query, router, handleSelect]
+    [isOpen, selectableItems, selectedIndex, query, router, handleSelect, inputRef, onClose]
   )
 
   const trimmedLength = query.trim().length
@@ -212,8 +217,16 @@ export function GlobalSearch() {
   const indexOfViewAll = () => selectableItems.findIndex((it) => it.type === 'view-all')
 
   return (
-    <div ref={containerRef} data-search-page={pathname === '/search' || undefined} className="relative w-full max-w-xl">
-      <div className="relative group">
+    <div ref={containerRef} className="relative w-full max-w-xl flex items-center">
+      <button
+        type="button"
+        aria-label="Close search"
+        className="md:hidden order-last size-11 shrink-0 grid place-items-center"
+        onClick={handleSelect}
+      >
+        <ClearIcon className="size-5" />
+      </button>
+      <div className="relative group flex-1 min-w-0">
         <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
         <input
           ref={inputRef}
@@ -225,7 +238,9 @@ export function GlobalSearch() {
           }}
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleInputKeyDown}
-          placeholder="Search boards and tiles..."
+          enterKeyHint="search"
+          aria-label="Search boards and tiles"
+          placeholder="Search boards and tiles"
           className="w-full h-10 pl-10 pr-12 sm:pr-28 text-sm bg-gray-100 md:bg-white border border-transparent md:border-gray-200 rounded-2xl md:rounded-full md:shadow-sm hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 transition-all placeholder:text-gray-400"
           data-testid="global-search-input"
           role="combobox"
@@ -266,12 +281,12 @@ export function GlobalSearch() {
         <div
           id="global-search-listbox"
           role="listbox"
-          className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[calc(100dvh-10rem-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
+          className="absolute bottom-full md:bottom-auto md:top-full left-0 right-0 mb-4 md:mb-0 md:mt-2 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[calc(var(--available,100dvh)-6rem-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
           data-testid="global-search-dropdown"
         >
           {/* Quick preview indicator */}
           {hasResults && (
-            <div className="px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-gray-400 bg-gray-50 border-b border-gray-100">
+            <div className="hidden md:block px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-gray-400 bg-gray-50 border-b border-gray-100">
               Quick preview · Press ↵ Enter for full search
             </div>
           )}
