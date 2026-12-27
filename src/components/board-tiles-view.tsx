@@ -63,16 +63,6 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
     window.history.pushState({ fromGrid: true }, '', url)
   }, [])
 
-  if (tiles.length === 0) {
-    return (
-      <div className="text-center py-16">
-        <p className="text-sm text-[--color-text-muted]">
-          This board has no tiles yet.{isOwner && ' Select "Add" to get started.'}
-        </p>
-      </div>
-    )
-  }
-
   return (
     <>
       <LayoutSwipe
@@ -100,7 +90,11 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
           </div>
         )}
       >
-        {mode => mode === 'grid' ? (
+        {mode => tiles.length === 0 ? (
+          <p className="py-16 text-center text-sm text-[--color-text-muted]">
+            This board has no tiles yet.{isOwner && ' Select "Add" to get started.'}
+          </p>
+        ) : mode === 'grid' ? (
           <ul aria-label="Board tiles" className="grid grid-cols-3 lg:grid-cols-4 max-md:-mx-4 gap-0.5 md:gap-1.5">
             {tiles.map((tile, index) => (
               <li key={tile.id} className="group relative aspect-square min-w-0">

@@ -17,6 +17,8 @@ const duration = 210
 // transform so the seam stays under the finger even when their heights differ.
 export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipeProps) {
   const start = useRef<React.Touch | null>(null)
+  const sample = useRef({ x: 0, time: 0, velocity: 0 })
+  const track = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const [paging, setPaging] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -41,6 +43,7 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
       if (start.current) settle(layout)
       return
     }
+    sample.current = { x: touch.clientX, time: event.timeStamp, velocity: 0 }
     // Leave screen edges to browser history navigation.
     start.current = touch.clientX > 24 && touch.clientX < window.innerWidth - 24 ? touch : null
   }
@@ -59,9 +62,15 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
       }
       window.clearTimeout(timer.current)
       element.dataset.dragging = 'true'
-      setPaging(window.matchMedia("(width < 48rem)").matches)
+      setPaging(window.matchMedia('(width < 48rem)').matches)
     }
-    const offset = (layout === 'grid' ? 0 : 1) - dx / element.clientWidth
+    const x = event.touches[0].clientX
+    const elapsed = event.timeStamp - sample.current.time
+    if (elapsed > 0) {
+      sample.current = { x, time: event.timeStamp, velocity: (x - sample.current.x) / elapsed }
+    }
+    const width = track.current?.clientWidth || element.clientWidth
+    const offset = (layout === 'grid' ? 0 : 1) - dx / width
     element.style.setProperty('--drag', String(Math.min(1, Math.max(0, offset))))
   }
 
@@ -72,7 +81,13 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
     const end = event.changedTouches[0]
     const dx = end.clientX - origin.clientX
     const dy = end.clientY - origin.clientY
-    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) {
+    // A held drag settles on the nearest page. Only a recent flick can
+    // advance early, and reversing the flick can cancel a long drag.
+    const width = track.current?.clientWidth || event.currentTarget.clientWidth
+    const velocity = event.timeStamp - sample.current.time < 80 ? sample.current.velocity : 0
+    const flick = Math.abs(velocity) > 0.5
+    const advance = flick ? dx * velocity > 0 : Math.abs(dx) >= width / 2
+    if (!advance || Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(dy) * 1.5) {
       if (event.currentTarget.dataset.dragging) settle(layout)
       return
     }
@@ -93,7 +108,7 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
     >
       {tabs(settle)}
       <div className="max-md:-mx-4 max-md:overflow-clip">
-        <div className="layout-track grid grid-cols-1 items-start">
+        <div ref={track} className="layout-track grid grid-cols-1 items-start">
           {(['grid', 'masonry'] as const).map(mode => (
             <div
               key={mode}
