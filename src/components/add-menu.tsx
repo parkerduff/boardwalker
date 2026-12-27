@@ -41,7 +41,7 @@ export function AddMenu({ boards }: AddMenuProps) {
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="text-sm font-medium text-teal-600 hover:text-teal-700 transition-colors flex items-center gap-1"
+          className="text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 px-4 h-9 rounded-lg transition-colors flex items-center gap-1"
           data-testid="add-menu-button"
         >
           + Add

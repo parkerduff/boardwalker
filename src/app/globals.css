@@ -2,13 +2,12 @@
 
 /* 
  * Boardwalker Design System
- * Clean, professional aesthetic inspired by Shopify admin
- * Pinterest functionality with minimal visual clutter
+
  */
 
 @theme {
   /* Colors - Neutral palette with subtle teal accent */
-  --color-bg: #FAFAFA;
+  --color-bg: #FAF9F6;
   --color-bg-card: #FFFFFF;
   --color-border: #E5E5E5;
   --color-border-hover: #D4D4D4;

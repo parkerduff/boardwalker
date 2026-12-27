@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { AddMenu } from './add-menu'
 import Link from 'next/link'
 import { CreateTileWizard } from './create-tile-wizard'
 
@@ -10,7 +11,7 @@ interface Board {
   description: string | null
   visibility: string
   _count: { board_tiles: number }
-  previewUrls?: string[]
+  coverUrl?: string
   created_at?: string
   updated_at?: string
 }
@@ -164,48 +165,6 @@ function SortDropdown({
   )
 }
 
-function BoardPreview({ urls, tileCount, onAddClick }: { urls: string[]; tileCount: number; onAddClick: () => void }) {
-  if (urls.length === 0) {
-    return (
-      <button
-        onClick={(e) => {
-          e.preventDefault()
-          onAddClick()
-        }}
-        className="w-16 h-16 rounded bg-gray-50 border border-dashed border-gray-200 flex items-center justify-center shrink-0 hover:border-gray-300 hover:bg-gray-100 transition-colors"
-        aria-label="Add tiles to board"
-      >
-        <span className="text-gray-400 text-xl">+</span>
-      </button>
-    )
-  }
-
-  if (tileCount <= 3 || urls.length === 1) {
-    return (
-      <img
-        src={urls[0]}
-        alt=""
-        className="w-16 h-16 rounded object-cover shrink-0"
-        loading="lazy"
-      />
-    )
-  }
-
-  // 2x2 grid for 4+ tiles
-  const gridUrls = urls.slice(0, 4)
-  return (
-    <div className="w-16 h-16 grid grid-cols-2 grid-rows-2 gap-0.5 rounded overflow-hidden shrink-0">
-      {gridUrls.map((url, i) => (
-        <img key={i} src={url} alt="" className="w-full h-full object-cover" loading="lazy" />
-      ))}
-      {gridUrls.length < 4 &&
-        Array.from({ length: 4 - gridUrls.length }).map((_, i) => (
-          <div key={`empty-${i}`} className="bg-gray-100" />
-        ))}
-    </div>
-  )
-}
-
 interface BoardsGridProps {
   boards: Board[]
   initialLimit?: number
@@ -259,14 +218,6 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
   // Convert boards to format expected by CreateTileWizard
   const wizardBoards = boards.map(b => ({ id: b.id, name: b.name }))
 
-  if (boards.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed border-gray-200 p-10 text-center">
-        <p className="text-sm text-gray-400">No boards yet. Create your first board to get started.</p>
-      </div>
-    )
-  }
-
   const filterOptions: { value: VisibilityFilter; label: string }[] = [
     { value: 'all', label: 'All' },
     { value: 'private', label: 'Private' },
@@ -283,24 +234,28 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
 
   return (
     <>
-      {/* Filter and Sort Controls */}
-      {showFilters && (
-        <div className="flex items-center gap-2 mb-4 justify-end">
-          {/* Filter Dropdown */}
-          <FilterDropdown
-            value={visibilityFilter}
-            onChange={setVisibilityFilter}
-            options={filterOptions}
-            counts={counts}
-          />
+      <div className="flex flex-wrap items-center gap-2 mb-6">
+        <h1 className="mr-auto text-3xl font-semibold tracking-tight">Your boards</h1>
+        {showFilters && boards.length > 0 && (
+          <>
+            <FilterDropdown
+              value={visibilityFilter}
+              onChange={setVisibilityFilter}
+              options={filterOptions}
+              counts={counts}
+            />
 
-          {/* Sort Dropdown */}
-          <SortDropdown
-            value={sortBy}
-            onChange={setSortBy}
-            options={sortOptions}
-          />
-        </div>
+            <SortDropdown
+              value={sortBy}
+              onChange={setSortBy}
+              options={sortOptions}
+            />
+          </>
+        )}
+        <AddMenu boards={wizardBoards} />
+      </div>
+      {boards.length === 0 && (
+        <p className="py-12 text-center text-stone-600">Use Add to create your first board.</p>
       )}
 
       {/* Empty state for filtered results */}
@@ -310,38 +265,50 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
         {visibleBoards.map((board) => (
-          <Link
-            key={board.id}
-            href={`/boards/${board.id}`}
-            className="group rounded-lg border border-gray-200 bg-white p-3 hover:border-gray-300 hover:shadow-sm transition-all h-[88px] flex gap-3"
-            data-testid={`board-card-${board.id}`}
-          >
-            <BoardPreview urls={board.previewUrls || []} tileCount={board._count.board_tiles} onAddClick={() => setAddToBoardId(board.id)} />
-            <div className="flex flex-col min-w-0 flex-1">
-              <h3 className="font-medium text-gray-900 truncate group-hover:text-teal-600 transition-colors">
-                {board.name}
-              </h3>
-              <div className="flex items-center gap-2 mt-1 text-xs text-gray-400">
-                <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
-                  {board.visibility}
-                </span>
-                <span>{board._count.board_tiles} tiles</span>
+          <article key={board.id} className="relative min-w-0">
+            <Link
+              href={`/boards/${board.id}`}
+              className="group block"
+              data-testid={`board-card-${board.id}`}
+            >
+              <div className="aspect-[3/2] overflow-hidden rounded-xl bg-stone-200/60">
+                {board.coverUrl && (
+                  <img
+                    src={board.coverUrl}
+                    alt=""
+                    className="size-full object-cover motion-safe:transition-transform duration-300 group-hover:scale-[1.025]"
+                    loading="lazy"
+                  />
+                )}
               </div>
-              {board.description && (
-                <p 
-                  className="text-xs text-gray-500 mt-1 line-clamp-1"
-                  title={board.description}
+              <div className="flex items-baseline justify-between mt-3 gap-2">
+                <h2 className="font-semibold truncate group-hover:text-teal-700">{board.name}</h2>
+                <span className="text-sm text-stone-600 shrink-0">
+                  {board._count.board_tiles} {board._count.board_tiles === 1 ? 'tile' : 'tiles'}
+                </span>
+              </div>
+              <p className="text-sm text-stone-500 truncate mt-0.5">
+                <span className="capitalize">{board.visibility === 'link_shared' ? 'Shared' : board.visibility}</span>
+                {board.description && ` · ${board.description}`}
+              </p>
+            </Link>
+            {!board.coverUrl && (
+              <div className="absolute top-0 w-full aspect-[3/2] grid place-items-center pointer-events-none">
+                <button
+                  className="pointer-events-auto text-sm font-medium rounded-full bg-white px-4 py-2 hover:text-teal-700"
+                  onClick={() => setAddToBoardId(board.id)}
+                  aria-label={`Add tiles to ${board.name}`}
                 >
-                  {board.description}
-                </p>
-              )}
-            </div>
-          </Link>
+                  + Add tiles
+                </button>
+              </div>
+            )}
+          </article>
         ))}
       </div>
-      
+
       {hasMore && !showAll && (
         <button
           onClick={() => setShowAll(true)}

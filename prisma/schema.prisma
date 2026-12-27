@@ -140,6 +140,7 @@ model BoardShareLink {
 }
 
 model BoardTile {
+  is_cover   Boolean  @default(false)
   board_id   String   @db.Uuid
   tile_id    String   @db.Uuid
   created_at DateTime @default(now())

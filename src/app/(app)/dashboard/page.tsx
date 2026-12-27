@@ -13,7 +13,7 @@ import Link from 'next/link'
 import { db } from '@/lib/db/client'
 import { getTileSignedUrls } from '@/lib/services/tile-service'
 import { BoardsGrid } from '@/components/boards-grid'
-import { AddMenu } from '@/components/add-menu'
+import { BoardsSectionSkeleton } from './loading'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +35,7 @@ export default async function DashboardPage() {
 
       <section>
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-base font-medium text-[--color-text-primary]">Recent Tiles</h2>
+          <h2 className="text-xl tracking-tight font-semibold">Recent tiles</h2>
         </div>
         <Suspense fallback={<RecentTilesSkeleton />}>
           <RecentTilesAsync userId={user.id} />
@@ -67,10 +67,10 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
       },
       board_tiles: {
         where: { tile: { deleted_at: null } },
-        orderBy: { created_at: 'asc' },
-        take: 4,
+        orderBy: [{ is_cover: 'desc' }, { created_at: 'asc' }, { tile_id: 'asc' }],
+        take: 1,
         include: {
-          tile: true,
+          tile: { include: { cover_media: { include: { asset: true } } } },
         },
       },
     },
@@ -79,12 +79,8 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
   // Resolve preview URLs - fully parallel
   const boardsWithPreviews = await Promise.all(
     boards.map(async (board) => {
-      const urlsResults = await Promise.all(
-        board.board_tiles.slice(0, 4).map((bt) => getTileSignedUrls(bt.tile))
-      )
-      const previewUrls = urlsResults
-        .map((urls) => urls?.thumbnail)
-        .filter((u): u is string => Boolean(u))
+      const cover = board.board_tiles[0]?.tile
+      const urls = cover && await getTileSignedUrls(cover)
 
       return {
         id: board.id,
@@ -92,46 +88,14 @@ async function BoardsSectionAsync({ userId }: { userId: string }) {
         description: board.description,
         visibility: board.visibility,
         _count: board._count,
-        previewUrls,
+        coverUrl: urls?.thumbnail,
         created_at: board.created_at.toISOString(),
         updated_at: board.updated_at.toISOString(),
       }
     })
   )
 
-  return (
-    <>
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-gray-900">Your Boards</h2>
-        <AddMenu boards={boardsWithPreviews.map((b) => ({ id: b.id, name: b.name }))} />
-      </div>
-      <BoardsGrid boards={boardsWithPreviews} />
-    </>
-  )
-}
-
-function BoardsSectionSkeleton() {
-  return (
-    <>
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-gray-900">Your Boards</h2>
-        <div className="h-9 w-20 rounded-md bg-gray-100 animate-pulse" />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="rounded-lg bg-white border border-gray-200 p-4 space-y-2">
-            <div className="h-5 bg-gray-200 rounded w-3/4" />
-            <div className="grid grid-cols-2 gap-1">
-              {Array.from({ length: 4 }).map((_, j) => (
-                <div key={j} className="aspect-square bg-gray-100 rounded" />
-              ))}
-            </div>
-            <div className="h-3 bg-gray-100 rounded w-12" />
-          </div>
-        ))}
-      </div>
-    </>
-  )
+  return <BoardsGrid boards={boardsWithPreviews} />
 }
 
 // -----------------------------------------------------------------------------
@@ -146,6 +110,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     },
     orderBy: { created_at: 'desc' },
     take: 8,
+    include: { cover_media: { include: { asset: true } } },
   })
 
   const tilesWithUrls = (
@@ -172,14 +137,14 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
         <Link
           key={tile.id}
           href={`/tiles/${tile.id}`}
-          className="group rounded-lg border border-[--color-border] bg-[--color-bg-card] overflow-hidden hover:border-[--color-border-hover] hover:shadow-[--shadow-hover] transition-all"
+          className="group min-w-0"
           data-testid={`tile-card-${tile.id}`}
         >
           {tile.thumbnailUrl ? (
             <img
               src={tile.thumbnailUrl}
               alt={tile.title || ''}
-              className="w-full aspect-square object-cover"
+              className="w-full aspect-square rounded-sm object-cover"
               loading="lazy"
             />
           ) : (
@@ -188,7 +153,7 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
             </div>
           )}
           {tile.title && (
-            <div className="p-3">
+            <div className="pt-2">
               <p className="text-sm text-[--color-text-primary] truncate">{tile.title}</p>
             </div>
           )}

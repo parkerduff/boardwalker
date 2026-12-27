@@ -3,12 +3,12 @@
 /**
  * Tile Lightbox Component
  * 
- * Pinterest-style overlay for viewing tiles without leaving the board.
+ * Image viewer for viewing tiles without leaving the board.
  * Supports keyboard navigation (left/right arrows, Escape to close).
  */
 
-import { useEffect, useCallback, useState, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
+import { BoardCoverButton } from './board-cover-button'
 import { TileMenu } from './tile-menu'
 import { TileViewerMenu } from './tile-viewer-menu'
 import { InlineEditable } from './inline-editable'
@@ -28,6 +28,7 @@ interface Tile {
   id: string
   title: string | null
   caption: string | null
+  sourceUrl: string | null
   notes?: string | null
   thumbnailUrl: string | null
   displayUrl?: string | null
@@ -50,7 +51,14 @@ interface TileLightboxProps {
   basePath?: string
 }
 
-function LightboxImage({ src, alt }: { src: string; alt: string }) {
+interface LightboxImageProps {
+  src: string
+  alt: string
+  preview: string | null
+  neighbors: (string | null | undefined)[]
+}
+
+function LightboxImage({ src, alt, preview, neighbors }: LightboxImageProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
 
   // Cached images can finish before React attaches the load handler.
@@ -60,13 +68,27 @@ function LightboxImage({ src, alt }: { src: string; alt: string }) {
     }
   }, [])
 
+  const [previous, next] = neighbors
+  useEffect(() => {
+    if (status !== 'loaded') return
+    for (const url of [previous, next]) {
+      if (!url || url === src) continue
+      const image = new Image()
+      image.fetchPriority = 'low'
+      image.src = url
+    }
+  }, [status, previous, next, src])
+
   if (status === 'error') {
     return <span className="text-sm text-white">Image unavailable</span>
   }
 
   return (
     <>
-      {status === 'loading' && (
+      {status === 'loading' && preview && preview !== src && (
+        <img src={preview} alt="" className="absolute inset-0 size-full object-contain" />
+      )}
+      {status === 'loading' && (!preview || preview === src) && (
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
         </div>
@@ -75,11 +97,42 @@ function LightboxImage({ src, alt }: { src: string; alt: string }) {
         ref={checkImage}
         src={src}
         alt={alt}
-        className={`max-w-full max-h-[70vh] md:max-h-[80vh] object-contain transition-opacity ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+        className={`relative size-full object-contain motion-safe:transition-opacity ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
         onLoad={() => setStatus('loaded')}
         onError={() => setStatus('error')}
       />
     </>
+  )
+}
+
+function getSource(value: string | null) {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) ? url : null
+  } catch {
+    return null
+  }
+}
+
+function animateFromGrid(stage: HTMLElement, tileId: string, closing = false) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const card = document.querySelector(`[data-tile-id="${CSS.escape(tileId)}"]`)
+  if (!card) return
+  const from = card.getBoundingClientRect()
+  if (from.bottom <= 0 || from.top >= window.innerHeight) return
+  const to = stage.getBoundingClientRect()
+  const x = from.left + from.width / 2 - to.left - to.width / 2
+  const y = from.top + from.height / 2 - to.top - to.height / 2
+  const scale = Math.min(from.width / to.width, from.height / to.height)
+  return stage.animate(
+    [{ transform: `translate(${x}px, ${y}px) scale(${scale})` }, { transform: 'none' }],
+    {
+      duration: closing ? 140 : 190,
+      easing: closing ? 'ease-in' : 'ease-out',
+      direction: closing ? 'reverse' : 'normal',
+      fill: closing ? 'forwards' : 'none',
+    }
   )
 }
 
@@ -88,14 +141,32 @@ export function TileLightbox({
   currentIndex,
   boardId,
   isOwner,
-  onClose,
+  onClose: dismiss,
   onNavigate,
   basePath,
 }: TileLightboxProps) {
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const router = useRouter()
   const tile = tiles[currentIndex]
+  const [showDetails, setShowDetails] = useState(false)
+  const stage = useRef<HTMLDivElement>(null)
+  const openingTile = useRef(tile.id)
+  const closing = useRef(false)
+  const source = getSource(tile.sourceUrl)
+
+  useLayoutEffect(() => {
+    if (stage.current) animateFromGrid(stage.current, openingTile.current)
+  }, [])
+
+  const onClose = useCallback(() => {
+    if (closing.current) return
+    closing.current = true
+    const animation = stage.current && animateFromGrid(stage.current, tile.id, true)
+    if (animation) {
+      animation.onfinish = dismiss
+    } else {
+      dismiss()
+    }
+  }, [dismiss, tile.id])
 
   // Carousel state for multi-media tiles. Lazy-loaded when the lightbox
   // is opened on a tile whose mediaCount > 1.
@@ -132,6 +203,7 @@ export function TileLightbox({
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (e.key === 'Escape') {
         onClose()
       } else if (e.key === 'ArrowLeft') {
@@ -206,13 +278,6 @@ export function TileLightbox({
     return () => controller.abort()
   }, [tile.id, tile.mediaCount, effectiveBasePath])
 
-  // Update URL without navigation, preserving other params (like cursor)
-  useEffect(() => {
-    const url = new URL(window.location.href)
-    url.searchParams.set('tile', tile.id)
-    window.history.replaceState({}, '', url.pathname + url.search)
-  }, [tile.id])
-
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
       onClose()
@@ -230,7 +295,7 @@ export function TileLightbox({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center"
+      className="fixed inset-0 z-50 bg-stone-950/95 flex items-center justify-center"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
@@ -282,11 +347,11 @@ export function TileLightbox({
 
       {/* Content */}
       <div
-        className="relative max-w-5xl max-h-[95vh] md:max-h-[90vh] mx-2 md:mx-4 flex flex-col md:flex-row bg-[--color-bg-card] rounded-lg overflow-hidden shadow-2xl"
+        className="relative w-full md:w-[calc(100%-10rem)] h-[82dvh] max-w-[1600px] flex flex-col md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Image */}
-        <div className="relative flex-1 min-w-0 bg-black flex items-center justify-center">
+        <div ref={stage} className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
           {/* Mobile top bar - on image */}
           <div className="absolute top-3 left-3 right-3 z-10 flex items-center md:hidden pointer-events-none">
             <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full pointer-events-auto">
@@ -304,7 +369,13 @@ export function TileLightbox({
             </button>
           </div>
           {imageUrl ? (
-            <LightboxImage key={imageUrl} src={imageUrl} alt={tile.title || ''} />
+            <LightboxImage
+              key={imageUrl}
+              src={imageUrl}
+              alt={tile.title || ''}
+              preview={activeMedia?.thumbnailUrl ?? tile.thumbnailUrl}
+              neighbors={[tiles[currentIndex - 1]?.displayUrl, tiles[currentIndex + 1]?.displayUrl]}
+            />
           ) : (
             <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
               <span className="text-[--color-text-faint]">No image</span>
@@ -353,8 +424,29 @@ export function TileLightbox({
           </div>
         </div>
 
-        {/* Info panel */}
-        <div className="w-full md:w-80 p-6 border-t md:border-t-0 md:border-l border-[--color-border] bg-white flex flex-col overflow-y-auto">
+        <div className="absolute top-full left-0 right-0 flex items-center justify-center gap-4 px-3 h-[9dvh] text-white">
+          {tile.title && <h2 className="truncate font-medium">{tile.title}</h2>}
+          {source && (
+            <a className="truncate text-sm text-stone-300 hover:underline" href={source.href} target="_blank" rel="noreferrer">
+              {source.hostname} ↗
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDetails(!showDetails)}
+            aria-expanded={showDetails}
+            aria-controls="tile-details"
+            className="shrink-0 rounded-full px-4 py-2 bg-white/10 hover:bg-white/20 text-sm"
+          >
+            {showDetails ? 'Hide details' : 'Details'}
+          </button>
+        </div>
+
+        <div
+          id="tile-details"
+          key={tile.id}
+          className={`${showDetails ? 'flex' : 'hidden'} w-full max-h-[45dvh] md:max-h-full md:w-80 md:ml-5 p-6 rounded-xl bg-bg flex-col overflow-y-auto`}
+        >
           {/* Header with menu */}
           <div className="flex items-start gap-2 mb-4">
             <div className="flex-1 min-w-0">
@@ -416,6 +508,7 @@ export function TileLightbox({
           )}
 
           <div className="mt-auto" />
+          {isOwner && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
 
           {/* View full page link - only show for owners (shared board visitors can't access tile pages) */}
           {isOwner && (

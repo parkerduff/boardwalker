@@ -7,111 +7,45 @@
  * On small screens, expands as an overlay with backdrop.
  */
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
+const navItems = [
+  { href: '/dashboard', label: 'Boards', icon: BoardsIcon },
+  { href: '/trash', label: 'Trash', icon: TrashIcon },
+  { href: '/settings', label: 'Settings', icon: SettingsIcon },
+]
+
 export function Sidebar() {
-  const [isExpanded, setIsExpanded] = useState(false)
   const pathname = usePathname()
 
-  const navItems = [
-    { href: '/dashboard', label: 'Boards', icon: BoardsIcon },
-    { 
-      href: '/settings', 
-      label: 'Settings', 
-      icon: SettingsIcon,
-      subItems: [
-        { href: '/trash', label: 'Trash', icon: TrashIcon },
-      ]
-    },
-  ]
-
   return (
-    <>
-      {/* Backdrop for mobile when expanded */}
-      <div 
-        className={`fixed inset-0 bg-black/20 z-30 md:hidden transition-opacity duration-300 ease-out ${
-          isExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-        onClick={() => setIsExpanded(false)}
-      />
-      
-      <aside
-        className={`fixed left-0 top-0 h-full bg-white border-r border-gray-200 z-40 transition-[width] duration-300 ease-out overflow-hidden ${
-          isExpanded ? 'w-48' : 'w-14'
-        }`}
-        onMouseEnter={() => setIsExpanded(true)}
-        onMouseLeave={() => setIsExpanded(false)}
-      >
-        {/* Logo */}
-        <div className="h-14 flex items-center mx-1 px-[13px] border-b border-gray-100">
-          <Link href="/dashboard" className="flex items-center gap-3 overflow-hidden">
-            <div className="w-5 h-5 rounded bg-teal-600 flex items-center justify-center shrink-0">
-              <span className="text-white text-[10px] font-bold">B</span>
-            </div>
-            <span 
-              className={`text-sm font-semibold text-gray-900 whitespace-nowrap transition-opacity duration-300 ease-out ${
-                isExpanded ? 'opacity-100 delay-100' : 'opacity-0 w-0'
-              }`}
+    <aside className="fixed inset-y-0 left-0 z-40 flex w-14 flex-col items-center border-r border-stone-200 bg-bg">
+      <Link href="/dashboard" aria-label="Boardwalker" className="my-4 grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
+        B
+      </Link>
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-2 py-4">
+        {navItems.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || (href === '/dashboard' && pathname.startsWith('/boards/'))
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-label={label}
+              aria-current={active ? 'page' : undefined}
+              className={`group relative grid size-10 place-items-center rounded-lg hover:bg-stone-200/70
+                ${href === '/trash' ? 'mt-auto' : ''}
+                ${active ? 'bg-teal-50 text-teal-800' : 'text-stone-600'}`}
             >
-              Boardwalker
-            </span>
-          </Link>
-        </div>
-
-        {/* Nav Items */}
-        <nav className="py-2">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
-            const hasSubItems = 'subItems' in item && item.subItems
-            
-            return (
-              <div key={item.href}>
-                <Link
-                  href={item.href}
-                  className={`flex items-center h-10 mx-1 px-[13px] gap-3 rounded-md transition-colors overflow-hidden ${
-                    isActive
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
-                  }`}
-                >
-                  <item.icon className="w-5 h-5 shrink-0" />
-                  <span 
-                    className={`text-sm whitespace-nowrap transition-opacity duration-300 ease-out ${
-                      isExpanded ? 'opacity-100 delay-100' : 'opacity-0 w-0'
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-                </Link>
-                
-                {/* Sub-items - only visible when expanded */}
-                {hasSubItems && isExpanded && item.subItems?.map((sub) => {
-                  const isSubActive = pathname === sub.href
-                  return (
-                    <Link
-                      key={sub.href}
-                      href={sub.href}
-                      className={`flex items-center py-2 pl-9 pr-2 gap-3 rounded-md transition-colors ${
-                        isSubActive
-                          ? 'bg-gray-100 text-gray-900'
-                          : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <sub.icon className="w-4 h-4 shrink-0" />
-                      <span className="text-sm whitespace-nowrap">
-                        {sub.label}
-                      </span>
-                    </Link>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </nav>
-      </aside>
-    </>
+              <Icon className="size-5" />
+              <span className="pointer-events-none absolute left-full ml-3 rounded bg-stone-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+                {label}
+              </span>
+            </Link>
+          )
+        })}
+      </nav>
+    </aside>
   )
 }
 
