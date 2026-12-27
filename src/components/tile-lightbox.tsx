@@ -142,8 +142,17 @@ function ViewerCaption({ title, description, active }: {
   return (
     <div className="viewer-caption hidden" onTouchStart={event => {
       if (open || (event.target as Element).closest('button')) event.stopPropagation()
+    }} onKeyDown={event => {
+      if (!open || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+      event.stopPropagation()
+      // Focus stays on the toggle after expanding, outside the scroll area.
+      if (event.target instanceof HTMLButtonElement) {
+        event.preventDefault()
+        text.current?.parentElement?.scrollBy(0, event.key === 'ArrowUp' ? -40 : 40)
+      }
     }}>
-      <div className={open ? 'max-h-[25dvh] overflow-y-auto overscroll-contain' : 'max-h-[2lh] overflow-clip'}>
+      <div tabIndex={open ? 0 : undefined}
+        className={open ? 'max-h-[25dvh] overflow-y-auto overscroll-contain' : 'max-h-[2lh] overflow-clip'}>
         <p ref={text} className="whitespace-pre-line [overflow-wrap:anywhere]">
           {title && <strong className="text-white">{title}</strong>}
           {title && description && ' '}
