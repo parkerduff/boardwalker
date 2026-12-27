@@ -220,7 +220,7 @@ body:has(.sheet-overlay[open]) > [data-toasts] { display: none; }
   gap: .5rem;
   overflow: auto;
 }
-.viewer-stage img {
+.viewer-stage img, .photo-actions, .photo-actions * {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -353,7 +353,11 @@ dialog.photo-actions .tile-actions {
 .viewer-tools .tile-actions > div button:not([role="switch"]):is(:hover, :active) { background: #ffffff1a; }
 .viewer-tools .tile-actions button[role="switch"]:not([aria-checked="true"]) { background: #65656b; }
 .viewer-tools .tile-actions > button .text-teal-600 { color: #baf4df; }
-:is(.viewer-tools, .photo-actions) .tile-actions > :is(button, a):is(:hover, :focus-visible, :active) { background: #ffffff25; }
+@media (hover: hover) {
+  :is(.viewer-tools, .photo-actions) .tile-actions > :is(button, a):hover { background: #ffffff25; }
+}
+:root:not([data-touch]) :is(.viewer-tools, .photo-actions) .tile-actions > :is(button, a):focus-visible,
+:is(.viewer-tools, .photo-actions) .tile-actions > :is(button, a):active { background: #ffffff25; }
 .viewer-pair button { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .viewer-control:disabled { opacity: .4; cursor: default; }
 .viewer-done { background: #f4f4f6; color: #171719; }

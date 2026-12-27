@@ -36,6 +36,7 @@ interface ImageActionProps {
 
 export function PhotoActionsDialog({ src, close }: ImageActionProps) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const pressedAction = useRef<Element | null>(null)
   useLayoutEffect(() => {
     const element = dialog.current!
     const viewport = window.visualViewport
@@ -68,7 +69,19 @@ export function PhotoActionsDialog({ src, close }: ImageActionProps) {
         close()
       }}
       onPointerDown={event => {
+        pressedAction.current = (event.target as Element).closest('button, a')
         if (event.target === event.currentTarget) close()
+      }}
+      onPointerCancel={() => { pressedAction.current = null }}
+      onClickCapture={event => {
+        // The opening touch began on the photo. Ignore its release over a
+        // newly mounted action, but allow keyboard and assistive clicks.
+        const pressed = pressedAction.current
+        pressedAction.current = null
+        if (event.detail && !pressed?.contains(event.target as Node)) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
       }}>
       <div className="tile-actions">
         <ImageActions src={src} close={close} compact />
