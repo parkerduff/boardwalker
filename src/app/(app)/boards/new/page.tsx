@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Create Board Page
  *
@@ -81,8 +82,7 @@ export default async function CreateBoardPage() {
             <p className="mt-1 text-xs text-gray-500">Optional, max 2000 characters</p>
           </div>
 
-          {/* Visibility */}
-          <div>
+          {!isPersonal && <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Visibility
             </label>
@@ -97,7 +97,7 @@ export default async function CreateBoardPage() {
                 />
                 <div>
                   <span className="font-medium text-gray-900">Private</span>
-                  <p className="text-sm text-gray-500">Only you can see this board</p>
+                  <p className="text-sm text-gray-500">You and invited viewers</p>
                 </div>
               </label>
               <label className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 cursor-pointer hover:bg-gray-50">
@@ -120,12 +120,12 @@ export default async function CreateBoardPage() {
                   className="mt-0.5"
                 />
                 <div>
-                  <span className="font-medium text-gray-900">Link Shared</span>
+                  <span className="font-medium text-gray-900">Link only</span>
                   <p className="text-sm text-gray-500">Only people with the link can view</p>
                 </div>
               </label>
             </div>
-          </div>
+          </div>}
 
           {/* Submit */}
           <div className="flex gap-3">

@@ -17,7 +17,7 @@ interface InlineEditableProps {
   placeholder?: string
   multiline?: boolean
   className?: string
-  onSave?: () => void
+  onSave?: (value: string | null) => void
 }
 
 export function InlineEditable({
@@ -33,7 +33,7 @@ export function InlineEditable({
   const { toast } = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState(value ?? '')
-  const [optimisticValue, setOptimisticValue] = useState<string | null>(null)
+  const [optimisticValue, setOptimisticValue] = useState<string | null>()
   const [isSaving, setIsSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
 
@@ -49,12 +49,14 @@ export function InlineEditable({
     }
   }, [isEditing])
 
+  const currentValue = optimisticValue === undefined ? value : optimisticValue
+
   const handleSave = async () => {
     const trimmed = editValue.trim()
     const newValue = trimmed || null
     
     // No change
-    if (newValue === value) {
+    if (newValue === currentValue) {
       setIsEditing(false)
       return
     }
@@ -76,7 +78,7 @@ export function InlineEditable({
         throw new Error(data.error?.message || 'Failed to update')
       }
 
-      onSave?.()
+      onSave?.(newValue)
       router.refresh()
     } catch (err) {
       toast({
@@ -84,8 +86,8 @@ export function InlineEditable({
         type: 'error',
       })
       // Revert optimistic update
-      setOptimisticValue(null)
-      setEditValue(value ?? '')
+      setOptimisticValue(currentValue)
+      setEditValue(currentValue ?? '')
     } finally {
       setIsSaving(false)
     }
@@ -94,7 +96,7 @@ export function InlineEditable({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault()
-      setEditValue(value ?? '')
+      setEditValue(currentValue ?? '')
       setIsEditing(false)
     } else if (e.key === 'Enter' && !multiline) {
       e.preventDefault()
@@ -134,16 +136,14 @@ export function InlineEditable({
     )
   }
 
-  // Use optimistic value if set, otherwise use prop value
-  const currentValue = optimisticValue !== null ? optimisticValue : value
   const displayValue = currentValue || placeholder
   const isEmpty = !currentValue
 
   return (
     <button
+      disabled={isSaving}
       onClick={() => {
         setEditValue(currentValue ?? '')
-        setOptimisticValue(null) // Clear optimistic on re-edit
         setIsEditing(true)
       }}
       className={`${baseStyles} text-left whitespace-pre-wrap hover:bg-gray-50 transition-colors border border-transparent ${

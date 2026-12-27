@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Board Service
  *
@@ -153,6 +154,9 @@ function validateDescription(description?: string | null): string | null {
 }
 
 function validateVisibility(visibility?: string): Visibility {
+  if (isPersonal && visibility && visibility !== 'private') {
+    throw new BoardServiceError('Sharing is unavailable', 'INVALID_VISIBILITY')
+  }
   if (!visibility) return 'private'
   const valid: Visibility[] = ['private', 'public', 'link_shared']
   if (!valid.includes(visibility as Visibility)) {
@@ -491,7 +495,8 @@ export async function listUserBoards(
 ): Promise<{ boards: BoardWithTileCount[]; nextCursor: string | null }> {
   const pageSize = Math.min(options?.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
   const sort = options?.sort ?? 'updated_at_desc'
-  const filter = options?.filter ?? 'owned'
+  if (isPersonal && options?.filter === 'shared') return { boards: [], nextCursor: null }
+  const filter = isPersonal ? 'owned' : options?.filter ?? 'owned'
 
   // Cursor is scoped to userId + sort + filter to prevent replay across different list modes
   const cursorScope = `${userId}:${sort}:${filter}`
@@ -520,12 +525,12 @@ export async function listUserBoards(
     filter === 'owned'
       ? { deleted_at: null, owner_id: userId }
       : filter === 'shared'
-        ? { deleted_at: null, board_viewers: { some: { user_id: userId } } }
+        ? { deleted_at: null, visibility: 'private', board_viewers: { some: { user_id: userId } } }
         : {
             deleted_at: null,
             OR: [
               { owner_id: userId },
-              { board_viewers: { some: { user_id: userId } } },
+              { visibility: 'private', board_viewers: { some: { user_id: userId } } },
             ],
           }
 

@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Search Service
  *
@@ -61,7 +62,9 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
 
   // Build visibility condition
   let visibilityCondition: string
-  if (userId) {
+  if (isPersonal) {
+    visibilityCondition = userId ? 't.owner_id = $2::uuid' : 'FALSE'
+  } else if (userId) {
     // Authenticated: owned tiles OR public tiles OR tiles on public boards OR tiles on boards where user is viewer
     visibilityCondition = `
       (t.owner_id = $2::uuid OR t.visibility = 'public' OR EXISTS (
@@ -72,7 +75,9 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
         AND (
           b.visibility = 'public'
           OR b.owner_id = $2::uuid
-          OR EXISTS (SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = $2::uuid)
+          OR (b.visibility = 'private' AND EXISTS (
+            SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = $2::uuid
+          ))
         )
       ))
     `
@@ -163,7 +168,9 @@ export async function searchBoards(options: SearchOptions): Promise<SearchBoards
 
   // Build visibility condition
   let visibilityCondition: string
-  if (userId) {
+  if (isPersonal) {
+    visibilityCondition = userId ? 'b.owner_id = $2::uuid' : 'FALSE'
+  } else if (userId) {
     // Authenticated: owned OR public OR viewer (link_shared excluded for non-owners in global search)
     visibilityCondition = `
       (b.owner_id = $2::uuid

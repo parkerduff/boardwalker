@@ -58,7 +58,7 @@ export function AddToBoardButton({ tileId, excludeBoardIds = [] }: AddToBoardBut
     if (boards.length > 0) return
     setIsLoadingBoards(true)
     try {
-      const res = await fetch('/api/boards')
+      const res = await fetch('/api/boards?filter=owned')
       if (res.ok) {
         const data = await res.json()
         setBoards(data.data || [])

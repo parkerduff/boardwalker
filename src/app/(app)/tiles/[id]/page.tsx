@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Tile View Page
  *
@@ -201,7 +202,7 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
             />
 
             {/* Share toggle (owner only) */}
-            {isOwner && (
+            {isOwner && !isPersonal && (
               <TileShareToggle
                 tileId={tile.id}
                 initialVisibility={tile.visibility === 'public' ? 'public' : 'private'}

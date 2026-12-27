@@ -1,12 +1,14 @@
 'use client'
 
+import { usePersonalLibrary } from './library-mode'
+
 /**
  * Tile Menu Component
  *
  * Dropdown menu for tile actions: add to board, view details, remove from board.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from './toast'
 import { Spinner } from './ui/spinner'
@@ -23,6 +25,7 @@ interface TileMenuProps {
 }
 
 export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
+  const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -78,21 +81,27 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     }
   }, [isOpen])
 
-  // Pre-load on hover (called from parent via onMouseEnter)
-  const preload = useCallback(() => {
-    if (boards.length === 0 || !tileDetails) {
-      setIsLoadingData(true)
-      Promise.all([
-        boards.length === 0 ? fetchBoards() : Promise.resolve(),
-        !tileDetails ? fetchTileDetails() : Promise.resolve(),
-      ]).finally(() => setIsLoadingData(false))
+  // Deduplicate hover, focus and click. Reload on the next open so separate
+  // menus in the grid and viewer see each other's changes.
+  const loading = useRef(false)
+  const preload = async () => {
+    if (loading.current || isOpen) return
+    loading.current = true
+    setIsLoadingData(true)
+    setTileVisibility(null)
+    setTileDetails(null)
+    setTileBoards([])
+    try {
+      await Promise.all([fetchBoards(), fetchTileDetails()])
+    } finally {
+      loading.current = false
+      setIsLoadingData(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boards.length, tileDetails])
+  }
 
   const fetchBoards = async () => {
     try {
-      const res = await fetch('/api/boards')
+      const res = await fetch('/api/boards?filter=owned')
       if (res.ok) {
         const data = await res.json()
         setBoards(data.data || [])
@@ -151,7 +160,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
 
       setTileVisibility(newVisibility)
       toast({
-        message: newVisibility === 'public' ? 'Link sharing enabled' : 'Link sharing disabled',
+        message: newVisibility === 'public' ? 'Tile is public' : 'Tile follows board access',
         type: 'success',
       })
     } catch (err) {
@@ -191,6 +200,8 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
         throw new Error(data.error?.message || 'Failed to add to board')
       }
 
+      const added = boards.find(board => board.id === boardId)
+      if (added) setTileBoards(current => [...current, added])
       toast({ message: 'Added to board!', type: 'success' })
       setIsOpen(false)
       setShowAddToBoard(false)
@@ -267,6 +278,9 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
     }
   }
 
+  const availableBoards = boards.filter(board =>
+    board.id !== currentBoardId && !tileBoards.some(existing => existing.id === board.id)
+  )
   const isLastBoard = tileBoards.length <= 1
 
   return (
@@ -278,6 +292,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()
+          if (!isOpen) preload()
           setIsOpen(!isOpen)
           setShowAddToBoard(false)
           setShowDetails(false)
@@ -343,22 +358,24 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
             </div>
           ) : !showAddToBoard && !showDetails && !showSharePanel ? (
             <>
-              <button
-                onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  handleOpenSharePanel()
-                }}
-                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                </svg>
-                Share link
-                {tileVisibility !== null && tileVisibility === 'public' && (
-                  <span className="ml-auto text-xs text-teal-600">On</span>
-                )}
-              </button>
+              {!personal && (
+                <button
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    handleOpenSharePanel()
+                  }}
+                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                  </svg>
+                  Share tile
+                  {tileVisibility !== null && tileVisibility === 'public' && (
+                    <span className="ml-auto text-xs text-teal-600">On</span>
+                  )}
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.preventDefault()
@@ -423,13 +440,12 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                 />
               </div>
               <div className="overflow-y-auto flex-1">
-                {boards.length === 0 && isLoadingData ? (
+                {isLoadingData ? (
                   <div className="px-4 py-3 text-sm text-gray-500">Loading...</div>
-                ) : boards.length === 0 ? (
+                ) : availableBoards.length === 0 ? (
                   <div className="px-4 py-3 text-sm text-gray-500">No other boards</div>
                 ) : (
-                  boards
-                    .filter((b) => b.id !== currentBoardId)
+                  availableBoards
                     .filter((b) => b.name.toLowerCase().includes(boardSearch.toLowerCase()))
                     .map((board) => (
                       <button
@@ -463,11 +479,11 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
                 </button>
-                <span className="text-xs font-medium text-gray-500">Share link</span>
+                <span className="text-xs font-medium text-gray-500">Share tile</span>
               </div>
 
               <label className="flex items-center justify-between cursor-pointer mb-3">
-                <span className="text-sm text-gray-700">Enable link sharing</span>
+                <span className="text-sm text-gray-700">Make tile public</span>
                 {tileVisibility === null ? (
                   <span className="inline-block h-5 w-9 bg-gray-200 rounded-full animate-pulse" />
                 ) : (
@@ -478,6 +494,8 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                       handleToggleShare()
                     }}
                     disabled={isLoading}
+                    role="switch"
+                    aria-checked={tileVisibility === 'public'}
                     className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
                       tileVisibility === 'public' ? 'bg-teal-600' : 'bg-gray-200'
                     } ${isLoading ? 'opacity-50' : ''}`}
@@ -491,10 +509,13 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                 )}
               </label>
 
+              <p className="mb-2 text-xs text-stone-600">
+                When off, board access still applies. A tile on any public board stays public.
+              </p>
               {tileVisibility === 'public' && (
                 <div className="space-y-2">
                   <p className="text-xs text-gray-500">
-                    Anyone with this link can view this tile.
+                    Anyone can view this tile at its normal URL.
                   </p>
                   <div className="flex gap-1">
                     <input

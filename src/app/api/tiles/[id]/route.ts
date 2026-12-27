@@ -1,3 +1,4 @@
+import { isPersonal } from '@/lib/personal'
 /**
  * Single Tile API Routes
  *
@@ -215,6 +216,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   if (visibility !== undefined) {
+    if (isPersonal && visibility !== 'private') return badRequest('Sharing is unavailable')
     // Note: 'link_shared' is not valid for tiles - only boards support share tokens
     const validVisibilities = ['private', 'public']
     if (typeof visibility !== 'string' || !validVisibilities.includes(visibility)) {

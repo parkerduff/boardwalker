@@ -143,7 +143,7 @@ export function EditBoardForm({
                       onChange={() => setVisibility('private')}
                       className="accent-[--color-accent]"
                     />
-                    <span className="text-sm text-[--color-text-primary]">Private — Only you can see</span>
+                    <span className="text-sm text-[--color-text-primary]">Private — You and invited viewers</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -165,7 +165,7 @@ export function EditBoardForm({
                       onChange={() => setVisibility('link_shared')}
                       className="accent-[--color-accent]"
                     />
-                    <span className="text-sm text-[--color-text-primary]">Link Shared — Only with link</span>
+                    <span className="text-sm text-[--color-text-primary]">Link only — Anyone with a share link</span>
                   </label>
                 </div>
               </div>

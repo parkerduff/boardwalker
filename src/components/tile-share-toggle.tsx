@@ -39,7 +39,7 @@ export function TileShareToggle({ tileId, initialVisibility }: TileShareTogglePr
 
       setVisibility(newVisibility)
       toast({
-        message: newVisibility === 'public' ? 'Link sharing enabled' : 'Link sharing disabled',
+        message: newVisibility === 'public' ? 'Tile is public' : 'Tile follows board access',
         type: 'success',
       })
     } catch (err) {
@@ -68,10 +68,12 @@ export function TileShareToggle({ tileId, initialVisibility }: TileShareTogglePr
       <h3 className="text-sm font-medium text-gray-500 mb-2">Share</h3>
       
       <label className="flex items-center justify-between cursor-pointer mb-3">
-        <span className="text-sm text-gray-700">Enable link sharing</span>
+        <span className="text-sm text-gray-700">Make tile public</span>
         <button
           onClick={handleToggle}
           disabled={isLoading}
+          role="switch"
+          aria-checked={visibility === 'public'}
           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
             visibility === 'public' ? 'bg-teal-600' : 'bg-gray-200'
           } ${isLoading ? 'opacity-50' : ''}`}
@@ -84,10 +86,13 @@ export function TileShareToggle({ tileId, initialVisibility }: TileShareTogglePr
         </button>
       </label>
 
+      <p className="mb-2 text-xs text-stone-600">
+        When off, board access still applies. A tile on any public board stays public.
+      </p>
       {visibility === 'public' && (
         <div className="space-y-2">
           <p className="text-xs text-gray-500">
-            Anyone with this link can view this tile.
+            Anyone can view this tile at its normal URL.
           </p>
           <div className="flex gap-2">
             <input

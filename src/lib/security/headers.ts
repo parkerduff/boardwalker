@@ -26,6 +26,11 @@ export function getCSPDirectives(): string {
     }
   }
 
+  const connectSources = ["'self'", 'https://*.supabase.co']
+  if (IS_LOCAL_OR_TEST && supabaseImgOrigin.startsWith('http') && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(supabaseImgOrigin).hostname)) {
+    connectSources.push(supabaseImgOrigin)
+  }
+
   const imgSources = ['blob:']
   if (supabaseImgOrigin) imgSources.push(supabaseImgOrigin)
   if (IS_LOCAL_OR_TEST) imgSources.push('data:')
@@ -45,7 +50,7 @@ export function getCSPDirectives(): string {
     "style-src 'self' 'unsafe-inline'", // inline styles needed for Tailwind
     `img-src 'self' ${imgSources.join(' ')}`.trim(),
     "font-src 'self'",
-    "connect-src 'self' https://*.supabase.co",
+    `connect-src ${connectSources.join(' ')}`,
     "frame-ancestors 'none'",
     "form-action 'self'",
     "base-uri 'self'",

@@ -70,7 +70,7 @@ export default async function LoginPage({
 
             <button
               type="submit"
-              className="w-full rounded-md bg-[--color-accent] px-4 py-2.5 text-sm font-medium text-white hover:bg-[--color-accent-hover] transition-colors"
+              className="w-full rounded-md bg-teal-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800 transition-colors"
               data-testid="auth-login-btn"
             >
               Sign in

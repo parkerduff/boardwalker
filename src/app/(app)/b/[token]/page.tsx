@@ -122,7 +122,7 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
               {board.name}
             </h1>
             <span className="text-xs text-stone-600 px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
-              shared
+              Link only
             </span>
             <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
           </div>
