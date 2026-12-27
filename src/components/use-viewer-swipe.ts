@@ -69,7 +69,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
 
   return { strip, progress, handlers: {
     onTouchStart(event: React.TouchEvent<HTMLElement>) {
-      if (event.touches.length !== 1 || (window.visualViewport?.scale ?? 1) > 1.01) {
+      if (event.touches.length !== 1) {
         cancel()
         return
       }
@@ -96,6 +96,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
       const dy = touch.clientY - start.y
       const dx = touch.clientX - start.x
       if (Math.hypot(dx, dy) >= 10) window.clearTimeout(holdTimer.current)
+      if ((window.visualViewport?.scale ?? 1) > 1.01) return
       start.axis ??= swipeAxis(dx, dy)
       if (!start.axis) return
       const horizontal = start.axis === 'horizontal'
