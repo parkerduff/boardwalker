@@ -8,6 +8,7 @@
  */
 
 import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
+import { ToastProvider } from './toast'
 import { BoardCoverButton } from './board-cover-button'
 import { TileMenu } from './tile-menu'
 import { TileViewerMenu } from './tile-viewer-menu'
@@ -307,171 +308,123 @@ export function TileLightbox({
       aria-modal="true"
       aria-label={tile.title || 'Tile detail'}
     >
-      {/* Top bar - outside content on desktop */}
-      <div className="absolute top-4 left-4 right-4 z-10 hidden md:flex items-center justify-between pointer-events-none">
-        <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full">
-          {currentIndex + 1} / {tiles.length}
-        </span>
-        <button
-          onClick={onClose}
-          className="p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors pointer-events-auto"
-          aria-label="Close"
-          data-testid="lightbox-close-btn"
-        >
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      {/* Navigation arrows */}
-      {hasPrev && (
-        <button
-          onClick={goToPrev}
-          className="absolute left-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
-          aria-label="Previous tile"
-          data-testid="lightbox-prev-btn"
-        >
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-      )}
-
-      {hasNext && (
-        <button
-          onClick={goToNext}
-          className="absolute right-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
-          aria-label="Next tile"
-          data-testid="lightbox-next-btn"
-        >
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      )}
-
-      {/* Content */}
-      <div
-        className="relative w-full md:w-[calc(100%-10rem)] h-[82dvh] max-w-[1600px] flex flex-col md:flex-row"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Image */}
-        <div ref={stage} className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
-          {/* Mobile top bar - on image */}
-          <div className="absolute top-3 left-3 right-3 z-10 flex items-center md:hidden pointer-events-none">
-            <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full pointer-events-auto">
-              {currentIndex + 1} / {tiles.length}
-            </span>
-            {/* X centered */}
-            <button
-              onClick={onClose}
-              className="absolute left-1/2 -translate-x-1/2 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors pointer-events-auto"
-              aria-label="Close"
-            >
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-          {imageUrl ? (
-            <LightboxImage
-              key={imageUrl}
-              src={imageUrl}
-              alt={tile.title || ''}
-              preview={activeMedia?.thumbnailUrl ?? tile.thumbnailUrl}
-              neighbors={[tiles[currentIndex - 1]?.displayUrl, tiles[currentIndex + 1]?.displayUrl]}
-            />
-          ) : (
-            <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
-              <span className="text-[--color-text-faint]">No image</span>
-            </div>
-          )}
-
-          {/* Carousel intra-tile controls (multi-media tiles only) */}
-          {showCarouselUI && (
-            <>
-              {hasMediaPrev && (
-                <button
-                  onClick={goToMediaPrev}
-                  className="absolute left-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
-                  aria-label="Previous image"
-                  data-testid="lightbox-media-prev-btn"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-              )}
-              {hasMediaNext && (
-                <button
-                  onClick={goToMediaNext}
-                  className="absolute right-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
-                  aria-label="Next image"
-                  data-testid="lightbox-media-next-btn"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              )}
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/60 text-white text-xs font-medium" data-testid="lightbox-media-indicator">
-                {mediaIndex + 1} / {totalMedia}
-              </div>
-            </>
-          )}
-          {/* Menu on image - mobile only */}
-          <div className="absolute top-3 right-3 md:hidden">
-            {isOwner ? (
-              <TileMenu tileId={tile.id} currentBoardId={boardId} />
-            ) : (
-              <TileViewerMenu tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
-            )}
-          </div>
-        </div>
-
-        <div className="absolute top-full left-0 right-0 flex items-center justify-center gap-4 px-3 h-[9dvh] text-white">
-          {tile.title && <h2 className="truncate font-medium">{tile.title}</h2>}
-          {source && (
-            <a className="truncate text-sm text-stone-300 hover:underline" href={source.href} target="_blank" rel="noreferrer">
-              {source.hostname} ↗
-            </a>
-          )}
+      {/* A modal sits above the document's toast container. */}
+      <ToastProvider>
+        {/* Top bar - outside content on desktop */}
+        <div className="absolute top-4 left-4 right-4 z-10 hidden md:flex items-center justify-between pointer-events-none">
+          <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full">
+            {currentIndex + 1} / {tiles.length}
+          </span>
           <button
-            type="button"
-            onClick={() => setShowDetails(!showDetails)}
-            aria-expanded={showDetails}
-            aria-controls="tile-details"
-            className="shrink-0 rounded-full px-4 py-2 bg-white/10 hover:bg-white/20 text-sm"
+            onClick={onClose}
+            className="p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors pointer-events-auto"
+            aria-label="Close"
+            data-testid="lightbox-close-btn"
           >
-            {showDetails ? 'Hide details' : 'Details'}
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
+        {/* Navigation arrows */}
+        {hasPrev && (
+          <button
+            onClick={goToPrev}
+            className="absolute left-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
+            aria-label="Previous tile"
+            data-testid="lightbox-prev-btn"
+          >
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+        )}
+
+        {hasNext && (
+          <button
+            onClick={goToNext}
+            className="absolute right-4 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors"
+            aria-label="Next tile"
+            data-testid="lightbox-next-btn"
+          >
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        )}
+
+        {/* Content */}
         <div
-          id="tile-details"
-          key={tile.id}
-          className={`${showDetails ? 'flex' : 'hidden'} w-full max-h-[45dvh] md:max-h-full md:w-80 md:ml-5 p-6 rounded-xl bg-bg flex-col overflow-y-auto`}
+          className="relative w-full md:w-[calc(100%-10rem)] h-[82dvh] max-w-[1600px] flex flex-col md:flex-row"
+          onClick={(e) => e.stopPropagation()}
         >
-          {/* Header with menu */}
-          <div className="flex items-start gap-2 mb-4">
-            <div className="flex-1 min-w-0">
-              {isOwner ? (
-                <InlineEditable
-                  tileId={tile.id}
-                  field="title"
-                  value={tile.title}
-                  placeholder="Add a title..."
-                  className="text-lg font-medium text-[--color-text-primary]"
-                />
-              ) : tile.title ? (
-                <h2 className="text-lg font-medium text-[--color-text-primary]">
-                  {tile.title}
-                </h2>
-              ) : null}
+          {/* Image */}
+          <div ref={stage} className="relative flex-1 min-w-0 min-h-0 flex items-center justify-center">
+            {/* Mobile top bar - on image */}
+            <div className="absolute top-3 left-3 right-3 z-10 flex items-center md:hidden pointer-events-none">
+              <span className="text-sm text-white/80 bg-black/50 px-3 py-1 rounded-full pointer-events-auto">
+                {currentIndex + 1} / {tiles.length}
+              </span>
+              {/* X centered */}
+              <button
+                onClick={onClose}
+                className="absolute left-1/2 -translate-x-1/2 p-2 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors pointer-events-auto"
+                aria-label="Close"
+              >
+                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
-            {/* Menu in text panel - desktop only */}
-            <div className="shrink-0 hidden md:block">
+            {imageUrl ? (
+              <LightboxImage
+                key={imageUrl}
+                src={imageUrl}
+                alt={tile.title || ''}
+                preview={activeMedia?.thumbnailUrl ?? tile.thumbnailUrl}
+                neighbors={[tiles[currentIndex - 1]?.displayUrl, tiles[currentIndex + 1]?.displayUrl]}
+              />
+            ) : (
+              <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
+                <span className="text-[--color-text-faint]">No image</span>
+              </div>
+            )}
+
+            {/* Carousel intra-tile controls (multi-media tiles only) */}
+            {showCarouselUI && (
+              <>
+                {hasMediaPrev && (
+                  <button
+                    onClick={goToMediaPrev}
+                    className="absolute left-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                    aria-label="Previous image"
+                    data-testid="lightbox-media-prev-btn"
+                  >
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                  </button>
+                )}
+                {hasMediaNext && (
+                  <button
+                    onClick={goToMediaNext}
+                    className="absolute right-3 bottom-3 md:bottom-auto md:top-1/2 md:-translate-y-1/2 z-20 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                    aria-label="Next image"
+                    data-testid="lightbox-media-next-btn"
+                  >
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                )}
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/60 text-white text-xs font-medium" data-testid="lightbox-media-indicator">
+                  {mediaIndex + 1} / {totalMedia}
+                </div>
+              </>
+            )}
+            {/* Menu on image - mobile only */}
+            <div className="absolute top-3 right-3 md:hidden">
               {isOwner ? (
                 <TileMenu tileId={tile.id} currentBoardId={boardId} />
               ) : (
@@ -480,54 +433,105 @@ export function TileLightbox({
             </div>
           </div>
 
-          {/* Caption */}
-          {isOwner ? (
-            <div className="mb-4">
-              <InlineEditable
-                tileId={tile.id}
-                field="caption"
-                value={tile.caption}
-                placeholder="Add a caption..."
-                multiline
-                className="text-sm text-[--color-text-secondary]"
-              />
-            </div>
-          ) : tile.caption ? (
-            <p className="text-sm text-[--color-text-secondary] mb-4">
-              {tile.caption}
-            </p>
-          ) : null}
-
-          {/* Notes (owner only) */}
-          {isOwner && (
-            <div className="mb-4 pt-4 border-t border-[--color-border]">
-              <p className="text-xs font-medium text-[--color-text-muted] mb-1">Private notes</p>
-              <InlineEditable
-                tileId={tile.id}
-                field="notes"
-                value={tile.notes ?? null}
-                placeholder="Add private notes..."
-                multiline
-                className="text-sm text-[--color-text-secondary]"
-              />
-            </div>
-          )}
-
-          <div className="mt-auto" />
-          {isOwner && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
-
-          {/* View full page link - only show for owners (shared board visitors can't access tile pages) */}
-          {isOwner && (
-            <a
-              href={`/tiles/${tile.id}?from=${boardId}`}
-              className="mt-4 text-sm text-[--color-accent] hover:text-[--color-accent-hover] transition-colors"
-              data-testid="lightbox-fullpage-link"
+          <div className="absolute top-full left-0 right-0 flex items-center justify-center gap-4 px-3 h-[9dvh] text-white">
+            {tile.title && <h2 className="truncate font-medium">{tile.title}</h2>}
+            {source && (
+              <a className="truncate text-sm text-stone-300 hover:underline" href={source.href} target="_blank" rel="noreferrer">
+                {source.hostname} ↗
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowDetails(!showDetails)}
+              aria-expanded={showDetails}
+              aria-controls="tile-details"
+              className="shrink-0 rounded-full px-4 py-2 bg-white/10 hover:bg-white/20 text-sm"
             >
-              View full page →
-            </a>
-          )}
+              {showDetails ? 'Hide details' : 'Details'}
+            </button>
+          </div>
+
+          <div
+            id="tile-details"
+            key={tile.id}
+            className={`${showDetails ? 'flex' : 'hidden'} w-full max-h-[45dvh] md:max-h-full md:w-80 md:ml-5 p-6 rounded-xl bg-bg flex-col overflow-y-auto`}
+          >
+            {/* Header with menu */}
+            <div className="flex items-start gap-2 mb-4">
+              <div className="flex-1 min-w-0">
+                {isOwner ? (
+                  <InlineEditable
+                    tileId={tile.id}
+                    field="title"
+                    value={tile.title}
+                    placeholder="Add a title..."
+                    className="text-lg font-medium text-[--color-text-primary]"
+                  />
+                ) : tile.title ? (
+                  <h2 className="text-lg font-medium text-[--color-text-primary]">
+                    {tile.title}
+                  </h2>
+                ) : null}
+              </div>
+              {/* Menu in text panel - desktop only */}
+              <div className="shrink-0 hidden md:block">
+                {isOwner ? (
+                  <TileMenu tileId={tile.id} currentBoardId={boardId} />
+                ) : (
+                  <TileViewerMenu tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
+                )}
+              </div>
+            </div>
+
+            {/* Caption */}
+            {isOwner ? (
+              <div className="mb-4">
+                <InlineEditable
+                  tileId={tile.id}
+                  field="caption"
+                  value={tile.caption}
+                  placeholder="Add a caption..."
+                  multiline
+                  className="text-sm text-[--color-text-secondary]"
+                />
+              </div>
+            ) : tile.caption ? (
+              <p className="text-sm text-[--color-text-secondary] mb-4">
+                {tile.caption}
+              </p>
+            ) : null}
+
+            {/* Notes (owner only) */}
+            {isOwner && (
+              <div className="mb-4 pt-4 border-t border-[--color-border]">
+                <p className="text-xs font-medium text-[--color-text-muted] mb-1">Private notes</p>
+                <InlineEditable
+                  tileId={tile.id}
+                  field="notes"
+                  value={tile.notes ?? null}
+                  placeholder="Add private notes..."
+                  multiline
+                  className="text-sm text-[--color-text-secondary]"
+                />
+              </div>
+            )}
+
+            <div className="mt-auto" />
+            {isOwner && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
+
+            {/* View full page link - only show for owners (shared board visitors can't access tile pages) */}
+            {isOwner && (
+              <a
+                href={`/tiles/${tile.id}?from=${boardId}`}
+                className="mt-4 text-sm text-[--color-accent] hover:text-[--color-accent-hover] transition-colors"
+                data-testid="lightbox-fullpage-link"
+              >
+                View full page →
+              </a>
+            )}
+          </div>
         </div>
-      </div>
+      </ToastProvider>
     </dialog>
   )
 }
