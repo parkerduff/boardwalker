@@ -478,7 +478,10 @@ dialog.photo-actions .tile-actions {
   .viewer-count span { height: 1em; width: 1px; background: #717177; transform: rotate(18deg); }
   .viewer-slide { flex-direction: column; padding-inline: 4px; }
   .viewer-count { z-index: 1; background: #090909; width: 100%; justify-content: center; }
-  .viewer-image { height: auto; }
+  .viewer-image {
+    height: auto;
+    max-width: calc(100% - 2 * var(--viewer-inset));
+  }
   .viewer-caption {
     /* Keep the slide's centered layout tied to the two-line preview. */
     display: flex;
