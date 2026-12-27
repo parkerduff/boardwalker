@@ -24,6 +24,7 @@ export default async function TrashPage() {
   // Fetch deleted tiles and boards in parallel
   const [deletedTiles, deletedBoards] = await Promise.all([
     db.tile.findMany({
+      select: { id: true, title: true, deleted_at: true },
       where: {
         owner_id: user.id,
         deleted_at: { not: null },
@@ -32,6 +33,7 @@ export default async function TrashPage() {
       take: 50,
     }),
     db.board.findMany({
+      select: { id: true, name: true, deleted_at: true },
       where: {
         owner_id: user.id,
         deleted_at: { not: null },

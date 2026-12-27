@@ -24,10 +24,17 @@ const PAGE_SIZE = 50
 /**
  * Shared, request-deduped board fetch.
  * Wrapped to take primitive args so React `cache()` can key correctly.
- * Metadata + page share a single DB roundtrip when cursor matches (most page loads).
+ * Metadata and content share the same data and access decision for this request.
  */
 const getBoardForPage = cache(async (id: string, cursor: string | undefined) => {
-  return getBoardDetail(id, { cursor, pageSize: PAGE_SIZE })
+  const board = await getBoardDetail(id, { cursor, pageSize: PAGE_SIZE })
+  if (!board || board.deleted_at) throw new NotFoundError()
+  // Owner controls for public boards resolve separately inside Suspense.
+  if (!isPersonal && board.visibility === 'public') return { ...board, isOwner: undefined }
+
+  const user = await getOptionalSessionUser()
+  await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
+  return { ...board, isOwner: user?.id === board.owner_id }
 })
 
 // Loading skeleton shown while tiles stream in
@@ -126,29 +133,11 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const { id } = await params
   const { cursor } = await searchParams
 
-  // Use shared cached fetch — page component uses the same call, so this
-  // dedupes to a single DB roundtrip per request.
   let board
   try {
     board = await getBoardForPage(id, cursor)
   } catch {
     return { title: 'Board Not Found' }
-  }
-
-  if (!board || board.deleted_at) {
-    return { title: 'Board Not Found' }
-  }
-
-  // Don't leak private/link_shared board name/description to unauthorized
-  // viewers via metadata. Only public boards are safe to describe without
-  // an access check; everything else falls through to a generic title.
-  if (isPersonal || board.visibility !== 'public') {
-    try {
-      const user = await getOptionalSessionUser().catch(() => null)
-      await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
-    } catch {
-      return { title: 'Board Not Found' }
-    }
   }
 
   const title = `${board.name} | Boardwalker`
@@ -188,40 +177,16 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
   const { id } = await params
   const { cursor } = await searchParams
 
-  // Fetch board first - cheap DB query, lets us check visibility.
-  // Uses the same cached fetcher as generateMetadata, so this is one DB hit per request.
   let board
   try {
     board = await getBoardForPage(id, cursor)
   } catch (error) {
-    if (error instanceof BoardServiceError && error.code === 'INVALID_CURSOR') {
+    if (error instanceof NotFoundError ||
+        (error instanceof BoardServiceError && error.code === 'INVALID_CURSOR')) {
       notFound()
     }
     throw error
   }
-
-  if (!board || board.deleted_at) {
-    notFound()
-  }
-
-  // For public boards: skip expensive Supabase auth call entirely (page renders fast)
-  // For private/link_shared boards: verify access (owner, viewer, or share token)
-  let user: Awaited<ReturnType<typeof getOptionalSessionUser>> = null
-  let isOwner = false
-  if (isPersonal || board.visibility !== 'public') {
-    try {
-      user = await getOptionalSessionUser()
-      // Pass pre-fetched board to avoid duplicate DB query
-      await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
-    } catch (error) {
-      if (error instanceof NotFoundError) {
-        notFound()
-      }
-      throw error
-    }
-    isOwner = user?.id === board.owner_id
-  }
-  // For public boards, owner controls render via Suspense (non-blocking auth)
 
   return (
     <>
@@ -241,7 +206,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
                 <p className="mt-1 text-sm text-gray-500">{board.description}</p>
               )}
             </div>
-            {isOwner && (
+            {board.isOwner && (
               <div className="flex items-center gap-2 shrink-0">
                 <CreateTileButton preselectedBoardId={board.id} />
                 <BoardMenu
@@ -271,7 +236,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
               boardTiles={board.board_tiles}
               boardId={board.id}
               ownerId={board.owner_id}
-              knownIsOwner={isPersonal || board.visibility !== 'public' ? isOwner : undefined}
+              knownIsOwner={board.isOwner}
             />
           </Suspense>
 

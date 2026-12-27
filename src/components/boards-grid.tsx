@@ -5,7 +5,7 @@ import { usePersonalLibrary } from './library-mode'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { AddMenu } from './add-menu'
 import Link from 'next/link'
-import { CreateTileWizard } from './create-tile-wizard'
+import { CreateTileWizard } from './lazy-create-tile-wizard'
 
 interface Board {
   id: string
@@ -275,7 +275,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
-        {visibleBoards.map((board) => (
+        {visibleBoards.map((board, index) => (
           <article key={board.id} className="relative min-w-0">
             <Link
               href={`/boards/${board.id}`}
@@ -288,7 +288,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
                     src={board.coverUrl}
                     alt=""
                     className="size-full object-cover motion-safe:transition-transform duration-300 group-hover:scale-[1.025]"
-                    loading="lazy"
+                    loading={index < 3 ? 'eager' : 'lazy'}
                   />
                 )}
               </div>

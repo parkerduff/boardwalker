@@ -34,6 +34,11 @@ export async function updateSession(request: NextRequest) {
     request,
   })
 
+  // The SSR client can only restore a session from request cookies.
+  if (!request.headers.has('cookie')) {
+    return finishSession(request, supabaseResponse, false)
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
@@ -62,6 +67,10 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
+  return finishSession(request, supabaseResponse, !!user)
+}
+
+function finishSession(request: NextRequest, supabaseResponse: NextResponse, hasUser: boolean) {
   // Define protected routes
   const isProtectedRoute = request.nextUrl.pathname.startsWith('/dashboard') ||
     request.nextUrl.pathname.startsWith('/boards') ||
@@ -77,7 +86,7 @@ export async function updateSession(request: NextRequest) {
 
   // Check if test auth bypass is enabled
   const bypassEnabled = isTestAuthBypassEnabled()
-  const isAuthenticated = !!user || bypassEnabled
+  const isAuthenticated = hasUser || bypassEnabled
 
   // Redirect unauthenticated users from protected routes to login
   if (!isAuthenticated && isProtectedRoute) {

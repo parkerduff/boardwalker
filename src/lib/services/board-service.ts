@@ -7,6 +7,8 @@ import { isPersonal } from '@/lib/personal'
  */
 
 import { randomUUID } from 'crypto'
+import { Prisma } from '@prisma/client'
+import { coverFromRow, type CoverRow } from './cover-row'
 import { db } from '@/lib/db/client'
 import type { Visibility } from '@/lib/dto/types'
 import { validateCursor, createNextCursor, CursorError } from '@/lib/pagination'
@@ -33,6 +35,47 @@ export interface BoardModel {
   updated_at: Date
 }
 
+type DashboardBoard = Omit<BoardModel, 'deleted_at'> & {
+  tile_count: bigint
+  asset_id: string | null
+  signed_urls: unknown
+  signed_urls_expire_at: Date | null
+  image_sizes: unknown
+}
+
+export function listDashboardBoards(userId: string) {
+  // Prisma's nested take: 1 transfers every placement before trimming per board.
+  // Count and rank only live tiles on the selected boards, then join the winning assets.
+  return db.$queryRaw<DashboardBoard[]>`
+    WITH recent AS (
+      SELECT id, owner_id, name, description, visibility, created_at, updated_at
+      FROM "Board" b
+      WHERE deleted_at IS NULL AND (
+        owner_id = ${userId}::uuid
+        ${isPersonal ? Prisma.empty : Prisma.sql`OR (visibility = 'private' AND EXISTS (
+          SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = ${userId}::uuid
+        ))`}
+      )
+      ORDER BY updated_at DESC, id DESC
+      LIMIT 50
+    ), covers AS (
+      SELECT DISTINCT ON (bt.board_id) bt.board_id, t.cover_media_id,
+             count(*) OVER (PARTITION BY bt.board_id) AS tile_count
+      FROM recent r
+      JOIN "BoardTile" bt ON bt.board_id = r.id
+      JOIN "Tile" t ON t.id = bt.tile_id AND t.deleted_at IS NULL
+      ORDER BY bt.board_id, bt.is_cover DESC, bt.created_at, bt.tile_id
+    )
+    SELECT r.*, coalesce(c.tile_count, 0) AS tile_count,
+           a.id AS asset_id, a.signed_urls, a.signed_urls_expire_at, a.image_sizes
+    FROM recent r
+    LEFT JOIN covers c ON c.board_id = r.id
+    LEFT JOIN "TileMedia" m ON m.id = c.cover_media_id
+    LEFT JOIN "MediaAsset" a ON a.id = m.asset_id
+    ORDER BY r.updated_at DESC, r.id DESC
+  `
+}
+
 export interface BoardWithTileCount extends BoardModel {
   _count?: {
     board_tiles: number
@@ -56,10 +99,7 @@ export interface BoardTileModel {
     title: string | null
     caption: string | null
     notes: string | null
-    metadata: unknown
     visibility: string
-    deleted_at: Date | null
-    purge_pending: boolean
     created_at: Date
     updated_at: Date
     cover_media_id: string | null
@@ -278,69 +318,52 @@ export async function getBoardDetail(
     }
   }
 
-  // Build keyset pagination WHERE clause for board_tiles
-  // Sort: created_at DESC, tile_id DESC
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tileWhereClause: any = {
-    board_id: boardId,
-    tile: { deleted_at: null },
+  const beforeCursor = cursorCreatedAt && cursorTileId
+    ? Prisma.sql`AND (bt.created_at, bt.tile_id) < (${cursorCreatedAt.toISOString()}::timestamp, ${cursorTileId}::uuid)`
+    : Prisma.empty
+
+  type BoardTileRow = Omit<BoardTileModel['tile'], 'cover_media' | '_count'> & CoverRow & {
+    placed_at: Date
+    media_count: number
   }
 
-  if (cursorCreatedAt && cursorTileId) {
-    // Keyset condition: (created_at < cursor) OR (created_at = cursor AND tile_id < cursorTileId)
-    tileWhereClause.OR = [
-      { created_at: { lt: cursorCreatedAt } },
-      {
-        created_at: cursorCreatedAt,
-        tile_id: { lt: cursorTileId },
-      },
-    ]
-  }
-
-  // Fetch board and tiles in parallel - they're independent queries
-  const [board, boardTiles] = await Promise.all([
+  // Limit placements before loading assets and counting media. Prisma's nested
+  // _count aggregates the entire TileMedia table even for a ten-tile board.
+  const [board, rows] = await Promise.all([
     db.board.findUnique({
       where: { id: boardId },
       include: {
-        owner: {
-          select: {
-            id: true,
-            username: true,
-          },
-        },
-        _count: {
-          select: {
-            board_tiles: {
-              where: { tile: { deleted_at: null } },
-            },
-          },
-        },
+        owner: { select: { id: true, username: true } },
+        _count: { select: { board_tiles: { where: { tile: { deleted_at: null } } } } },
       },
     }),
-    db.boardTile.findMany({
-      where: tileWhereClause,
-      orderBy: [{ created_at: 'desc' }, { tile_id: 'desc' }],
-      take: pageSize + 1,
-      include: {
-        tile: {
-          include: {
-            // Cover MediaAsset preloaded so the serializer + page composition
-            // can read dimensions and signed URLs without extra round trips.
-            cover_media: { include: { asset: true } },
-            // Surfaces media_count to the page so the masonry grid can
-            // show a carousel badge without an extra round trip.
-            _count: { select: { media: true } },
-          },
-        },
-      },
-    }),
+    db.$queryRaw<BoardTileRow[]>`
+      SELECT page.*, a.id AS asset_id, a.width, a.height, a.bytes_display,
+             a.image_sizes, a.signed_urls, a.signed_urls_expire_at,
+             (SELECT count(*)::int FROM "TileMedia" WHERE tile_id = page.id) AS media_count
+      FROM (
+        SELECT bt.created_at AS placed_at, t.id, t.owner_id, t.source_url, t.title,
+               t.caption, t.notes, t.visibility, t.created_at, t.updated_at, t.cover_media_id
+        FROM "BoardTile" bt
+        JOIN "Tile" t ON t.id = bt.tile_id AND t.deleted_at IS NULL
+        WHERE bt.board_id = ${boardId}::uuid ${beforeCursor}
+        ORDER BY bt.created_at DESC, bt.tile_id DESC
+        LIMIT ${pageSize + 1}
+      ) page
+      LEFT JOIN "TileMedia" m ON m.id = page.cover_media_id
+      LEFT JOIN "MediaAsset" a ON a.id = m.asset_id
+      ORDER BY page.placed_at DESC, page.id DESC
+    `,
   ])
 
   if (!board) return null
 
-  // Check if there are more items
-  const hasMore = boardTiles.length > pageSize
-  const tiles = hasMore ? boardTiles.slice(0, pageSize) : boardTiles
+  const hasMore = rows.length > pageSize
+  const tiles = rows.slice(0, pageSize).map((row) => ({
+    tile_id: row.id,
+    created_at: row.placed_at,
+    tile: { ...row, cover_media: coverFromRow(row), _count: { media: row.media_count } },
+  }))
 
   // Generate signed next cursor
   const nextCursor = createNextCursor(tiles, {

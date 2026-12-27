@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react'
-import { CreateTileWizard } from './create-tile-wizard'
+import { CreateTileWizard } from './lazy-create-tile-wizard'
 
 interface Board {
   id: string

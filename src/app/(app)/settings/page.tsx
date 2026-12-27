@@ -24,6 +24,14 @@ export default async function SettingsPage() {
 
   // Fetch user's API keys
   const apiKeys = isPersonal ? [] : await db.apiKey.findMany({
+    select: {
+      id: true,
+      name: true,
+      key_prefix: true,
+      created_at: true,
+      last_used_at: true,
+      revoked_at: true,
+    },
     where: { user_id: user.id },
     orderBy: { created_at: 'desc' },
   })

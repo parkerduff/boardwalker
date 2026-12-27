@@ -36,9 +36,6 @@ interface BoardTilesViewProps {
 }
 
 export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps) {
-  const searchParams = useSearchParams()
-  const selectedTile = searchParams.get('tile')
-  const selectedIndex = tiles.findIndex((tile) => tile.id === selectedTile)
   const [layout, setLayout] = useState<'grid' | 'masonry'>('grid')
   const effectiveBasePath = basePath ?? `/boards/${boardId}`
 
@@ -64,23 +61,6 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
     url.searchParams.set('tile', tileId)
     window.history.pushState({ fromGrid: true }, '', url)
   }, [])
-
-  const handleClose = useCallback(() => {
-    if (window.history.state?.fromGrid) {
-      window.history.back()
-      return
-    }
-    // Direct links have no underlying board entry.
-    const url = new URL(window.location.href)
-    url.searchParams.delete('tile')
-    window.history.replaceState({}, '', url)
-  }, [])
-
-  const handleNavigate = useCallback((index: number) => {
-    const url = new URL(window.location.href)
-    url.searchParams.set('tile', tiles[index].id)
-    window.history.replaceState({ fromGrid: window.history.state?.fromGrid }, '', url)
-  }, [tiles])
 
   if (tiles.length === 0) {
     return (
@@ -129,6 +109,7 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
                     src={tile.thumbnailUrl}
                     alt={tile.title || ''}
                     loading={index < 8 ? 'eager' : 'lazy'}
+                    fetchPriority={index < 4 ? 'high' : 'auto'}
                     className="size-full object-cover motion-safe:transition-transform duration-200 group-hover:scale-[1.025]"
                   />
                 ) : 'No image'}
@@ -156,17 +137,43 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
         />
       )}
 
-      {selectedIndex >= 0 && (
-        <TileLightbox
-          tiles={tiles}
-          currentIndex={selectedIndex}
-          boardId={boardId}
-          isOwner={isOwner}
-          onClose={handleClose}
-          onNavigate={handleNavigate}
-          basePath={effectiveBasePath}
-        />
-      )}
+      <BoardViewer tiles={tiles} boardId={boardId} isOwner={isOwner} basePath={effectiveBasePath} />
     </>
+  )
+}
+
+// Subscribe only the viewer to URL changes, not all 50 cards and their menus.
+function BoardViewer({ tiles, boardId, isOwner, basePath }: BoardTilesViewProps) {
+  const selectedTile = useSearchParams().get('tile')
+  const selectedIndex = tiles.findIndex((tile) => tile.id === selectedTile)
+
+  const handleClose = useCallback(() => {
+    if (window.history.state?.fromGrid) {
+      window.history.back()
+      return
+    }
+    // Direct links have no underlying board entry.
+    const url = new URL(window.location.href)
+    url.searchParams.delete('tile')
+    window.history.replaceState({}, '', url)
+  }, [])
+
+  const handleNavigate = useCallback((index: number) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set('tile', tiles[index].id)
+    window.history.replaceState({ fromGrid: window.history.state?.fromGrid }, '', url)
+  }, [tiles])
+
+  if (selectedIndex < 0) return null
+  return (
+    <TileLightbox
+      tiles={tiles}
+      currentIndex={selectedIndex}
+      boardId={boardId}
+      isOwner={isOwner}
+      onClose={handleClose}
+      onNavigate={handleNavigate}
+      basePath={basePath}
+    />
   )
 }

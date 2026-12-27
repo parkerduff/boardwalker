@@ -84,7 +84,11 @@ export default async function SearchPage({ searchParams }: PageProps) {
         query={query}
         initialBoards={boardsResult.boards}
         initialBoardsNextOffset={boardsResult.next_offset}
-        initialTiles={tilesResult.tiles}
+        initialTiles={tilesResult.tiles.map(({ id, title, image }) => ({
+          id,
+          title,
+          image: image ? { thumbnail_url: image.thumbnail_url } : null,
+        }))}
         initialTilesNextOffset={tilesResult.next_offset}
       />
     </div>
