@@ -40,6 +40,13 @@ interface BoardTilesViewProps {
 // loading alone can queue the entire board on a slow connection.
 const INITIAL_COVERS = 24
 
+function canLimitCovers(list: HTMLUListElement) {
+  // Masonry columns can have different gap counts, so check every later card.
+  const later = list.querySelectorAll('[data-later]')
+  return !window.scrollY && later.length > 0 &&
+    Array.from(later).every(card => card.getBoundingClientRect().top >= window.innerHeight)
+}
+
 // Only limit native lazy loading if we can also release it before hydration.
 // The observer covers tall screens and restored positions in streamed markup.
 const coverBootstrap = `(() => {
@@ -69,9 +76,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   // before the first paint, never when switching layouts on a mounted board.
   useLayoutEffect(() => {
     const list = gallery.current
-    if (!list || list.hasAttribute('data-limit') || window.scrollY) return
-    const next = list.querySelector('[data-later]')
-    if (next && next.getBoundingClientRect().top >= window.innerHeight) {
+    if (list && !list.hasAttribute('data-limit') && canLimitCovers(list)) {
       list.setAttribute('data-limit', '')
     }
   }, [])
@@ -107,8 +112,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
     list.addEventListener('load', check, { capture: true, signal })
     list.addEventListener('error', check, { capture: true, signal })
     signal.addEventListener('abort', () => observer.disconnect())
-    const next = list.querySelector('[data-later]')
-    if (!next || window.scrollY || next.getBoundingClientRect().top < window.innerHeight) expand()
+    if (!canLimitCovers(list)) expand()
     else check()
     return () => controller.abort()
   }, [tiles, layout])
