@@ -127,14 +127,6 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     )
   ).filter((t) => t !== null)
 
-  if (tilesWithUrls.length === 0) {
-    return (
-      <div className="max-md:hidden rounded-lg border border-dashed border-[--color-border] p-10 text-center">
-        <p className="text-sm text-[--color-text-muted]">No tiles yet. Open a board to add images.</p>
-      </div>
-    )
-  }
-
   return <BoardTilesView tiles={tilesWithUrls} isOwner basePath="/dashboard" />
 }
 

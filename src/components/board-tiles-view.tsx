@@ -90,16 +90,6 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
     window.history.pushState({ fromGrid: true }, '', url)
   }, [])
 
-  if (tiles.length === 0) {
-    return (
-      <div className="text-center py-16">
-        <p className="text-sm text-[--color-text-muted]">
-          This board has no tiles yet.{isOwner && ' Select "Add" to get started.'}
-        </p>
-      </div>
-    )
-  }
-
   return (
     <>
       <LayoutSwipe
@@ -128,6 +118,13 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
         )}
       >
         {mode => {
+          if (!tiles.length) {
+            return (
+              <p className="py-16 text-center text-sm text-stone-600">
+                {home ? 'No recent photos yet.' : 'This board has no tiles yet.'}
+              </p>
+            )
+          }
           const masonry = mode === 'masonry'
           const styles = masonry ? masonryStyles(tiles.map(tile => tile.image_height / tile.image_width), titles) : null
           return (
