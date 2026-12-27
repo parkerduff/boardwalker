@@ -29,7 +29,7 @@ import {
   verify,
 } from './snapshot.mjs'
 
-const [command, revision, source] = process.argv.slice(2)
+const [command, revision, source, option] = process.argv.slice(2)
 for (const dir of ['backups', 'releases'])
   mkdirSync(join(root, dir), { recursive: true })
 const active = () => release(realpathSync(current))
@@ -52,14 +52,20 @@ async function deploy() {
     throw Error('Use recover to select a saved snapshot')
   if (command === 'recover' && !source)
     throw Error('Specify a snapshot directory')
+  const offline = command === 'recover' && option === '--offline'
+  if (option && !offline) throw Error('Unknown option')
   if (source) await verify(resolve(source))
+  if (offline)
+    console.warn(
+      'Offline recovery skips the pre-recovery snapshot and preserves the previous release in place.'
+    )
   const r = create(sha)
   let promoted = false
   try {
     const env = await database(r, true)
     stage(r, env)
     await paused(async () => {
-      const saved = previous && (await backup(previous))
+      const saved = previous && !offline && (await backup(previous))
       const path = source ? resolve(source) : saved
       const counts = path && (await restore(r, path))
       if (path) await checkHistory(r)
@@ -74,7 +80,7 @@ async function deploy() {
       promoted = true
       console.log('Activated', sha)
     })
-    if (previous) run('docker', ['stop', previous.db])
+    if (previous && !offline) run('docker', ['stop', previous.db])
   } finally {
     if (!promoted) {
       console.error(
@@ -122,7 +128,7 @@ async function main() {
       return locked('operation', () => drill(resolve(revision)))
     default:
       throw Error(
-        'Use enable, install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot>, serve, status, backup or verify <snapshot>'
+        'Use enable, install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot> [--offline], serve, status, backup or verify <snapshot>'
       )
   }
 }

@@ -85,6 +85,8 @@ npm run internal -- verify "$snapshot"
 npm run internal -- recover "$release" "$snapshot"
 ```
 
+If the current Postgres container is unavailable, verify the saved snapshot and run `npm run internal -- recover "$release" "$snapshot" --offline`. This emergency path skips the pre-recovery backup and leaves the old release and its Docker resources in place.
+
 On a replacement Mac with an empty managed directory, use `npm run internal -- install "$release" "$snapshot"` followed by `npm run internal -- enable`. This also works from a clean macOS account if the old database cannot start. Verify recent photos, boards, captions and originals before retiring the damaged copy.
 
 ## Troubleshooting
