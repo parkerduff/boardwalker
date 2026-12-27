@@ -113,6 +113,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean)
       const thumbnail = (event.target as Element).closest<HTMLButtonElement>('button[data-thumbnail]')
       if (thumbnail && !start.axis && Math.hypot(dx, dy) < 10) {
         event.preventDefault()
+        thumbnail.focus({ preventScroll: true })
         thumbnail.click()
         return
       }
