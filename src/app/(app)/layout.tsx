@@ -7,7 +7,7 @@ import { isPersonal } from '@/lib/personal'
  */
 
 import { Suspense } from 'react'
-import { PersonalLibrary } from '@/components/library-mode'
+import { PersonalLibraryProvider } from '@/components/library-mode'
 import { Sidebar } from '@/components/sidebar'
 import { GlobalSearch } from '@/components/global-search'
 
@@ -17,7 +17,7 @@ export default function AppLayout({
   children: React.ReactNode
 }) {
   return (
-    <PersonalLibrary.Provider value={isPersonal}>
+    <PersonalLibraryProvider value={isPersonal}>
       <div className="min-h-screen bg-bg">
         <Sidebar />
         <div className="ml-14">
@@ -34,6 +34,6 @@ export default function AppLayout({
           </main>
         </div>
       </div>
-    </PersonalLibrary.Provider>
+    </PersonalLibraryProvider>
   )
 }
