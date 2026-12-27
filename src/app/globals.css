@@ -89,42 +89,6 @@ select:focus-visible {
     --color-gray-100: #f2f2f7;
   }
 
-  .mobile-toolbar {
-    border-radius: 999px;
-    background-color: white;
-    box-shadow: inset 0 0 0 1px #0000000a, 0 2px 14px #00000014;
-  }
-
-  /* Keep blur off the board actions so fixed dialogs use the viewport. */
-  @supports (backdrop-filter: blur(1px)) {
-    aside.mobile-toolbar {
-      background-color: rgb(255 255 255 / 72%);
-      backdrop-filter: saturate(170%) blur(22px);
-      box-shadow: inset 0 0 0 1px #ffffffcc, 0 3px 22px #0002;
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    aside.mobile-toolbar {
-      background-color: white;
-      backdrop-filter: none;
-    }
-  }
-
-  .mobile-add {
-    min-width: 44px;
-    height: 44px;
-    padding: 0;
-    gap: 4px;
-    background: transparent;
-    color: var(--color-text-primary);
-    font-weight: 600;
-  }
-
-  .mobile-add:active {
-    opacity: 0.55;
-  }
-
   .auth-page :is(input, button) {
     min-height: 48px;
     border-radius: 14px;
@@ -137,6 +101,178 @@ select:focus-visible {
 
   .auth-page input:focus {
     border-color: var(--color-accent);
+  }
+}
+
+.masonry-item {
+  grid-row: 1;
+  grid-column: var(--phone);
+  margin-top: var(--phone-top);
+}
+@media (min-width: 600px) {
+  .masonry-item { grid-column: var(--wide); margin-top: var(--wide-top); }
+}
+@media (min-width: 64rem) {
+  .masonry-item { grid-column: var(--desktop); margin-top: var(--desktop-top); }
+}
+
+@media (min-width: 48rem) {
+  .home-all { border-radius: 99px; background: #0000000a; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  main:has(.board-header) { padding-top: 0; }
+  .board-header { margin-top: 0; padding-block: 4px; }
+}
+
+:root {
+  --glass: white;
+  --glass-dark: #303034;
+  --glass-rim: inset 0 1px 1px #fffe, inset 0 0 0 1px #ffffffb8, 0 3px 20px #0002, 0 0 0 .5px #0000000d;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass: linear-gradient(155deg, #ffffff60, transparent 50%), rgb(255 255 255 / 80%);
+    --glass-dark: linear-gradient(155deg, #ffffff20, transparent 56%), rgb(43 43 46 / 84%);
+    --glass-filter: blur(22px) saturate(170%);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass: white;
+    --glass-dark: #292929;
+    --glass-rim: inset 0 0 0 1px #666;
+    --glass-filter: none;
+  }
+}
+@media (width < 48rem) {
+  .mobile-toolbar {
+    border-radius: 99px;
+    color: #171719;
+    background: var(--glass);
+    box-shadow: var(--glass-rim);
+  }
+  /* The board action group contains fixed dialogs: never filter their ancestor. */
+  aside.mobile-toolbar, nav.mobile-toolbar, button.mobile-toolbar, a.mobile-toolbar {
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+  [data-dock] {
+    margin-inline: auto;
+    max-width: 15rem;
+  }
+  body:has(.dock-picker) [data-dock] {
+    right: calc(1rem + 68px);
+  }
+  .dock-picker {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    right: max(1rem, calc(50% - 9.625rem));
+    bottom: calc(.75rem + env(safe-area-inset-bottom));
+    z-index: 40;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+  }
+  body:has([data-dock][data-searching]) .dock-picker { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(button.mobile-toolbar, a.mobile-toolbar, .mobile-toolbar nav a, .viewer-control) {
+    transition: transform .13s ease-out;
+  }
+  :is(button.mobile-toolbar, a.mobile-toolbar, .mobile-toolbar nav a, .viewer-control):active:not(:disabled) {
+    transform: scale(.96);
+  }
+}
+
+.viewer { background-color: #090909; }
+.viewer-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(7rem, 1fr) auto;
+  width: min(100%, 100rem);
+  height: 100dvh;
+  padding: max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right))
+    max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+  gap: .5rem;
+  overflow: auto;
+}
+.viewer-stage, .viewer-details { grid-area: 1 / 1; }
+.viewer-stage { touch-action: pinch-zoom; }
+.viewer-tools { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.viewer-details { z-index: 1; width: min(100%, 28rem); justify-self: center; }
+.viewer-tools {
+  display: grid;
+  gap: .5rem;
+  align-content: center;
+  width: min(100%, 26rem);
+  justify-self: center;
+  grid-area: 2 / 1;
+}
+.viewer-control, .viewer-pair, .viewer-tools [data-tile-menu] > div > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  flex-shrink: 0;
+  background: var(--glass-dark);
+  box-shadow: inset 0 1px 1px #ffffff45, inset 0 0 0 1px #ffffff1f, 0 3px 16px #0003;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+.viewer-tools [data-tile-menu] > div > button { width: 44px; height: 44px; }
+.tile-actions {
+  width: min(14rem, calc(100vw - 2rem));
+  padding: .375rem;
+  border-radius: 1.375rem;
+  color: #171719;
+  background: var(--glass);
+  box-shadow: var(--glass-rim);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+.tile-actions > a {
+  align-content: center;
+  padding: .75rem;
+  font-size: .875rem;
+  font-weight: 500;
+}
+.tile-actions > a, .tile-actions > button {
+  min-height: 44px;
+  border-radius: 1rem;
+  gap: .75rem;
+  padding-inline: .75rem;
+  font-weight: 500;
+}
+@media (width < 48rem) {
+  .tile-actions > a { display: block; }
+}
+.tile-actions > button + button, .tile-actions > a { border-top: 1px solid #0000000d; }
+.tile-actions > button svg { width: 18px; height: 18px; }
+.viewer-tools .tile-actions {
+  top: auto;
+  bottom: calc(100% + 4px);
+  max-height: calc(100dvh - 14rem);
+}
+.viewer-pair button { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.viewer-control:disabled { opacity: .4; cursor: default; }
+.viewer-done { background: #f4f4f6; color: #171719; }
+.viewer-tools :focus-visible { outline: 2px solid #60a5fa; }
+@media (min-width: 64rem) {
+  .viewer-content:has(.viewer-details.flex) { grid-template-columns: 1fr 20rem; }
+  .viewer-details { grid-area: 1 / 2 / 3 / 3; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .viewer-content, .viewer-content:has(.viewer-details.flex) {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    grid-template-rows: minmax(12rem, 1fr);
+  }
+  .viewer-details { grid-area: 1 / 1; }
+  .viewer-tools { grid-area: 1 / 2; align-content: start; }
+  .viewer-tools .tile-actions {
+    top: 100%;
+    bottom: auto;
+    max-height: calc(100dvh - 5rem);
   }
 }
 

@@ -6,9 +6,9 @@
 
 export default function BoardLoading() {
   return (
-    <div className="animate-pulse">
+    <div className="motion-safe:animate-pulse">
       {/* Header skeleton */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex items-start justify-between mb-2">
         <div className="min-w-0 space-y-2">
           <div className="flex items-center gap-3">
             <div className="h-6 bg-gray-200 rounded w-48" />
@@ -19,7 +19,7 @@ export default function BoardLoading() {
       </div>
 
       {/* Tile grid skeleton */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-3 lg:grid-cols-4 gap-1.5">
         {Array.from({ length: 12 }).map((_, i) => (
           <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
         ))}

@@ -18,12 +18,13 @@ interface Board {
 }
 
 interface TileViewerMenuProps {
+  onDetails?: () => void
   tileId: string
   imageUrl?: string | null
   boardPath?: string // If provided and starts with /b/, copy board URL with ?tile= instead of /tiles/
 }
 
-export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuProps) {
+export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileViewerMenuProps) {
   const router = useRouter()
   const { toast } = useToast()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -158,7 +159,7 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
   return (
     <div ref={menuRef} className="relative">
       <button
-        aria-label="Tile actions"
+        aria-label={onDetails ? 'More' : 'Tile actions'}
         aria-expanded={isOpen}
         onClick={(e) => {
           e.preventDefault()
@@ -176,9 +177,20 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath }: TileViewerMenuPr
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
+        <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {!showAddToBoard ? (
             <>
+              {onDetails && (
+                <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
+                  setIsOpen(false)
+                  onDetails()
+                }}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M4 4h10M4 9h7M4 14h4M10 20l1-4 9-9 3 3-9 9z" />
+                  </svg>
+                  Photo details
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.preventDefault()

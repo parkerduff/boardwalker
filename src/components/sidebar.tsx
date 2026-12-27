@@ -13,7 +13,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const navItems = [
-  { href: '/dashboard', label: 'Boards', icon: BoardsIcon },
+  { href: '/dashboard', label: 'Library', icon: BoardsIcon },
   { href: '/search', label: 'Search', icon: SearchIcon },
   { href: '/trash', label: 'Trash', icon: TrashIcon },
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
@@ -78,7 +78,7 @@ function Navigation({ trigger, onSearch, searching }: NavigationProps) {
   const pathname = usePathname()
 
   return (
-    <aside className={`${searching ? 'max-md:hidden' : ''} fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg`}>
+    <aside data-dock data-searching={searching || undefined} className={`${searching ? 'max-md:hidden' : ''} fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg`}>
       <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
@@ -86,7 +86,8 @@ function Navigation({ trigger, onSearch, searching }: NavigationProps) {
         {navItems.map(({ href, label, icon: Icon }) => {
           if (href === '/search') {
             return (
-              <button key={href} ref={trigger} onClick={onSearch} className="md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
+              <button key={href} ref={trigger} onClick={onSearch} aria-current={pathname === '/search' ? 'page' : undefined}
+                className="rounded-full aria-current:bg-black/10 md:hidden flex-1 grid place-items-center content-center gap-0.5 h-12">
                 <Icon className="size-6" />
                 <span className="text-[11px] font-medium">Search</span>
               </button>
@@ -101,6 +102,7 @@ function Navigation({ trigger, onSearch, searching }: NavigationProps) {
               aria-current={active ? 'page' : undefined}
               className={`group relative grid w-20 max-md:flex-1 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70
                 ${href === '/trash' ? 'md:mt-auto' : ''}
+                ${href !== '/dashboard' ? 'max-md:hidden' : ''}
                 ${active ? 'max-md:bg-black/10 max-md:text-black md:bg-teal-50 md:text-teal-800' : 'text-stone-600'}`}
             >
               <Icon className="size-6 md:size-5" />

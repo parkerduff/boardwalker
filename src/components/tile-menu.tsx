@@ -22,9 +22,10 @@ interface TileMenuProps {
   tileId: string
   currentBoardId?: string
   onRemove?: () => void
+  onDetails?: () => void
 }
 
-export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
+export function TileMenu({ tileId, currentBoardId, onRemove, onDetails }: TileMenuProps) {
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
@@ -286,7 +287,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
   return (
     <div ref={menuRef} className="relative">
       <button
-        aria-label="Tile actions"
+        aria-label={onDetails ? 'More' : 'Tile actions'}
         aria-expanded={isOpen}
         onMouseEnter={preload}
         onClick={(e) => {
@@ -309,7 +310,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
+        <div className="tile-actions absolute right-0 top-full mt-1 z-50 w-48 bg-white rounded-lg shadow-xl py-1 max-h-[70dvh] overflow-y-auto overscroll-contain">
           {showRemoveConfirm ? (
             <div className="p-3">
               <p className="text-sm text-gray-700 mb-3">
@@ -358,6 +359,17 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
             </div>
           ) : !showAddToBoard && !showDetails && !showSharePanel ? (
             <>
+              {onDetails && (
+                <button className="w-full flex items-center text-sm hover:bg-gray-100" onClick={() => {
+                  setIsOpen(false)
+                  onDetails()
+                }}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M4 4h10M4 9h7M4 14h4M10 20l1-4 9-9 3 3-9 9z" />
+                  </svg>
+                  Edit details
+                </button>
+              )}
               {!personal && (
                 <button
                   onClick={(e) => {
@@ -382,8 +394,11 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                   e.stopPropagation()
                   handleOpenAddToBoard()
                 }}
-                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
+                className="w-full flex items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
               >
+                <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M12 5v14" />
+                </svg>
                 Add to board...
               </button>
               <button
@@ -392,9 +407,12 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                   e.stopPropagation()
                   handleOpenDetails()
                 }}
-                className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
+                className="w-full flex items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100"
               >
-                Details & boards
+                <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 4h16v16H4zM4 10h16M10 10v10" />
+                </svg>
+                {onDetails ? 'Boards & file info' : 'Details & boards'}
               </button>
               {currentBoardId && (
                 <button
@@ -404,8 +422,11 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     handleShowRemoveConfirm()
                   }}
                   disabled={isLoading}
-                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50"
+                  className="w-full flex items-center gap-2 px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50"
                 >
+                  <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14" />
+                  </svg>
                   Remove from board
                 </button>
               )}
@@ -420,7 +441,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     setShowAddToBoard(false)
                     setBoardSearch('')
                   }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Back to tile actions" className="p-1 text-gray-400 hover:text-gray-600 rounded"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -473,7 +494,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     e.stopPropagation()
                     setShowSharePanel(false)
                   }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Back to tile actions" className="p-1 text-gray-400 hover:text-gray-600 rounded"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -548,23 +569,23 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     e.stopPropagation()
                     setShowDetails(false)
                   }}
-                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Back to tile actions" className="p-1 text-gray-400 hover:text-gray-600 rounded"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
                 </button>
-                <span className="text-xs font-medium text-gray-500">Details</span>
+                <span className="text-xs font-medium text-gray-500">{onDetails ? 'Boards & file info' : 'Details'}</span>
               </div>
               <div className="px-4 py-2 space-y-2 text-xs">
-                <div>
+                {!onDetails && <div>
                   <span className="text-gray-500">Title:</span>{' '}
                   {tileDetails ? (
                     <span className="text-gray-900">{tileDetails.title || '—'}</span>
                   ) : (
                     <span className="inline-block w-20 h-3 bg-gray-200 rounded animate-pulse" />
                   )}
-                </div>
+                </div>}
                 <div>
                   <span className="text-gray-500">Dimensions:</span>{' '}
                   {tileDetails ? (
@@ -581,7 +602,7 @@ export function TileMenu({ tileId, currentBoardId, onRemove }: TileMenuProps) {
                     <span className="inline-block w-16 h-3 bg-gray-200 rounded animate-pulse" />
                   )}
                 </div>
-                {tileDetails?.source_url && (
+                {!onDetails && tileDetails?.source_url && (
                   <div className="truncate">
                     <span className="text-gray-500">Source:</span>{' '}
                     <a

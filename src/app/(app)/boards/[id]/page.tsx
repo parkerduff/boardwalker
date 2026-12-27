@@ -64,7 +64,7 @@ async function PublicBoardOwnerControlsAsync({
   if (user?.id !== ownerId) return null
   
   return (
-    <div className="mobile-toolbar flex items-center gap-2 shrink-0 max-md:pl-4">
+    <div className="mobile-toolbar flex items-center gap-2 shrink-0">
       <CreateTileButton preselectedBoardId={boardId} />
       <BoardMenu
         boardId={boardId}
@@ -191,28 +191,28 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
   return (
     <>
       {/* Inline board header - renders immediately */}
-      <div className="flex max-md:flex-wrap items-start justify-between gap-2 mb-4 md:mb-6">
-            <Link href="/dashboard" aria-label="Back to boards" className="mobile-toolbar md:hidden grid place-items-center size-11 text-zinc-900">
+      <div className="board-header flex items-center justify-between gap-2 max-md:-mx-1 max-md:-mt-3 py-1.5">
+            <Link href="/dashboard" aria-label="Back to boards" className="mobile-toolbar shrink-0 md:hidden grid place-items-center size-11 text-zinc-900">
               <svg width="12" height="20" viewBox="0 0 12 20" fill="none" aria-hidden="true">
                 <path d="M10 2L2 10l8 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </Link>
-            <div className="min-w-0 max-md:w-full max-md:order-last">
-              <div className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3">
-                <h1 className="max-md:w-full text-2xl md:text-3xl tracking-tight font-semibold break-words md:truncate">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap md:flex-nowrap items-center gap-x-2 md:gap-3">
+                <h1 className="max-md:w-full text-lg leading-6 md:text-2xl tracking-tight font-semibold truncate">
                   {board.name}
                 </h1>
-                {!isPersonal && <span className="text-xs text-stone-600 capitalize px-1.5 py-0.5 rounded bg-gray-100 shrink-0">
+                {!isPersonal && <span className="text-xs text-stone-600 capitalize shrink-0">
                   {board.visibility === 'link_shared' ? 'Link only' : board.visibility}
                 </span>}
                 <span className="text-xs text-stone-600 shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
               </div>
               {board.description && (
-                <p className="mt-1 break-words text-sm text-gray-500">{board.description}</p>
+                <p className="mt-1 break-words text-sm text-stone-600">{board.description}</p>
               )}
             </div>
             {board.isOwner && (
-              <div className="mobile-toolbar flex items-center gap-2 shrink-0 max-md:pl-4">
+              <div className="mobile-toolbar flex items-center gap-2 shrink-0">
                 <CreateTileButton preselectedBoardId={board.id} />
                 <BoardMenu
                   boardId={board.id}

@@ -9,7 +9,7 @@
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
+import { BoardTilesView } from '@/components/board-tiles-view'
 import { db } from '@/lib/db/client'
 import { getAssetSignedUrls, getTileSignedUrls } from '@/lib/services/tile-service'
 import { listDashboardBoards } from '@/lib/services/board-service'
@@ -28,14 +28,14 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <section className="mb-5 md:mb-10">
+      <section className="mb-0">
         <Suspense fallback={<BoardsSectionSkeleton />}>
           <BoardsSectionAsync userId={user.id} />
         </Suspense>
       </section>
 
       <section>
-        <div className="max-md:sr-only flex items-center justify-between mb-5">
+        <div className="sr-only">
           <h2 className="text-xl tracking-tight font-semibold">Recent tiles</h2>
         </div>
         <Suspense fallback={<RecentTilesSkeleton />}>
@@ -92,6 +92,10 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     select: {
       id: true,
       title: true,
+      caption: true,
+      notes: true,
+      source_url: true,
+      _count: { select: { media: true } },
       cover_media: {
         select: {
           asset: {
@@ -106,8 +110,19 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     await Promise.all(
       tiles.map(async (tile) => {
         const signedUrls = await getTileSignedUrls(tile)
-        if (!signedUrls) return null
-        return { ...tile, thumbnailUrl: signedUrls.thumbnail }
+        if (!signedUrls || !tile.cover_media) return null
+        return {
+          id: tile.id,
+          title: tile.title,
+          caption: tile.caption,
+          notes: tile.notes,
+          sourceUrl: tile.source_url,
+          thumbnailUrl: signedUrls.thumbnail,
+          displayUrl: signedUrls.display || signedUrls.original,
+          image_width: tile.cover_media.asset.width,
+          image_height: tile.cover_media.asset.height,
+          mediaCount: tile._count.media,
+        }
       })
     )
   ).filter((t) => t !== null)
@@ -120,43 +135,12 @@ async function RecentTilesAsync({ userId }: { userId: string }) {
     )
   }
 
-  return (
-    <div className="max-md:columns-2 md:grid md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
-      {tilesWithUrls.map((tile) => (
-        <Link
-          key={tile.id}
-          href={`/tiles/${tile.id}`}
-          className="group min-w-0 block max-md:break-inside-avoid max-md:mb-4"
-          data-testid={`tile-card-${tile.id}`}
-        >
-          {tile.thumbnailUrl ? (
-            <img
-              src={tile.thumbnailUrl}
-              alt={tile.title || ''}
-              width={tile.cover_media?.asset.width}
-              height={tile.cover_media?.asset.height}
-              className="w-full h-auto md:aspect-square rounded-lg md:rounded-sm object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="w-full aspect-square bg-[--color-bg] flex items-center justify-center">
-              <span className="text-[--color-text-faint] text-sm">No image</span>
-            </div>
-          )}
-          {tile.title && (
-            <div className="pt-1.5 md:pt-2">
-              <p className="text-xs line-clamp-2 break-words md:block md:text-sm md:truncate">{tile.title}</p>
-            </div>
-          )}
-        </Link>
-      ))}
-    </div>
-  )
+  return <BoardTilesView tiles={tilesWithUrls} isOwner basePath="/dashboard" />
 }
 
 function RecentTilesSkeleton() {
   return (
-    <div className="max-md:columns-2 md:grid md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4 animate-pulse">
+    <div className="grid grid-cols-2 min-[600px]:grid-cols-3 lg:grid-cols-4 gap-1.5 motion-safe:animate-pulse">
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="aspect-square bg-gray-200 rounded-lg" />
       ))}

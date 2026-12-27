@@ -1,5 +1,6 @@
 'use client'
 
+import { TitlePreference } from './gallery-preferences'
 import { usePersonalLibrary } from './library-mode'
 
 /**
@@ -184,7 +185,7 @@ export function BoardMenu({
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="max-md:size-11 max-md:grid max-md:place-items-center max-md:rounded-full max-md:text-zinc-900 p-2 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-        aria-label="Board options"
+        aria-label="Board options" aria-expanded={isOpen}
       >
         <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
           <circle cx="6" cy="12" r="2" />
@@ -194,7 +195,8 @@ export function BoardMenu({
       </button>
 
       {isOpen && !showEdit && !showShare && !showDelete && (
-        <div className="absolute right-0 top-10 z-50 w-40 bg-white rounded-lg shadow-xl py-1 overflow-hidden">
+        <div className="tile-actions absolute right-0 top-12 z-50 max-h-[70dvh] overflow-auto">
+          <TitlePreference onSelect={closeAll} />
           <button
             onClick={() => {
               setVisibility(initialVisibility)
