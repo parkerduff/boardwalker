@@ -710,3 +710,13 @@ dialog.board-picker {
 @media (min-width: 48rem) {
   dialog.board-picker { margin: auto; border-radius: 1.5rem; }
 }
+
+/* The native sort and filter selects are transparent over their labels. */
+:root:not([data-touch]) label.mobile-toolbar:has(select:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+:root[data-touch] :is(button, a, select, dialog, [role="button"]):focus {
+  outline: none;
+}

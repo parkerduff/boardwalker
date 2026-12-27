@@ -106,7 +106,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
     <>
       <div className="home-toolbar flex flex-wrap items-center gap-2 max-[360px]:gap-1 mb-2">
         <h1 className="sr-only">Library</h1>
-        <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full focus-within:ring-2">
+        <label className="mobile-toolbar relative flex items-center gap-1 px-2 h-11 text-sm font-semibold rounded-full">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4" />
           </svg>
@@ -119,7 +119,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
             ))}
           </select>
         </label>
-        <label className="mobile-toolbar mr-auto relative flex items-center justify-center gap-2 size-11 md:w-auto md:px-3 text-sm rounded-full focus-within:ring-2">
+        <label className="mobile-toolbar mr-auto relative flex items-center justify-center gap-2 size-11 md:w-auto md:px-3 text-sm rounded-full">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
             <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
             <circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" />

@@ -53,7 +53,7 @@ export function BoardFields({
             name="visibility"
             value={visibility}
             onChange={(e) => setVisibility?.(e.target.value as Visibility)}
-            className="min-w-0 h-12 flex-1 text-right bg-transparent focus-visible:ring-2 focus-visible:ring-stone-500 rounded text-stone-950"
+            className="min-w-0 h-12 flex-1 text-right bg-transparent rounded text-stone-950"
           >
             <option value="private">Private</option>
             <option value="public">Public</option>
