@@ -93,12 +93,12 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
     >
       {tabs(settle)}
       <div className="max-md:-mx-4 max-md:overflow-clip">
-        <div className="layout-track relative">
+        <div className="layout-track grid grid-cols-1 items-start">
           {(['grid', 'masonry'] as const).map(mode => (
             <div
               key={mode}
               inert={layout !== mode}
-              className={`max-md:px-4 ${layout === mode ? '' : 'absolute inset-x-0 top-0'}`}
+              className="col-start-1 row-start-1 min-w-0 max-md:px-4"
             >
               {(layout === mode || paging) && children(mode)}
             </div>
