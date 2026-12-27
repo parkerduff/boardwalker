@@ -8,6 +8,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { acceptedImageTypes } from './use-tile-picker'
 import { useToast } from './toast'
 
 interface Board {
@@ -16,6 +17,7 @@ interface Board {
 }
 
 interface CreateTileWizardProps {
+  initialFile?: File
   boards: Board[]
   preselectedBoardId?: string
   onClose: () => void
@@ -26,7 +28,6 @@ interface DuplicateInfo {
   existingTileTitle: string | null
 }
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 
 async function computeHash(file: File): Promise<string> {
@@ -36,7 +37,7 @@ async function computeHash(file: File): Promise<string> {
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function CreateTileWizard({ boards, preselectedBoardId, onClose }: CreateTileWizardProps) {
+export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onClose }: CreateTileWizardProps) {
   const router = useRouter()
   const { toast } = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -49,7 +50,6 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
   const [selectedBoardId, setSelectedBoardId] = useState(preselectedBoardId || '')
   const [isDragOver, setIsDragOver] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
   const [duplicateInfo, setDuplicateInfo] = useState<DuplicateInfo | null>(null)
   const [imageHash, setImageHash] = useState<string | null>(null)
@@ -63,8 +63,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose, isSaving])
 
-  const handleFile = useCallback(async (f: File) => {
-    if (!ACCEPTED_TYPES.includes(f.type)) {
+  const handleFile = useCallback((f: File) => {
+    if (!acceptedImageTypes.includes(f.type)) {
       toast({ message: 'File type not supported. Use JPEG, PNG, GIF, or WebP.', type: 'error' })
       return
     }
@@ -75,36 +75,55 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
 
     // Show form immediately
     setFile(f)
-    setPreview(URL.createObjectURL(f))
+    setImageHash(null)
     setDuplicateInfo(null)
-    if (!title) {
-      setTitle(f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '))
-    }
+    setIsCheckingDuplicate(true)
+    setTitle(current => current || f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '))
+  }, [toast])
 
-    // Check for duplicate in background
-    try {
-      const hash = await computeHash(f)
-      setImageHash(hash)
+  useEffect(() => {
+    if (initialFile) handleFile(initialFile)
+  }, [initialFile, handleFile])
 
-      const res = await fetch('/api/tiles/check-hash', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hash }),
-      })
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    const controller = new AbortController()
+    const { signal } = controller
 
-      if (res.ok) {
+    async function checkDuplicate(selected: File) {
+      try {
+        const hash = await computeHash(selected)
+        if (signal.aborted) return
+        setImageHash(hash)
+        const res = await fetch('/api/tiles/check-hash', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hash }),
+          signal,
+        })
+        if (!res.ok) return
         const data = await res.json()
-        if (data.isDuplicate) {
+        if (!signal.aborted && data.isDuplicate) {
           setDuplicateInfo({
             existingTileId: data.existingTile.id,
             existingTileTitle: data.existingTile.title,
           })
         }
+      } catch (error) {
+        if (!signal.aborted) console.error('Duplicate check failed:', error)
+      } finally {
+        if (!signal.aborted) setIsCheckingDuplicate(false)
       }
-    } catch (err) {
-      console.error('Duplicate check failed:', err)
     }
-  }, [title, toast])
+
+    void checkDuplicate(file)
+    return () => {
+      controller.abort()
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -217,7 +236,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={ACCEPTED_TYPES.join(',')}
+                accept={acceptedImageTypes.join(',')}
                 onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
                 className="hidden"
               />
@@ -270,7 +289,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, onClose }: Create
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept={ACCEPTED_TYPES.join(',')}
+                    accept={acceptedImageTypes.join(',')}
                     onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
                     className="hidden"
                   />

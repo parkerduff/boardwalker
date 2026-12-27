@@ -5,6 +5,7 @@ import { usePersonalLibrary } from './library-mode'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { AddMenu } from './add-menu'
 import Link from 'next/link'
+import { useTilePicker } from './use-tile-picker'
 import { CreateTileWizard } from './lazy-create-tile-wizard'
 
 interface Board {
@@ -178,7 +179,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
   const personal = usePersonalLibrary()
   const [expanded, setExpanded] = useState(false)
   const [showAll, setShowAll] = useState(false)
-  const [addToBoardId, setAddToBoardId] = useState<string | null>(null)
+  const picker = useTilePicker()
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all')
   const [sortBy, setSortBy] = useState<SortOption>('updated')
 
@@ -275,7 +276,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         <AddMenu boards={wizardBoards} />
       </div>
       {boards.length === 0 && (
-        <p className="py-12 text-center text-stone-600">Use Add to create your first board.</p>
+        <p className="py-12 text-center text-stone-600">Create your first board to start saving images.</p>
       )}
 
       {/* Empty state for filtered results */}
@@ -321,7 +322,7 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
               <div className="absolute top-0 w-full aspect-square md:aspect-[3/2] grid place-items-center pointer-events-none">
                 <button
                   className="pointer-events-auto text-sm font-medium rounded-full bg-white px-4 py-2 hover:text-teal-700"
-                  onClick={() => setAddToBoardId(board.id)}
+                  onClick={() => picker.open(board.id)}
                   aria-label={`Add tiles to ${board.name}`}
                 >
                   + Add tiles
@@ -341,11 +342,12 @@ export function BoardsGrid({ boards, initialLimit = 9, showFilters = true }: Boa
         </button>
       )}
 
-      {addToBoardId && (
+      {picker.selection && (
         <CreateTileWizard
           boards={wizardBoards}
-          preselectedBoardId={addToBoardId}
-          onClose={() => setAddToBoardId(null)}
+          preselectedBoardId={picker.selection.boardId}
+          initialFile={picker.selection.file}
+          onClose={picker.close}
         />
       )}
     </>
