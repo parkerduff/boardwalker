@@ -7,7 +7,7 @@ test.skip(!board, 'Set TEST_GALLERY_PATH to a local gallery with two photos')
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
 for (const layout of ['grid', 'masonry']) {
-  test(`opens a pre-hydration ${layout} tap once`, async ({ page }) => {
+  test(`opens a pre-hydration ${layout} tap once`, async ({ page, baseURL }) => {
     await page.addInitScript(mode => localStorage.setItem('boardwalker:layout', mode), layout)
     let release!: () => void
     const ready = new Promise<void>(resolve => { release = resolve })
@@ -15,13 +15,20 @@ for (const layout of ['grid', 'masonry']) {
       await ready
       await route.continue()
     })
-    await page.goto(board!, { waitUntil: 'commit' })
+    const url = new URL(board!, baseURL)
+    if (layout === 'masonry') {
+      // A shared link can outlive its selected photo.
+      url.searchParams.set('tile', '00000000-0000-4000-8000-000000000000')
+      url.searchParams.set('photo', '2')
+    }
+    await page.goto(url.href, { waitUntil: 'commit' })
     const card = page.locator('[data-tile-id]').nth(1)
     await expect(card.locator('img')).toBeVisible()
     await expect(page.locator('.layout-tabs [aria-pressed]')).toHaveCount(0)
     const start = new URL(page.url())
     const selected = new URL(start)
     selected.searchParams.set('tile', (await card.getAttribute('data-tile-id'))!)
+    selected.searchParams.delete('photo')
     await card.tap()
     await expect(card).toHaveCSS('opacity', '0.65')
     await card.tap()

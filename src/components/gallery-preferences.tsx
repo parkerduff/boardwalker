@@ -28,7 +28,9 @@ const bootstrap = `try {
     const card = event.target.closest?.('button[data-tile-id]')
     if (!card) return
     event.stopImmediatePropagation()
-    if (pending || new URLSearchParams(location.search).has('tile')) return
+    if (pending) return
+    const selected = new URLSearchParams(location.search).get('tile')
+    if (selected && card.closest('ul')?.querySelector('button[data-tile-id="' + CSS.escape(selected) + '"]')) return
     pending = { card, href: location.href }
     pending.feedback = card.animate?.({ opacity: 0.65 }, { fill: 'forwards' })
     window.addEventListener('pagehide', clear)
