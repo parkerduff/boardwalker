@@ -10,8 +10,7 @@ async function loadImage(src: string) {
   return blob
 }
 
-async function clipboardPng(src: string) {
-  const blob = await loadImage(src)
+async function asPng(blob: Blob) {
   if (blob.type === 'image/png') return blob
   const image = await createImageBitmap(blob)
   try {
@@ -79,19 +78,28 @@ export function PhotoActionsDialog({ src, close }: ImageActionProps) {
 
 export function ImageActions({ src, close, compact }: ImageActionProps & { compact?: boolean }) {
   const { toast } = useToast()
+  const ios = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  )
   const [busy, setBusy] = useState(false)
   const [fallback, setFallback] = useState(false)
 
   const [file, setFile] = useState<File | null>(null)
   // Prepare the file before the tap so Safari retains transient user activation.
   useLayoutEffect(() => {
-    if (!compact) return
+    if (!compact && !ios) return
     if (!navigator.canShare || !navigator.share) {
       setFallback(true)
       return
     }
     let active = true
-    loadImage(src).then(blob => {
+    loadImage(src).then(async source => {
+      if (!active) return
+      // The viewer usually shows WebP. Give Photos a standard image attachment.
+      const blob = ios && !compact && ['image/webp', 'image/avif'].includes(source.type)
+        ? await asPng(source)
+        : source
       if (!active) return
       const photo = new File([blob], `photo.${blob.type.split('/')[1]}`, { type: blob.type })
       if (navigator.canShare({ files: [photo] })) setFile(photo)
@@ -100,7 +108,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
       if (active) setFallback(true)
     })
     return () => { active = false }
-  }, [compact, src])
+  }, [compact, ios, src])
 
   async function share() {
     if (!file) return
@@ -109,13 +117,16 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
       await navigator.share({ files: [file] })
       close()
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) setFallback(true)
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        setFile(null)
+        setFallback(true)
+      }
     } finally {
       setBusy(false)
     }
   }
 
-  async function save() {
+  async function download() {
     setBusy(true)
     try {
       const blob = await loadImage(src)
@@ -142,7 +153,7 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
         throw new Error('Image clipboard unavailable')
       }
       // WebKit requires write() during the tap, before the image finishes loading.
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': clipboardPng(src) })])
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': loadImage(src).then(asPng) })])
       toast({ type: 'success', message: 'Still image copied as PNG' })
       close()
     } catch {
@@ -170,13 +181,23 @@ export function ImageActions({ src, close, compact }: ImageActionProps & { compa
         </svg>
         {compact ? 'Copy' : 'Copy image'}
       </button>
-      {!compact && <button className={row} onClick={save} disabled={busy}>
+      {!compact && (!ios || !fallback || file) && <button className={row}
+        onClick={ios ? share : download} disabled={busy || (ios && !file)}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
         </svg>
-        Save image
+        {ios ? (
+          <span className="text-left">
+            Save to Photos
+            <span className="block text-xs opacity-80">{file ? 'Choose “Save Image”' : 'Preparing image…'}</span>
+          </span>
+        ) : 'Save image'}
       </button>}
-      {fallback && <a href={src} target="_blank" rel="noreferrer" className="block">Open image</a>}
+      {fallback && <a href={src} target="_blank" rel="noreferrer" className="block">
+        {ios && !compact ? (
+          <span>Save to Photos<span className="block text-xs opacity-80">Open, then touch and hold the image</span></span>
+        ) : 'Open image'}
+      </a>}
       {!compact && <hr />}
     </>
   )
