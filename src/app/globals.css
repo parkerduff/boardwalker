@@ -266,7 +266,8 @@ html:not([data-titles]) .gallery-title { display: none; }
   }
 }
 
-.viewer { background-color: #090909; }
+/* Safari paints the landscape safe-area gutters from the page background. */
+html:has(.viewer[open]), body:has(.viewer[open]), .viewer { background-color: #090909; }
 .viewer > [data-toasts] {
   inset: max(.75rem, env(safe-area-inset-top)) 0 auto;
   margin-inline: auto;
@@ -274,7 +275,7 @@ html:not([data-titles]) .gallery-title { display: none; }
   z-index: 40;
 }
 .viewer > [data-toasts] > div { animation: none; }
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) and (not (pointer: coarse)) {
   .viewer > [data-toasts] {
     right: 16rem;
     max-width: calc(100vw - 18rem);
@@ -433,7 +434,7 @@ dialog.photo-actions .tile-actions {
 .viewer-control:disabled { opacity: .4; cursor: default; }
 .viewer-done { background: #f4f4f6; color: #171719; }
 .viewer-tools :focus-visible { outline: 2px solid #60a5fa; }
-@media (width < 48rem) and (pointer: coarse), (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
+@media (pointer: coarse) {
   .viewer-stage { flex-direction: column; }
   .viewer-progress {
     display: flex;
@@ -481,7 +482,7 @@ dialog.photo-actions .tile-actions {
     max-height: 2lh;
     position: relative;
     flex: none;
-    width: calc(100% - 2.5rem);
+    width: min(38rem, 100% - 2.5rem);
     margin-top: .875rem;
     color: #dedee2;
     font-size: .9375rem;
@@ -522,6 +523,7 @@ dialog.photo-actions .tile-actions {
   .viewer-strip [data-testid="lightbox-media-indicator"], .viewer-navigation > span,
   .viewer-label, .viewer-done span, .viewer-strip .viewer-control { display: none; }
   .viewer-heading, .viewer-navigation { display: contents; }
+  .viewer-strip { grid-area: 1 / 1; }
   .viewer-strip > div:first-child { justify-content: start; gap: 4px; }
   .viewer-strip img { width: 32px; height: 32px; margin: auto; }
   .viewer-pair:not(:focus-within) {
@@ -560,17 +562,12 @@ dialog.photo-actions .tile-actions {
     padding-bottom: max(.75rem, env(safe-area-inset-bottom));
     gap: .25rem;
   }
-  .viewer-strip { grid-area: 1 / 1; }
 }
-@media (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
-  .viewer-strip { grid-area: 2 / 1 / 3 / 4; }
-  .viewer-pair:focus-within { bottom: auto; top: 120px; }
-}
-@media (min-width: 64rem) {
+@media (min-width: 64rem) and (not (pointer: coarse)) {
   .viewer-content:has(.viewer-details.flex) { grid-template-columns: 1fr 20rem; }
   .viewer-details { grid-area: 1 / 2 / 3 / 3; }
 }
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) and (not (pointer: coarse)) {
   .viewer-content, .viewer-content:has(.viewer-details.flex) {
     grid-template-columns: minmax(0, 1fr) 16rem;
     grid-template-rows: minmax(12rem, 1fr);
@@ -582,6 +579,32 @@ dialog.photo-actions .tile-actions {
     bottom: auto;
     max-height: calc(100dvh - 5rem);
   }
+}
+
+/* On short touch screens, share the counter row with the controls. */
+@media (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
+  .viewer-content { grid-template-rows: minmax(0, 1fr); }
+  .viewer-count { height: 52px; padding: 0; flex: none; }
+  .viewer-tools {
+    grid-area: 1 / 1;
+    align-self: start;
+    z-index: 2;
+    pointer-events: none;
+    padding-inline: .25rem;
+    gap: .25rem;
+  }
+  .viewer-tools :is(.viewer-strip, .viewer-pair, .viewer-done, [data-tile-menu]) {
+    pointer-events: auto;
+  }
+  .viewer-strip { justify-self: start; }
+  .viewer-pair:focus-within { bottom: auto; top: 100%; }
+  .viewer-tools .tile-actions {
+    top: 100%;
+    right: -56px;
+    bottom: auto;
+    max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom));
+  }
+  .viewer-details { z-index: 3; }
 }
 
 @media (width < 48rem) {
