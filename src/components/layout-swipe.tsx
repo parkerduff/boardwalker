@@ -24,6 +24,21 @@ export function LayoutSwipe({ layout, onSelect, tabs, children }: LayoutSwipePro
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
+  useEffect(() => {
+    const pager = root.current
+    if (!pager) return
+    // React's passive touchmove listener cannot cancel browser history swipes.
+    function claimHorizontalDrag(event: globalThis.TouchEvent) {
+      const origin = start.current
+      if (!origin || event.touches.length !== 1 || !event.cancelable) return
+      const dx = Math.abs(event.touches[0].clientX - origin.clientX)
+      const dy = Math.abs(event.touches[0].clientY - origin.clientY)
+      if (dx > dy * 1.5) event.preventDefault()
+    }
+    pager.addEventListener('touchmove', claimHorizontalDrag, { passive: false })
+    return () => pager.removeEventListener('touchmove', claimHorizontalDrag)
+  }, [])
+
   function settle(next: Layout) {
     start.current = null
     const element = root.current
