@@ -154,3 +154,49 @@ select:focus-visible {
     background: white;
   }
 }
+
+@media (width < 48rem) {
+  .layout-pager {
+    --page: 0;
+  }
+
+  .layout-pager[data-layout="masonry"] {
+    --page: 1;
+  }
+
+  .layout-track {
+    transform: translateX(calc(-100% * var(--drag, var(--page))));
+  }
+
+  .layout-track > :last-child {
+    translate: 100% 0;
+  }
+
+  .layout-tabs {
+    position: relative;
+  }
+
+  .layout-tabs::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 50%;
+    height: 2px;
+    background: currentColor;
+    transform: translateX(calc(100% * var(--drag, var(--page))));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .layout-pager[data-paging]:not([data-dragging]) .layout-tabs::after,
+    .layout-pager[data-paging]:not([data-dragging]) .layout-track {
+      transition: transform 210ms cubic-bezier(.22,.7,.24,1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .layout-pager[data-dragging] {
+      --drag: var(--page) !important;
+    }
+  }
+}

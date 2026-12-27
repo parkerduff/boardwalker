@@ -75,27 +75,32 @@ export function BoardTilesView({ tiles, boardId, isOwner, basePath }: BoardTiles
 
   return (
     <>
-      <LayoutSwipe onSelect={selectLayout}>
-        <div className="flex justify-center md:justify-end max-md:-mx-4 md:mb-4">
-          <div role="group" aria-label="Board layout" className="flex max-md:w-full md:gap-1 md:rounded-lg md:bg-stone-200/60 md:p-1">
-            {(['grid', 'masonry'] as const).map((mode) => (
-              <button
-                key={mode}
-                aria-pressed={layout === mode}
-                onClick={() => selectLayout(mode)}
-                className="flex max-md:flex-1 justify-center max-md:h-12 max-md:border-b-2 max-md:border-transparent max-md:aria-pressed:border-black items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 md:aria-pressed:bg-white max-md:aria-pressed:text-black md:aria-pressed:text-teal-800"
-              >
-                <svg className="max-md:size-5" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-                  <path d={mode === 'grid'
-                    ? 'M0 0h6v6H0zM8 0h6v6H8zM0 8h6v6H0zM8 8h6v6H8z'
-                    : 'M0 0h6v8H0zM8 0h6v4H8zM0 10h6v4H0zM8 6h6v8H8z'} />
-                </svg>
-                <span className="max-md:sr-only">{mode}</span>
-              </button>
-            ))}
+      <LayoutSwipe
+        layout={layout}
+        onSelect={selectLayout}
+        tabs={select => (
+          <div className="flex justify-center md:justify-end max-md:-mx-4 md:mb-4">
+            <div role="group" aria-label="Board layout" className="layout-tabs flex max-md:w-full md:gap-1 md:rounded-lg md:bg-stone-200/60 md:p-1">
+              {(['grid', 'masonry'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  aria-pressed={layout === mode}
+                  onClick={() => select(mode)}
+                  className="flex max-md:flex-1 justify-center max-md:h-12 items-center gap-2 md:rounded-md px-3 py-2 md:py-1 text-sm font-medium capitalize text-stone-600 md:aria-pressed:bg-white max-md:aria-pressed:text-black md:aria-pressed:text-teal-800"
+                >
+                  <svg className="max-md:size-5" width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                    <path d={mode === 'grid'
+                      ? 'M0 0h6v6H0zM8 0h6v6H8zM0 8h6v6H0zM8 8h6v6H8z'
+                      : 'M0 0h6v8H0zM8 0h6v4H8zM0 10h6v4H0zM8 6h6v8H8z'} />
+                  </svg>
+                  <span className="max-md:sr-only">{mode}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        {layout === 'grid' ? (
+        )}
+      >
+        {mode => mode === 'grid' ? (
           <ul aria-label="Board tiles" className="grid grid-cols-3 lg:grid-cols-4 max-md:-mx-4 gap-0.5 md:gap-1.5">
             {tiles.map((tile, index) => (
               <li key={tile.id} className="group relative aspect-square min-w-0">
