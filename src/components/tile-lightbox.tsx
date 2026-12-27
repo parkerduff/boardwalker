@@ -462,7 +462,7 @@ export function TileLightbox({
                     <button key={item.id} data-thumbnail aria-label={`Photo ${first + i + 1}`}
                       aria-current={mediaIndex === first + i || undefined} onClick={() => selectPhoto(first + i)}
                       className="size-11 p-0.5 rounded-lg border-2 border-transparent aria-current:border-white">
-                      <img src={item.thumbnailUrl} alt="" className="size-full object-cover rounded" />
+                      {!pendingEntry && <img src={item.thumbnailUrl} alt="" className="size-full object-cover rounded" />}
                     </button>
                   ))}
                   {arrow('ArrowRight', 'Next photo', 'lightbox-media-next-btn', 0)}
