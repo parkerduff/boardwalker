@@ -232,7 +232,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
     const controls = event.currentTarget.querySelectorAll<HTMLElement>('input, button, a[href]')
     const first = controls[0]
     const last = controls[controls.length - 1]
-    if (event.target === (event.shiftKey ? first : last)) {
+    if (event.target === event.currentTarget || event.target === (event.shiftKey ? first : last)) {
       event.preventDefault()
       const target = event.shiftKey ? last : first
       target.focus()
@@ -240,7 +240,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
   }
 
   return (
-    <div ref={containerRef} onKeyDown={handleMobileKeys} className="relative w-full max-w-xl flex items-center">
+    <div ref={containerRef} role="search" aria-label="Search boards and tiles" tabIndex={-1} onKeyDown={handleMobileKeys} className="outline-none relative w-full max-w-xl flex items-center">
       <div aria-hidden="true" className="md:hidden fixed inset-0 -z-10 bg-black/30 touch-none" onClick={dismissSearch} />
       <div className="relative group flex-1 min-w-0">
         <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none transition-colors group-focus-within:text-gray-600" />
@@ -307,7 +307,7 @@ export function GlobalSearch({ inputRef, onOpen, onClose, onDismiss }: GlobalSea
         <div
           id="global-search-listbox"
           role="listbox"
-          className="absolute bottom-full md:bottom-auto md:top-full -inset-x-2 md:inset-x-0 mb-1.5 md:mb-0 md:mt-2 bg-white md:border border-gray-200 rounded-t-xl md:rounded-xl md:shadow-xl max-h-[calc(var(--available,100dvh)-6rem-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
+          className="absolute top-full -inset-x-2 md:inset-x-0 mt-2 bg-white md:border border-gray-200 rounded-b-xl md:rounded-xl md:shadow-xl max-h-[calc(var(--available,100dvh)-6rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain z-50"
           data-testid="global-search-dropdown"
         >
           {/* Quick preview indicator */}

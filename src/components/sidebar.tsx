@@ -28,10 +28,11 @@ export function Sidebar() {
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
   }, [])
   const close = useCallback(() => setSearching(false), [])
-  const open = useCallback(() => {
-    // Reveal and focus within the same tap so Safari opens its keyboard.
+  const open = useCallback((focusInput = true) => {
     flushSync(() => setSearching(true))
-    input.current?.focus({ preventScroll: true })
+    // Touch opens the panel. Only the keyboard shortcut starts typing immediately.
+    const target = focusInput ? input.current : input.current?.closest<HTMLElement>('[role="search"]')
+    target?.focus({ preventScroll: true })
   }, [])
 
   useEffect(() => {
@@ -41,8 +42,7 @@ export function Sidebar() {
     if (!viewport || !bar) return
     function update() {
       if (!bar || !viewport) return
-      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-      bar.style.setProperty('--keyboard', inset + 'px')
+      bar.style.setProperty('--search-top', viewport.offsetTop + 'px')
       bar.style.setProperty('--available', viewport.height + 'px')
     }
     update()
@@ -56,7 +56,7 @@ export function Sidebar() {
 
   return (
     <>
-      <Navigation trigger={trigger} onSearch={open} searching={searching} />
+      <Navigation trigger={trigger} onSearch={() => open(false)} searching={searching} />
       <header className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
           <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full animate-pulse" />}>
