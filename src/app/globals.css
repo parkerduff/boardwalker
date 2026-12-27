@@ -130,6 +130,14 @@ html:not([data-titles]) .gallery-title { display: none; }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.375rem;
 }
+
+/* Keep the board strip scrollable during native Back restoration without
+   stretching the Library's placeholder rows before images arrive. */
+[data-gallery="home"][data-awaiting-ratios] {
+  min-height: 100svh;
+  align-content: start;
+}
+
 /* The saved layout wins over the server's default inline ratio until hydration. */
 .gallery-image { aspect-ratio: 1 !important; }
 .gallery-image img { object-fit: cover; }
@@ -153,7 +161,7 @@ html:not([data-titles]) .gallery-title { display: none; }
   /* Masonry has no predictable row boundaries until metadata arrives.
      Reserve the gallery area without drawing cards that would move. */
   &[data-awaiting-ratios] {
-    min-height: 60svh;
+    &[data-gallery="board"] { min-height: 60svh; }
     background: linear-gradient(to bottom, var(--color-stone-100), transparent);
     border-top: 2px solid var(--color-stone-200);
   }
