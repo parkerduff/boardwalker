@@ -12,7 +12,7 @@ import { GallerySkeleton } from '@/components/gallery-skeleton'
 import { Suspense } from 'react'
 import { requireSessionUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { BoardTilesView } from '@/components/board-tiles-view'
+import { BoardTilesView, LibrarySelection } from '@/components/board-tiles-view'
 import { db } from '@/lib/db/client'
 import { getAssetSignedUrls, getTileSignedUrls } from '@/lib/services/tile-service'
 import { listDashboardBoards } from '@/lib/services/board-service'
@@ -97,15 +97,16 @@ async function LibraryTilesAsync({ userId, filter, sort, page }: {
   filter: ImageFilter
   sort: ImageSort
   page: number }) {
+  const where = {
+    owner_id: userId,
+    deleted_at: null,
+    board_tiles: filter === 'unfiled' ? { none: { board: { deleted_at: null } } } : undefined,
+    notes: filter === 'notes' ? { not: '' } : undefined,
+    source_url: filter === 'source' ? { not: '' } : undefined,
+    OR: filter === 'untitled' ? [{ title: null }, { title: '' }] : undefined,
+  }
   const tiles = await db.tile.findMany({
-    where: {
-      owner_id: userId,
-      deleted_at: null,
-      board_tiles: filter === 'unfiled' ? { none: { board: { deleted_at: null } } } : undefined,
-      notes: filter === 'notes' ? { not: '' } : undefined,
-      source_url: filter === 'source' ? { not: '' } : undefined,
-      OR: filter === 'untitled' ? [{ title: null }, { title: '' }] : undefined,
-    },
+    where,
     orderBy: [
       ({
         newest: { created_at: 'desc' },
@@ -134,6 +135,11 @@ async function LibraryTilesAsync({ userId, filter, sort, page }: {
     },
   })
 
+  if (page > 1 && !tiles.length) {
+    const count = await db.tile.count({ where })
+    redirect(libraryUrl(filter, sort, Math.max(1, Math.ceil(count / pageSize))))
+  }
+
   const tilesWithUrls = (
     await Promise.all(
       tiles.slice(0, pageSize).map(async (tile) => {
@@ -157,6 +163,7 @@ async function LibraryTilesAsync({ userId, filter, sort, page }: {
 
   return (
     <>
+      <LibrarySelection ids={tilesWithUrls.map(tile => tile.id)} />
       {tilesWithUrls.length === 0 && (filter !== 'all' || page > 1) ? (
         <div className="py-16 text-center text-sm text-stone-600">
           <p>No matching images</p>

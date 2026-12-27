@@ -174,6 +174,20 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   )
 }
 
+// A save can move the selected photo out of a filter or sorted page, even emptying it.
+export function LibrarySelection({ ids }: { ids: string[] }) {
+  const selected = useSearchParams().get('tile')
+  useEffect(() => {
+    if (!selected || ids.includes(selected)) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('tile') !== selected) return
+    url.searchParams.delete('tile')
+    url.searchParams.delete('photo')
+    window.history.replaceState({}, '', url)
+  }, [ids, selected])
+  return null
+}
+
 // Subscribe only the viewer to URL changes, not all 50 cards and their menus.
 function BoardViewer({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const selectedTile = useSearchParams().get('tile')
