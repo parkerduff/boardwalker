@@ -16,7 +16,7 @@ function board(pathname = '/boards/123', type = 'navigate', resources: object[] 
   const querySelector = vi.fn()
   const navigator = { onLine: true }
   runInNewContext(scriptRecovery, {
-    window, location, navigator, fetch, URL, AbortSignal, AbortController, setTimeout, clearTimeout,
+    window, location, navigator, fetch, URL, Event, AbortSignal, AbortController, setTimeout, clearTimeout,
     HTMLScriptElement: Script,
     performance: { getEntriesByType: (kind: string) => kind === 'resource' ? resources : [{ type }] },
     document: {
@@ -120,19 +120,21 @@ it('keeps recovery when Back restores a frozen document', async () => {
   expect(page.reload).toHaveBeenCalledOnce()
 })
 
-it('waits for global search to clear without another probe', async () => {
+it.each(['native', 'hydrated'])('waits for %s search to clear without another probe', async mode => {
   const page = board()
   page.fail()
   page.search.value = 'Synthetic Photo'
   const input = new Event('input')
   Object.defineProperty(input, 'target', {
-    value: { matches: (selector: string) => selector.includes('input[enterkeyhint="search"]') },
+    value: Object.assign(page.search, {
+      matches: (selector: string) => selector.includes('input[enterkeyhint="search"]'),
+    }),
   })
   page.window.dispatchEvent(input)
   await vi.runAllTimersAsync()
   expect(page.reload).not.toHaveBeenCalled()
   page.search.value = ''
-  page.window.dispatchEvent(new Event('boardwalker:search-cleared'))
+  page.window.dispatchEvent(mode === 'native' ? input : new Event('boardwalker:search-cleared'))
   expect(page.reload).toHaveBeenCalledOnce()
   expect(page.fetch).toHaveBeenCalledOnce()
 })

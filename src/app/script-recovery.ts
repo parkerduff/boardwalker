@@ -87,6 +87,8 @@ export const scriptRecovery = `(() => {
   }, { capture: true, signal })
   window.addEventListener('input', event => {
     if (!event.target.matches?.(search)) cancel()
+    // Native deletion also works when the search component never hydrated.
+    else if (!event.target.value) window.dispatchEvent(new Event('boardwalker:search-cleared'))
   }, { capture: true, signal })
   // A cached document is frozen, not discarded. Back resumes this same script.
   window.addEventListener('pagehide', event => {
