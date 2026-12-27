@@ -186,6 +186,19 @@ select:focus-visible {
 }
 
 .viewer { background-color: #090909; }
+.viewer > [data-toasts] {
+  inset: max(.75rem, env(safe-area-inset-top)) 0 auto;
+  margin-inline: auto;
+  width: fit-content;
+  z-index: 40;
+}
+.viewer > [data-toasts] > div { animation: none; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .viewer > [data-toasts] {
+    right: 16rem;
+    max-width: calc(100vw - 18rem);
+  }
+}
 .viewer-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
