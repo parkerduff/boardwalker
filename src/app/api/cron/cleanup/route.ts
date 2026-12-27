@@ -136,7 +136,6 @@ export async function GET(request: NextRequest) {
         // would overstate progress.
         if (purgeResult.purged > 0) {
           if (asset.purge_pending) retriedAssets += purgeResult.purged
-          else purgedAssets += purgeResult.purged
           purgedAssets += purgeResult.purged
         }
       } catch (error) {
