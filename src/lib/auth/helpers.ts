@@ -427,6 +427,7 @@ type TileAccessResult = {
     id: string
     owner_id: string
     source_url: string | null
+    product_url?: string | null
     title: string | null
     caption: string | null
     notes: string | null

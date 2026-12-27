@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { BoardListItemDto } from '@/lib/dto/types'
+import { useOwnedBoards } from './use-owned-boards'
 import { useToast } from './toast'
 
 interface BoardPickerProps {
@@ -18,11 +19,7 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
   const dialog = useRef<HTMLDialogElement>(null)
   const router = useRouter()
   const { toast } = useToast()
-  const [boards, setBoards] = useState<BoardListItemDto[]>([])
-  const [query, setQuery] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [attempt, setAttempt] = useState(0)
-  const [failed, setFailed] = useState(false)
+  const { boards, query, search, loading, failed, next, more } = useOwnedBoards()
   const [saving, setSaving] = useState('')
   const [error, setError] = useState('')
   const title = copy ? 'Save a copy to your board' : 'Add to board'
@@ -37,37 +34,6 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
       if (overflow !== 'hidden') document.body.style.overflow = overflow
     }
   }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    async function load() {
-      setFailed(false)
-      setLoading(true)
-      const params = new URLSearchParams({ filter: 'owned', pageSize: '100' })
-      const items: BoardListItemDto[] = []
-      try {
-        while (!controller.signal.aborted) {
-          const response = await fetch('/api/boards?' + params, { signal: controller.signal })
-          if (response.status === 401) {
-            router.push('/login?redirect=' + encodeURIComponent(location.pathname + location.search))
-            return
-          }
-          if (!response.ok) throw new Error()
-          const page = await response.json()
-          items.push(...page.data)
-          if (!page.next_cursor) break
-          params.set('cursor', page.next_cursor)
-        }
-        if (!controller.signal.aborted) setBoards(items)
-      } catch {
-        if (!controller.signal.aborted) setFailed(true)
-      } finally {
-        if (!controller.signal.aborted) setLoading(false)
-      }
-    }
-    load()
-    return () => controller.abort()
-  }, [attempt, router])
 
   async function save(board: BoardListItemDto) {
     setSaving(board.id)
@@ -96,9 +62,8 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
   }
 
   const members = new Set(memberIds)
-  const matches = boards.filter(board => board.name.toLowerCase().includes(query.trim().toLowerCase()))
-  const available = matches.filter(board => !members.has(board.id))
-  const added = matches.filter(board => members.has(board.id))
+  const available = boards.filter(board => !members.has(board.id))
+  const added = boards.filter(board => members.has(board.id))
 
   return (
     <dialog ref={dialog} aria-label={title} className="board-picker"
@@ -119,15 +84,15 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
         </header>
         <input type="search" aria-label="Search boards" placeholder="Search boards"
           className="mx-4 h-11 shrink-0 rounded-xl px-4 text-base bg-current/10"
-          value={query} onChange={event => setQuery(event.target.value)} />
+          value={query} onChange={event => search(event.target.value)} />
         {error && <p role="alert" className="px-5 pt-3 text-sm">{error}</p>}
         <div className="overflow-y-auto overscroll-contain px-3 py-3">
           {failed ? (
-            <button className="min-h-11 px-2" onClick={() => setAttempt(attempt + 1)}>Couldn’t load boards. Retry</button>
-          ) : loading || loadingMemberships ? (
+            <button className="min-h-11 px-2" onClick={() => more()}>Couldn’t load boards. Retry</button>
+          ) : (loading && !boards.length) || loadingMemberships ? (
             <p role="status" className="p-3">Loading boards…</p>
-          ) : matches.length === 0 ? (
-            <p role="status" className="p-3">{boards.length ? 'No matching boards' : 'Create a board first to save here.'}</p>
+          ) : boards.length === 0 ? (
+            <p role="status" className="p-3">{query.trim() ? 'No matching boards' : 'Create a board first to save here.'}</p>
           ) : (
             <>
               {available.map(board => (
@@ -146,6 +111,9 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
                   <span aria-hidden="true" className="px-2">✓</span>
                 </div>
               ))}
+              {next && <button type="button" className="min-h-11 px-2" disabled={loading || !!saving} onClick={more}>
+                {loading ? 'Loading…' : 'More boards'}
+              </button>}
             </>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { productUrl } from '@/lib/product-url'
 /**
  * Tile API Routes
  *
@@ -56,6 +57,8 @@ export async function POST(request: NextRequest) {
     const title = formData.get('title')
     const caption = formData.get('caption')
     const sourceUrl = formData.get('source_url')
+    const link = productUrl(formData.get('product_url'))
+    if (link === undefined) return badRequest('Enter a valid HTTP or HTTPS product URL')
     const clientHash = formData.get('image_hash')
 
     const buffer = Buffer.from(await file.arrayBuffer())
@@ -78,6 +81,7 @@ export async function POST(request: NextRequest) {
         boardId: typeof boardId === 'string' ? boardId : undefined,
         title: typeof title === 'string' ? title.trim() : undefined,
         caption: typeof caption === 'string' ? caption.trim() : undefined,
+        productUrl: link ?? undefined,
         sourceUrl: typeof sourceUrl === 'string' ? sourceUrl.trim() : undefined,
         imageHash: typeof clientHash === 'string' && clientHash.match(/^[a-f0-9]{64}$/) ? clientHash : undefined,
       })
@@ -112,6 +116,8 @@ export async function POST(request: NextRequest) {
       return badRequest('Request body must be an object')
     }
 
+    const link = productUrl('product_url' in body ? body.product_url : null)
+    if (link === undefined) return badRequest('Enter a valid HTTP or HTTPS product URL')
     const { url, selected_image_url, board_id, board_hint, multi } = body as {
       url?: unknown
       selected_image_url?: unknown
@@ -136,6 +142,7 @@ export async function POST(request: NextRequest) {
       const result = await createTileFromUrl({
         userId: user.id,
         url: url.trim(),
+        productUrl: link ?? undefined,
         selectedImageUrl: typeof selected_image_url === 'string' ? selected_image_url : undefined,
         multi: multi === true,
         boardId: typeof board_id === 'string' ? board_id : undefined,

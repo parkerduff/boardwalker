@@ -15,6 +15,7 @@ import type { Metadata } from 'next'
 import { db } from '@/lib/db/client'
 import { getOptionalSessionUser, NotFoundError, requireTileAccess } from '@/lib/auth'
 import { getTileMediaItems } from '@/lib/dto/tile-serializers'
+import { ProductEditor, ProductLink } from '@/components/product-link'
 import { TilePhotos } from '@/components/tile-photos'
 import { TileDetailClient, TileNotesClient, TileSourceUrlClient } from '@/components/tile-detail-client'
 import { DeleteButton } from '@/components/delete-button'
@@ -88,7 +89,10 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
         </Link>
       </header>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
-        <TilePhotos media={media} initialId={photo ?? tile.cover_media_id} title={tile.title} />
+        <div className="min-w-0 space-y-3 lg:sticky lg:top-20">
+          <TilePhotos media={media} initialId={photo ?? tile.cover_media_id} title={tile.title} />
+          <ProductLink url={tile.product_url} />
+        </div>
         <section className="min-w-0 space-y-4">
           {/* Title & Caption - Inline Editable */}
           <TileDetailClient
@@ -98,6 +102,8 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
             notes={isOwner ? tile.notes : null}
             isOwner={isOwner}
           />
+
+          {isOwner && <ProductEditor tileId={tile.id} url={tile.product_url} />}
 
           {/* Source URL - Inline Editable for owners */}
           <TileSourceUrlClient
