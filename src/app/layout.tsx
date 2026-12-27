@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 import { GalleryBootstrap } from '@/components/gallery-preferences'
 import { ToastProvider } from '@/components/toast'
+import { TouchFocus } from '@/components/ui/touch-focus'
 
 export const metadata: Metadata = {
   title: 'Boardwalker',
@@ -17,6 +18,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased">
+        <TouchFocus />
         <GalleryBootstrap />
         <a
           href="#main-content"

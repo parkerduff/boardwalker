@@ -345,7 +345,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                   id="upload-board"
                   value={selectedBoardId}
                   onChange={(e) => setSelectedBoardId(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2"
                 >
                   <option value="">Select a board...</option>
                   {boards.map((board) => (
