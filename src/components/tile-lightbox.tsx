@@ -317,8 +317,14 @@ export function TileLightbox({
           </div>
 
           <footer className="viewer-tools relative text-white text-sm tabular-nums">
-            <div className="flex items-center gap-2">
-              <h2 className="flex-1 text-center truncate text-base font-semibold">{tile.title}</h2>
+            <div className="viewer-heading flex items-center gap-2">
+              <div className="viewer-label min-w-0 flex-1">
+                <h2 className="text-center truncate text-base font-semibold">{tile.title}</h2>
+                <span className="viewer-position hidden">
+                  Tile {currentIndex + 1}/{tiles.length}
+                  {showCarouselUI && ` · Photo ${mediaIndex + 1}/${totalMedia}`}
+                </span>
+              </div>
               <div data-tile-menu>
                 {isOwner ? (
                   <TileMenu imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} currentBoardId={boardId} />
@@ -332,7 +338,7 @@ export function TileLightbox({
               {tile.title} Tile {currentIndex + 1} of {tiles.length}. Photo {mediaIndex + 1} of {totalMedia}.
             </span>
             {showCarouselUI && (
-              <div {...handlers} className="touch-pinch-zoom select-none">
+              <div {...handlers} className="viewer-strip touch-pinch-zoom select-none">
                 <div className="flex justify-center items-center gap-2">
                   {arrow('ArrowLeft', 'Previous photo', 'lightbox-media-prev-btn', 180)}
                   {media?.slice(first, first + 3).map((item, i) => (
@@ -349,14 +355,17 @@ export function TileLightbox({
                 </div>
               </div>
             )}
-            <div className="flex flex-wrap gap-1 items-center justify-between">
+            <div className="viewer-navigation flex flex-wrap gap-1 items-center justify-between">
               <span>Tile {currentIndex + 1} of {tiles.length}</span>
               <div className="viewer-pair flex">
                 {arrow('ArrowUp', 'Previous tile', 'lightbox-prev-btn', -90)}
                 {arrow('ArrowDown', 'Next tile', 'lightbox-next-btn', 90)}
               </div>
               <button ref={done} onClick={onClose} className="viewer-control viewer-done h-11 px-4 font-semibold" data-testid="lightbox-close-btn">
-                Close
+                <span>Close</span>
+                <svg className="hidden" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+                  <path strokeLinecap="round" strokeWidth="2" d="M5 5l14 14M19 5 5 19" />
+                </svg>
               </button>
             </div>
           </footer>
