@@ -30,11 +30,11 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
   useEffect(() => {
     const modal = dialog.current!
     const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    if (overflow !== 'hidden') document.body.style.overflow = 'hidden'
     modal.showModal()
     return () => {
       modal.close()
-      document.body.style.overflow = overflow
+      if (overflow !== 'hidden') document.body.style.overflow = overflow
     }
   }, [])
 
