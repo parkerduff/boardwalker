@@ -101,6 +101,20 @@ it.each(['boardwalker:gallery-ready', 'input', 'pagehide', 'popstate'])(
   },
 )
 
+it('keeps recovery when Back restores a frozen document', async () => {
+  const page = board()
+  page.navigator.onLine = false
+  page.fail()
+  page.window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+  await vi.runAllTimersAsync()
+  expect(page.appendChild.mock.calls[0][0].remove).not.toHaveBeenCalled()
+  page.window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  page.navigator.onLine = true
+  page.window.dispatchEvent(new Event('online'))
+  await vi.runAllTimersAsync()
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
 it('bounds probes on persistent failure and keeps manual recovery', async () => {
   const page = board()
   page.fetch.mockRejectedValue(new TypeError('network'))
