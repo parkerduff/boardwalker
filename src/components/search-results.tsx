@@ -74,6 +74,7 @@ export function BoardResults({ query, initial, cursor }: GroupProps<BoardListIte
         {boards.items.map((board) => (
           <Link
             key={board.id}
+            prefetch={false}
             href={`/boards/${board.id}`}
             className="content-card min-w-0 hover:border-stone-400"
             data-testid={`search-result-board-${board.id}`}
