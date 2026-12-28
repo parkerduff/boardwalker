@@ -121,6 +121,74 @@ function getSource(value: string | null) {
   }
 }
 
+function ViewerCaption({ title, description, active }: {
+  title?: string
+  description?: string
+  active: boolean
+}) {
+  const text = useRef<HTMLParagraphElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+
+  useLayoutEffect(() => {
+    const paragraph = text.current!
+    // Observe the unclipped text so edits, font changes and rotation all count.
+    const observer = new ResizeObserver(([entry]) => {
+      const lineHeight = parseFloat(getComputedStyle(paragraph).lineHeight)
+      setOverflows(entry.contentRect.height > 2 * lineHeight + 1)
+    })
+    observer.observe(paragraph)
+    return () => observer.disconnect()
+  }, [])
+
+  const open = expanded && overflows
+  useLayoutEffect(() => {
+    if (!open) return
+    const caption = text.current!.closest<HTMLElement>('.viewer-caption')!
+    const slide = caption.parentElement!
+    const measure = () => {
+      const available = slide.getBoundingClientRect().bottom - caption.getBoundingClientRect().top
+      caption.style.setProperty('--caption-space', `${available}px`)
+      caption.toggleAttribute('data-compact', available < 3 * parseFloat(getComputedStyle(caption).lineHeight) + 44)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(slide)
+    observer.observe(caption)
+    observer.observe(caption.previousElementSibling!)
+    return () => observer.disconnect()
+  }, [open])
+
+  return (
+    <div className="viewer-caption hidden" onTouchStart={event => {
+      if (open || (event.target as Element).closest('button')) event.stopPropagation()
+    }} onKeyDown={event => {
+      if (!open || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+      event.stopPropagation()
+      // Focus stays on the toggle after expanding, outside the scroll area.
+      if (event.target instanceof HTMLButtonElement) {
+        event.preventDefault()
+        text.current?.parentElement?.scrollBy(0, event.key === 'ArrowUp' ? -40 : 40)
+      }
+    }}>
+      <div tabIndex={open ? 0 : undefined}
+        className={open ? 'overflow-y-auto overscroll-contain' : 'max-h-[2lh] overflow-clip'}>
+        <p ref={text} className="whitespace-pre-line [overflow-wrap:anywhere]">
+          {title && <strong className="text-white">{title}</strong>}
+          {title && description && ' '}
+          {description}
+        </p>
+      </div>
+      {overflows && (
+        <button type="button" aria-expanded={open} tabIndex={active ? 0 : -1}
+          onClick={() => setExpanded(!open)}>
+          {open ? 'less' : 'more'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function TileLightbox({
   tiles,
   currentIndex,
@@ -137,18 +205,15 @@ export function TileLightbox({
   const [titles, setTitles] = useState<Record<string, string | null>>({})
   const [products, setProducts] = useState<Record<string, string | null>>({})
   const [captions, setCaptions] = useState<Record<string, string | null>>({})
-  const tile = {
-    ...current,
-    productUrl: current.id in products ? products[current.id] : current.productUrl,
-    title: current.id in titles ? titles[current.id] : current.title,
-    caption: current.id in captions ? captions[current.id] : current.caption,
+  function withEdits(item: Tile) {
+    return {
+      ...item,
+      productUrl: item.id in products ? products[item.id] : item.productUrl,
+      title: item.id in titles ? titles[item.id] : item.title,
+      caption: item.id in captions ? captions[item.id] : item.caption,
+    }
   }
-
-  function caption(item: Tile) {
-    const text = (item.id in captions ? captions[item.id] : item.caption)?.trim()
-      || (item.id in titles ? titles[item.id] : item.title)
-    return text && <span className="viewer-caption hidden">{text}</span>
-  }
+  const tile = withEdits(current)
   const [showDetails, setShowDetails] = useState(false)
   const done = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -162,6 +227,14 @@ export function TileLightbox({
     const scrollY = window.scrollY
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    // Let Safari use the landscape gutters only while the viewer is open.
+    const meta = window.matchMedia('(pointer: coarse)').matches
+      ? document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+      : null
+    const originalViewport = meta?.content
+    if (meta && originalViewport && !originalViewport.includes('viewport-fit')) {
+      meta.content = `${originalViewport}, viewport-fit=cover`
+    }
     const viewport = window.visualViewport
     const syncZoom = () => modal?.toggleAttribute('data-zoomed', (viewport?.scale ?? 1) > 1.01)
     syncZoom()
@@ -171,6 +244,7 @@ export function TileLightbox({
     return () => {
       viewport?.removeEventListener('resize', syncZoom)
       modal?.close()
+      if (meta && originalViewport) meta.content = originalViewport
       document.body.style.overflow = overflow
       if (opener?.isConnected) {
         opener.focus({ preventScroll: true })
@@ -294,8 +368,11 @@ export function TileLightbox({
     const src = active ? imageUrl : (photo ? photo.displayUrl : item.displayUrl) || preview
     const width = photo?.width ?? item.image_width
     const height = photo?.height ?? item.image_height
+    const title = item.title?.trim()
+    const description = item.caption?.trim()
     return (
-      <div key={`${item.id}:${index}`} data-slide={edge} aria-hidden={!active || undefined}
+      <div key={`${item.id}:${index}`} data-slide={edge} data-portrait={width <= height || undefined}
+        aria-hidden={!active || undefined}
         className="viewer-slide absolute inset-0 flex items-center justify-center" style={{ transform }}>
         {src ? (
           <div className="viewer-image relative flex items-center justify-center size-full min-h-0" style={{ aspectRatio: `${width} / ${height}` }}>
@@ -306,7 +383,10 @@ export function TileLightbox({
             <span className="text-[--color-text-faint]">No image</span>
           </div>
         )}
-        {caption(item)}
+        {(title || description) && (
+          <ViewerCaption key={active ? 'current' : 'preview'} active={active}
+            title={title} description={description} />
+        )}
       </div>
     )
   }
@@ -314,7 +394,7 @@ export function TileLightbox({
   function neighbor(edge: string, key: string, transform: string) {
     const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
     if (!next) return null
-    const other = next.tile !== undefined ? tiles[next.tile] : tile
+    const other = next.tile !== undefined ? withEdits(tiles[next.tile]) : tile
     return slide(other, next.photo ?? positions[other.id] ?? 0, edge, transform)
   }
 

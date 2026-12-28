@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "personal": "sh scripts/personal.sh",
+    "internal": "node scripts/internal/manage.mjs",
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
@@ -23,6 +24,7 @@
     "fixtures": "tsx test-fixtures/server.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",

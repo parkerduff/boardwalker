@@ -7,7 +7,8 @@ if (isPersonal) {
   if (
     process.env.APP_ENV !== 'local' ||
     !process.env.BOARDWALKER_DIR ||
-    database.host !== '127.0.0.1:55438' ||
+    database.hostname !== '127.0.0.1' ||
+    database.host !== '127.0.0.1:' + (process.env.BOARDWALKER_INTERNAL_PG_PORT || '55438') ||
     database.pathname !== '/boardwalker' ||
     database.search
   ) {
