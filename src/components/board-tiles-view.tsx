@@ -37,6 +37,17 @@ interface BoardTilesViewProps {
   basePath?: string // e.g. "/boards/abc" or "/b/token123"
 }
 
+// Six phone grid rows, enough for the initial viewport. Native lazy
+// loading alone can queue the entire board on a slow connection.
+const INITIAL_COVERS = 18
+
+function canLimitCovers(list: HTMLUListElement) {
+  // Masonry columns can have different gap counts, so check every later card.
+  const later = list.querySelectorAll('[data-later]')
+  return !window.scrollY && later.length > 0 &&
+    Array.from(later).every(card => card.getBoundingClientRect().top >= window.innerHeight)
+}
+
 export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }: BoardTilesViewProps) {
   const home = !boardId
   const [savedLayout, setLayout] = useState<'grid' | 'masonry' | null>(null)
@@ -45,6 +56,83 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
   const preference = home ? 'data-home-grid' : 'data-board-masonry'
   const scope = home ? 'home' : 'board'
   const gallery = useRef<HTMLUListElement>(null)
+
+  // Scripts inserted by client navigation don't run. Apply the same limit
+  // before the first paint, never when switching layouts on a mounted board.
+  useLayoutEffect(() => {
+    const list = gallery.current
+    if (list && window.IntersectionObserver && !list.hasAttribute('data-limit') && canLimitCovers(list)) {
+      list.setAttribute('data-limit', '')
+    }
+  }, [])
+
+  useEffect(() => {
+    const list = gallery.current
+    if (!list?.hasAttribute('data-limit')) return
+    list.dispatchEvent(new Event('gallery-hydrated'))
+
+    // Resume native lookahead after the exposed covers finish, not behind a viewer.
+    const controller = new AbortController()
+    const { signal } = controller
+    const reveal = (card: Element) => {
+      card.removeAttribute('data-later')
+      visible.unobserve(card)
+    }
+    // A first tap may still be handing off to the viewer when hydration
+    // finishes. Hold speculative batches briefly, never intersecting cards.
+    let settling = true
+    const settle = window.setTimeout(() => {
+      settling = false
+      check()
+    }, 250)
+    let warmed = false
+    const check = () => {
+      if (settling) return
+      if (list.querySelector('li:not([data-later]) [data-pending-cover]')) return
+      const images = list.querySelectorAll<HTMLImageElement>('li:not([data-later]) img')
+      if (Array.from(images).some(image => !image.complete)) return
+
+      const viewer = document.querySelector('dialog.viewer[open]')
+      // The dialog is detached before its queued close event bubbles.
+      if (viewer) {
+        viewer.addEventListener('close', check, { once: true, signal })
+        return
+      }
+
+      // If still at the top, give the next screen a head start over the tail.
+      const later = list.querySelectorAll('[data-later]')
+      if (!warmed && !window.scrollY && later.length > INITIAL_COVERS) {
+        warmed = true
+        Array.from(later).slice(0, INITIAL_COVERS).forEach(reveal)
+        check()
+        return
+      }
+      list.removeAttribute('data-limit')
+      controller.abort()
+    }
+    // A pending URL may resolve to a cached image or no image, without a load event.
+    const observer = new MutationObserver(check)
+    observer.observe(list, { childList: true, subtree: true })
+    // Keep the bootstrap's per-card behavior across hydration. A jump shouldn't
+    // make newly visible images compete with every remaining thumbnail.
+    const visible = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) reveal(entry.target)
+      }
+      check()
+    })
+    list.querySelectorAll('[data-later]').forEach(card => visible.observe(card))
+    list.addEventListener('load', check, { capture: true, signal })
+    list.addEventListener('error', check, { capture: true, signal })
+    signal.addEventListener('abort', () => {
+      observer.disconnect()
+      window.clearTimeout(settle)
+      visible.disconnect()
+    })
+    check()
+    return () => controller.abort()
+  }, [tiles, layout])
+
   const anchor = useRef<{ index: number; top: number } | null>(null)
   function rememberPosition() {
     const edge = document.querySelector('.layout-tabs')?.getBoundingClientRect().bottom ?? 0
@@ -130,14 +218,14 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
           const masonry = mode === 'masonry'
           const styles = masonryStyles(tiles.map(tile => tile.image_height / tile.image_width))
           return (
-            <ul ref={mode === layout ? gallery : undefined} aria-label={home ? 'Recent tiles' : 'Board tiles'}
+            <ul suppressHydrationWarning ref={mode === layout ? gallery : undefined} aria-label={home ? 'Recent tiles' : 'Board tiles'}
               data-gallery={mode === layout ? scope : mode}
               className="gallery-grid grid items-start [overflow-anchor:none]">
               {tiles.map((tile, index) => {
                 const name = tile.title || tile.caption || `Tile ${index + 1}`
                 const count = tile.mediaCount ?? 1
                 return (
-                  <li key={tile.id} style={styles[index]} className="group relative min-w-0">
+                  <li key={tile.id} suppressHydrationWarning data-later={index >= INITIAL_COVERS || undefined} style={styles[index]} className="group relative min-w-0">
                     <button
                       onClick={() => handleTileClick(tile.id)}
                       data-testid={`tile-card-${tile.id}`}
@@ -148,7 +236,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                     >
                       <span className={`gallery-image relative block overflow-hidden bg-stone-200 ${home ? 'rounded-md' : 'md:rounded-sm'}`}
                         style={{ aspectRatio: masonry ? tile.image_width / tile.image_height : 1 }}>
-                        <Suspense fallback={null}>
+                        <Suspense fallback={<span data-pending-cover />}>
                           <Cover tile={tile} index={index} masonry={masonry} />
                         </Suspense>
                         {count > 1 && <CarouselBadge count={count} />}
@@ -163,6 +251,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                   </li>
                 )
               })}
+              {mode === layout && tiles.length > INITIAL_COVERS && <template id="gallery-cover-limit" />}
             </ul>
           )
         }}
@@ -179,7 +268,7 @@ function Cover({ tile, index, masonry }: { tile: Tile; index: number; masonry: b
   return thumbnailUrl ? (
     <img src={thumbnailUrl} alt="" width={tile.image_width} height={tile.image_height}
       loading={index < 4 ? 'eager' : 'lazy'}
-      fetchPriority={index < 2 ? 'high' : 'auto'}
+      fetchPriority={index < 3 ? 'high' : 'auto'}
       className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
   ) : 'No image'
 }

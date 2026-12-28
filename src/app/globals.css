@@ -133,6 +133,8 @@ html:not([data-titles]) .gallery-title { display: none; }
 /* The saved layout wins over the server's default inline ratio until hydration. */
 .gallery-image { aspect-ratio: 1 !important; }
 .gallery-image img { object-fit: cover; }
+.gallery-grid[data-first-row] > li:nth-child(n+7) .gallery-image img[loading="lazy"],
+.gallery-grid[data-limit] > [data-later] .gallery-image img { display: none; }
 
 @media (width < 48rem) {
   .gallery-grid { margin-inline: -1rem; gap: 0.125rem; }
