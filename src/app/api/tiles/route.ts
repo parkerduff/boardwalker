@@ -15,7 +15,7 @@ import {
   TileServiceError,
 } from '@/lib/services/tile-service'
 import { toTileDetailDtoList } from '@/lib/dto/tile-serializers'
-import { badRequest, internalError, payloadTooLarge, handleAuthError } from '@/lib/api/errors'
+import { badRequest, conflict, internalError, payloadTooLarge, handleAuthError } from '@/lib/api/errors'
 import { MAX_FILE_SIZE, MAX_REQUEST_SIZE } from '@/lib/ingest/image-limits'
 import { validateImage, ValidationError } from '@/lib/ingest/upload-validation'
 
@@ -31,6 +31,11 @@ export async function POST(request: NextRequest) {
   const contentType = request.headers.get('content-type') || ''
 
   if (contentType.includes('multipart/form-data')) {
+    const uploadKey = request.headers.get('Idempotency-Key')
+    if (uploadKey !== null && !/^[a-zA-Z0-9_-]{1,64}$/.test(uploadKey)) {
+      return badRequest('Invalid Idempotency-Key')
+    }
+
     // Reject oversized requests before buffering the body.
     const contentLength = parseInt(request.headers.get('content-length') ?? '', 10)
     if (!isNaN(contentLength) && contentLength > MAX_REQUEST_SIZE) {
@@ -75,6 +80,7 @@ export async function POST(request: NextRequest) {
     try {
       const tile = await createTileFromUpload({
         userId: user.id,
+        uploadKey: uploadKey ?? undefined,
         buffer,
         filename: file.name,
         contentType: file.type,
@@ -94,6 +100,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ data: dtos }, { status: 201 })
     } catch (error) {
       if (error instanceof TileServiceError) {
+        if (error.code === 'UPLOAD_DELETED') return conflict(error.message)
         if (error.statusCode === 413) {
           return payloadTooLarge(error.message)
         }

@@ -133,6 +133,7 @@ export interface CreateTileFromUrlOptions extends CreateTileOptions {
 }
 
 export interface CreateTileFromUploadOptions extends CreateTileOptions {
+  uploadKey?: string
   buffer: Buffer
   filename?: string
   contentType?: string
@@ -352,7 +353,8 @@ async function checkStorageQuota(userId: string, requiredBytes: bigint): Promise
 
 /**
  * Atomically check quota and increment storage_used inside a transaction.
- * Uses SELECT ... FOR UPDATE to prevent concurrent uploads from exceeding the limit.
+ * NO KEY UPDATE serializes quota checks without conflicting with the foreign-key
+ * locks held by other concurrent MediaAsset inserts for this owner.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function checkAndIncrementQuota(tx: any, userId: string, totalBytes: bigint): Promise<void> {
@@ -360,7 +362,7 @@ async function checkAndIncrementQuota(tx: any, userId: string, totalBytes: bigin
 
   // Lock the user row and read current storage_used atomically
   const rows = await tx.$queryRaw`
-    SELECT storage_used FROM "User" WHERE id = ${userId}::uuid FOR UPDATE
+    SELECT storage_used FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE
   `
   const storageUsed = (rows as Array<{ storage_used: bigint }>)[0]?.storage_used ?? 0n
   const available = STORAGE_LIMIT_BYTES - storageUsed
@@ -565,6 +567,7 @@ async function getOrCreateAsset(
 }
 
 interface CreateTileWithMediaOptions {
+  tileId?: string
   userId: string
   assets: MediaAssetRow[]
   boardId?: string
@@ -634,7 +637,7 @@ async function createTileWithMedia(opts: CreateTileWithMediaOptions): Promise<Ti
     throw new TileServiceError('Cannot create a tile with no media', 'NO_MEDIA', 400)
   }
 
-  const tileId = randomUUID()
+  const tileId = opts.tileId ?? randomUUID()
 
   const tileMediaRows = assets.map((asset, position) => ({
     id: randomUUID(),
@@ -703,6 +706,7 @@ async function processAndStoreTile(
     caption?: string
     boardId?: string
     imageHash?: string
+    tileId?: string
   }
 ): Promise<TileModel> {
   const { asset, isNew } = await getOrCreateAsset(userId, buffer, options.imageHash)
@@ -711,6 +715,7 @@ async function processAndStoreTile(
     const tile = await createTileWithMedia({
       userId,
       assets: [asset],
+      tileId: options.tileId,
       boardId: options.boardId,
       title: options.title,
       caption: options.caption,
@@ -1446,6 +1451,19 @@ export async function copyAccessibleTile(
   }
 }
 
+// UUIDv8: use the existing tile primary key as the atomic retry boundary.
+// A changed destination, image or effective field is a different Save.
+function uploadTileId(key: string, options: CreateTileFromUploadOptions, hash: string) {
+  const { userId, boardId, title, caption, sourceUrl, productUrl } = options
+  const bytes = createHash('sha256')
+    .update(JSON.stringify([key, userId, boardId, hash, title, caption, sourceUrl, productUrl]))
+    .digest()
+  bytes[6] = (bytes[6] & 0x0f) | 0x80
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = bytes.toString('hex')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-')
+}
+
 export async function createTileFromUpload(options: CreateTileFromUploadOptions & { imageHash?: string }): Promise<TileModel> {
   const { buffer, userId, filename, boardId, title, caption, sourceUrl } = options
 
@@ -1463,17 +1481,39 @@ export async function createTileFromUpload(options: CreateTileFromUploadOptions 
     targetBoardId = unsortedBoard.id
   }
 
+  const effectiveTitle = title || filename?.replace(/\.[^/.]+$/, '') || undefined
+  const tileId = options.uploadKey && uploadTileId(options.uploadKey, {
+    ...options, boardId: targetBoardId, title: effectiveTitle,
+  }, hash)
+  async function findSaved(id: string) {
+    const saved = await db.tile.findUnique({ where: { id, owner_id: userId } })
+    if (saved?.deleted_at || saved?.purge_pending) {
+      throw new TileServiceError('This upload was deleted. Select the photo again.', 'UPLOAD_DELETED', 409)
+    }
+    return saved
+  }
+
+  if (tileId) {
+    const saved = await findSaved(tileId)
+    if (saved) return saved
+  }
+
   try {
-    const tile = await processAndStoreTile(userId, buffer, {
-      title: title || filename?.replace(/\.[^/.]+$/, '') || undefined,
+    return await processAndStoreTile(userId, buffer, {
+      tileId,
+      title: effectiveTitle,
       caption,
       sourceUrl,
       productUrl: options.productUrl,
       boardId: targetBoardId,
       imageHash: hash,
     })
-    return tile
   } catch (error) {
+    // Both requests can miss the lookup. Only the winner commits media and placement.
+    if (tileId && error instanceof Error && 'code' in error && error.code === 'P2002') {
+      const saved = await findSaved(tileId)
+      if (saved) return saved
+    }
     if (error instanceof UploadValidationError) {
       throw new TileServiceError(error.message, error.code)
     }
