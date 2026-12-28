@@ -918,7 +918,13 @@ dialog.board-picker {
   outline: none;
 }
 
-a:active, button:active:not(:disabled) { opacity: .75; }
+a:active, .board-link[data-pressed], button:active:not(:disabled) { opacity: .75; }
+@media (pointer: coarse) {
+  /* Keep the native tap visible while a pre-hydration navigation starts. */
+  .board-link:focus:not(:focus-visible, :active, [data-pressed], :has(> .navigation-pending)) {
+    transition: opacity 0s 450ms;
+  }
+}
 a:has(> .navigation-pending), button[aria-busy="true"], .pending-navigation {
   opacity: .65;
   cursor: progress;

@@ -176,7 +176,12 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
           <article key={board.id} className={`relative min-w-0 ${expanded ? '' : 'shrink-0 snap-start'}`}>
             <Link
               href={`/boards/${board.id}`}
-              className={expanded ? 'group block scroll-mb-24' : 'group flex gap-2.5 items-center max-w-48 rounded-lg'}
+              className={`board-link group ${expanded ? 'block scroll-mb-24' : 'flex gap-2.5 items-center max-w-48 rounded-lg'}`}
+              onPointerDown={event => {
+                if (event.pointerType === 'touch' && event.isPrimary) event.currentTarget.setAttribute('data-pressed', '')
+              }}
+              onPointerUp={event => event.currentTarget.removeAttribute('data-pressed')}
+              onPointerCancel={event => event.currentTarget.removeAttribute('data-pressed')}
               data-testid={`board-card-${board.id}`}
             >
               <div className={`overflow-hidden ${expanded ? 'aspect-square rounded-xl bg-gray-100' : 'size-12 shrink-0 rounded-[10px] bg-gray-100'}`}>
