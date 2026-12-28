@@ -44,7 +44,17 @@ export const scriptRecovery = `(() => {
       button.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[1000] rounded-md bg-teal-700 px-4 py-3 text-white shadow-lg'
       button.textContent = 'Gallery couldn’t load. Reload page'
       button.onclick = () => retry(true)
-      document.body.appendChild(button)
+      // A streamed modal makes the rest of the document inert, regardless of z-index.
+      function placeRetry() {
+        const host = document.querySelector('dialog.viewer:modal') || document.body
+        if (button.parentNode !== host) host.appendChild(button)
+      }
+      placeRetry()
+      if (new URLSearchParams(location.search).has('tile')) {
+        const observer = new MutationObserver(placeRetry)
+        observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['open'] })
+        signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+      }
     }
     if (document.body) showRetry()
     else document.addEventListener('DOMContentLoaded', showRetry, { once: true, signal })

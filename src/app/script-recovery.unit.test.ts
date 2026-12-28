@@ -6,16 +6,24 @@ class Script {
   constructor(public src: string) {}
 }
 
-function board(pathname = '/boards/123', type = 'navigate', resources: object[] = []) {
+function board(pathname = '/boards/123', type = 'navigate', resources: object[] = [], params = '') {
   vi.useFakeTimers()
   const window = new EventTarget()
-  const location = { origin: 'https://example.org', pathname, search: '', href: pathname, reload: vi.fn() }
+  const location = { origin: 'https://example.org', pathname, search: params, href: pathname, reload: vi.fn() }
   const fetch = vi.fn().mockResolvedValue(new Response('script'))
   const appendChild = vi.fn()
   const search = { value: '', focus: vi.fn() }
   const querySelector = vi.fn()
   const navigator = { onLine: true }
+  const disconnect = vi.fn()
+  let mutate = () => {}
   runInNewContext(scriptRecovery, {
+    URLSearchParams,
+    MutationObserver: class {
+      constructor(callback: () => void) { mutate = callback }
+      observe() {}
+      disconnect = disconnect
+    },
     window, location, navigator, fetch, URL, Event, AbortSignal, AbortController, setTimeout, clearTimeout,
     HTMLScriptElement: Script,
     performance: { getEntriesByType: (kind: string) => kind === 'resource' ? resources : [{ type }] },
@@ -29,10 +37,29 @@ function board(pathname = '/boards/123', type = 'navigate', resources: object[] 
     Object.defineProperty(event, 'target', { value: new Script(src) })
     window.dispatchEvent(event)
   }
-  return { window, location, navigator, fetch, appendChild, fail, reload: location.reload, search, querySelector }
+  return { window, location, navigator, fetch, appendChild, fail, reload: location.reload, search, querySelector, mutate: () => mutate(), disconnect }
 }
 
 afterEach(() => { vi.useRealTimers() })
+
+it('moves the same manual retry into a streamed viewer and back until hydration', () => {
+  const page = board('/b/share', 'reload', [], '?tile=123&photo=456')
+  page.fail()
+  const button = page.appendChild.mock.calls[0][0]
+  const dialog = { appendChild: vi.fn() }
+  page.querySelector.mockReturnValue(dialog)
+  page.mutate()
+  expect(dialog.appendChild).toHaveBeenCalledWith(button)
+  button.parentNode = dialog
+  page.mutate()
+  expect(dialog.appendChild).toHaveBeenCalledOnce()
+  page.querySelector.mockReturnValue(null)
+  page.mutate()
+  expect(page.appendChild).toHaveBeenNthCalledWith(2, button)
+  page.window.dispatchEvent(new Event('boardwalker:gallery-ready'))
+  expect(page.disconnect).toHaveBeenCalledOnce()
+  expect(button.remove).toHaveBeenCalledOnce()
+})
 
 it('covers resource failures before the inline head script, not cache hits', async () => {
   const script = {
