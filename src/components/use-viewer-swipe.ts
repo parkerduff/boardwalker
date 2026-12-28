@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
-import { swipeAction, swipeAxis } from './gallery-navigation'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { canWarmPhoto, swipeAction, swipeAxis, type LinkEstimate } from './gallery-navigation'
 
 interface Drag {
   x: number
@@ -9,6 +9,7 @@ interface Drag {
   reduced: boolean
   offset: number
   delta: number
+  approached?: boolean
   velocity: number
 }
 
@@ -26,6 +27,7 @@ function sample(start: Drag, delta: number, time: number) {
 }
 
 export function useViewerSwipe(position: string, move: (key: string) => boolean, onHold: () => void) {
+  const [approach, setApproach] = useState<string | null>(null)
   const holdTimer = useRef<number | undefined>(undefined)
   const strip = useRef<HTMLDivElement>(null)
   const progress = useRef<HTMLDivElement>(null)
@@ -65,9 +67,10 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
     window.clearTimeout(holdTimer.current)
     if (drag.current) settle(drag.current)
     drag.current = null
+    setApproach(null)
   }
 
-  return { strip, progress, handlers: {
+  return { strip, progress, approach, handlers: {
     onTouchStart(event: React.TouchEvent<HTMLElement>) {
       if (event.touches.length !== 1) {
         cancel()
@@ -102,10 +105,16 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
       const horizontal = start.axis === 'horizontal'
       const delta = horizontal ? dx : dy
       sample(start, delta, event.timeStamp)
-      if (start.reduced) return
       const edge = horizontal ? (dx < 0 ? 'right' : 'left') : (dy < 0 ? 'down' : 'up')
       const limit = horizontal ? track.clientWidth : track.clientHeight
       const adjacent = track.querySelector(`[data-slide="${edge}"]`)
+      // Use the distance threshold, not a potential flick that can still stop.
+      if (!horizontal && adjacent && !start.approached && swipeAction(start.axis, dx, dy, limit, 0)) {
+        start.approached = true
+        const { connection } = navigator as Navigator & { connection?: LinkEstimate }
+        if (canWarmPhoto(connection)) setApproach(edge)
+      }
+      if (start.reduced) return
       if (horizontal && progress.current) {
         const fraction = adjacent ? Math.min(1, Math.abs(delta) / limit) : 0
         progress.current.dataset.dragging = 'true'
@@ -136,6 +145,7 @@ export function useViewerSwipe(position: string, move: (key: string) => boolean,
       sample(start, horizontal ? dx : dy, event.timeStamp)
       const action = swipeAction(start.axis, dx, dy, span, start.velocity)
       drag.current = null
+      setApproach(null)
       // Mobile Chromium can omit the click for a tap immediately after a swipe.
       const thumbnail = (event.target as Element).closest<HTMLButtonElement>('button[data-thumbnail]')
       if (thumbnail && !start.axis && Math.hypot(dx, dy) < 10) {

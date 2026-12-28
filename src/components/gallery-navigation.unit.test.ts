@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { destination, initialImageStatus, swipeAction, swipeAxis, viewerImage } from './gallery-navigation'
+import { canWarmPhoto, destination, initialImageStatus, swipeAction, swipeAxis, viewerImage } from './gallery-navigation'
 import { masonryStyles } from './masonry-grid'
+
+it('only warms full photos on known fast links without data saving', () => {
+  expect(canWarmPhoto()).toBe(false)
+  expect(canWarmPhoto({ downlink: 1.6 })).toBe(false)
+  expect(canWarmPhoto({ downlink: 10, saveData: true })).toBe(false)
+  expect(canWarmPhoto({ downlink: 5 })).toBe(true)
+})
+
+it('ignores short drags for prefetch even if they could become flicks', () => {
+  for (const delta of [27, 28, 29, -29, 93]) {
+    expect(swipeAction('vertical', 0, delta, 800, 0)).toBeNull()
+  }
+  expect(swipeAction('vertical', 0, -94, 800, 0)).toBe('ArrowDown')
+})
 
 function swipeKey(dx: number, dy: number) {
   return swipeAction(swipeAxis(dx, dy), dx, dy, 400, 0)
@@ -65,7 +79,7 @@ describe('viewer image lifecycle', () => {
     expect(failed).toEqual({ status: 'error', request: false, showPreview: true, retry: true })
     expect(viewerImage(failed.status, true)).toEqual(failed)
     const away = viewerImage(failed.status, false)
-    expect(away).toEqual({ status: 'waiting', request: false, showPreview: true, retry: false })
+    expect(away).toEqual({ status: 'retry', request: false, showPreview: true, retry: false })
     expect(viewerImage(away.status, true)).toEqual(viewerImage('loading', true))
   })
 
@@ -80,10 +94,19 @@ describe('viewer image lifecycle', () => {
     }
   })
 
-  it('still warms adjacent single photos but never loops on an offscreen error', () => {
+  it('starts a single photo on approach and keeps its request through cancellation', () => {
+    const idle = initialImageStatus(false, true)
+    expect(viewerImage(idle, false).request).toBe(false)
+    const drag = viewerImage(idle, false, true)
+    expect(drag).toMatchObject({ request: true, showPreview: true })
+    expect(viewerImage(drag.status, false)).toEqual(drag)
+    expect(viewerImage(drag.status, true)).toEqual(drag)
+  })
+
+  it('loads a missing preview fallback and never loops on an offscreen error', () => {
     expect(initialImageStatus(false, false)).toBe('loading')
     const failed = viewerImage('error', false)
-    expect(viewerImage(failed.status, false).request).toBe(false)
+    expect(viewerImage(failed.status, false, true).request).toBe(false)
     expect(viewerImage(failed.status, true).request).toBe(true)
   })
 })
