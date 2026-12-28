@@ -9,6 +9,8 @@ import { ProductEditor, ProductLink } from './product-link'
  * Supports keyboard navigation (left/right for photos, up/down for tiles).
  */
 
+import type { BoardEntry } from '@/lib/services/board-entry'
+import type { TileMediaItemDto } from '@/lib/dto/types'
 import { PhotoActionsDialog } from './image-actions'
 import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
 import { useViewerSwipe } from './use-viewer-swipe'
@@ -49,6 +51,8 @@ interface Tile {
 }
 
 interface TileLightboxProps {
+  entry?: BoardEntry
+  returnUrl?: string
   tiles: Tile[]
   currentIndex: number
   boardName?: string
@@ -133,6 +137,44 @@ function getSource(value: string | null) {
   }
 }
 
+function mediaItem(item: TileMediaItemDto): MediaItem {
+  return {
+    id: item.id,
+    position: item.position,
+    thumbnailUrl: item.thumbnail_url,
+    displayUrl: item.display_url ?? null,
+    originalUrl: item.original_url,
+    width: item.width,
+    height: item.height,
+    animated: !!item.animated,
+  }
+}
+
+// Streamed markup can arrive well before the page bundle. Give the native
+// dialog focus containment and a real exit even if hydration never runs.
+const openEntry = `(() => {
+  const dialog = document.currentScript.closest('dialog')
+  const close = dialog.querySelector('a.viewer-done')
+  const exit = event => {
+    if (!dialog.hasAttribute('data-entry')) return
+    event.preventDefault()
+    location.replace(close.href)
+  }
+  close.onclick = dialog.oncancel = exit
+  // React moves streamed segments out of hidden containers. Moving an
+  // already open dialog drops it from the top layer and loses focus.
+  const observer = new MutationObserver(open)
+  function open() {
+    if (dialog.isConnected && dialog.closest('[hidden]')) return
+    observer.disconnect()
+    if (!dialog.isConnected || dialog.open || !dialog.hasAttribute('data-entry')) return
+    dialog.showModal()
+    close.focus({ preventScroll: true })
+  }
+  observer.observe(document, { childList: true, subtree: true })
+  open()
+})()`
+
 function ViewerCaption({ title, description, active }: {
   title?: string
   description?: string
@@ -202,6 +244,8 @@ function ViewerCaption({ title, description, active }: {
 }
 
 export function TileLightbox({
+  entry,
+  returnUrl,
   tiles,
   currentIndex,
   boardName,
@@ -227,6 +271,8 @@ export function TileLightbox({
   }
   const tile = withEdits(current)
   const [showDetails, setShowDetails] = useState(false)
+  const [pendingEntry, setPendingEntry] = useState(!!entry)
+  const [prepareSwipe, setPrepareSwipe] = useState(!entry)
   const done = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const openingTile = useRef(tile.id)
@@ -251,7 +297,9 @@ export function TileLightbox({
     const syncZoom = () => modal?.toggleAttribute('data-zoomed', (viewport?.scale ?? 1) > 1.01)
     syncZoom()
     viewport?.addEventListener('resize', syncZoom)
-    modal?.showModal()
+    if (modal) modal.oncancel = null
+    if (!modal?.open) modal?.showModal()
+    setPendingEntry(false)
     done.current?.focus({ preventScroll: true })
     return () => {
       viewport?.removeEventListener('resize', syncZoom)
@@ -273,8 +321,8 @@ export function TileLightbox({
 
   // Carousel state for multi-media tiles. Lazy-loaded when the lightbox
   // is opened on a tile whose mediaCount > 1.
-  const [albums, setAlbums] = useState<Record<string, MediaItem[]>>({})
-  const [positions, setPositions] = useState<Record<string, number>>({})
+  const [albums, setAlbums] = useState<Record<string, MediaItem[]>>(() => entry?.media ? { [entry.id]: entry.media.map(mediaItem) } : {})
+  const [positions, setPositions] = useState<Record<string, number>>(() => entry?.media ? { [entry.id]: entry.index } : {})
   const media = albums[tile.id]
   const mediaIndex = positions[tile.id] ?? 0
 
@@ -309,7 +357,7 @@ export function TileLightbox({
     if (!dialog.current?.contains(document.activeElement) || document.activeElement?.matches(':disabled')) {
       done.current?.focus({ preventScroll: true })
     }
-  }, [tile.id, mediaIndex])
+  }, [tile.id, mediaIndex, pendingEntry])
 
   // Lazy-fetch full media for multi-media tiles. Single-media tiles skip
   // the fetch entirely so the lightbox stays cheap for typical use.
@@ -331,22 +379,9 @@ export function TileLightbox({
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
         if (controller.signal.aborted) return
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const detail = (body?.data as any) ?? null
-        if (!detail || !Array.isArray(detail.media)) return
-        const items: MediaItem[] = detail.media.map(
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (m: any) => ({
-            id: m.id,
-            position: m.position,
-            thumbnailUrl: m.thumbnail_url,
-            displayUrl: m.display_url ?? null,
-            originalUrl: m.original_url,
-            width: m.width,
-            height: m.height,
-            animated: !!m.animated,
-          })
-        )
+        const detail = body?.data
+        if (!Array.isArray(detail?.media)) return
+        const items: MediaItem[] = detail.media.map(mediaItem)
         const photo = new URLSearchParams(window.location.search).get('photo')
         const index = items.findIndex(item => item.id === photo)
         if (index >= 0) setPositions(previous => ({ ...previous, [tile.id]: index }))
@@ -410,6 +445,7 @@ export function TileLightbox({
   }
 
   function neighbor(edge: string, key: string, transform: string) {
+    if (!prepareSwipe) return null
     const next = destination(key, currentIndex, tiles.length, mediaIndex, media?.length ?? 1)
     if (!next) return null
     const other = next.tile !== undefined ? withEdits(tiles[next.tile]) : tile
@@ -438,6 +474,8 @@ export function TileLightbox({
   return (
     <dialog
       ref={dialog}
+      data-entry={pendingEntry || undefined}
+      suppressHydrationWarning={!!entry}
       onKeyDown={event => {
         if (heldPhoto === position) return
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -462,7 +500,11 @@ export function TileLightbox({
         {heldPhoto === position && imageUrl && (
           <PhotoActionsDialog key={imageUrl} src={imageUrl} close={() => setHeldPhoto(null)} />
         )}
-        <div className="viewer-content" onClick={event => event.stopPropagation()}>
+        <div className="viewer-content"
+          onTouchStartCapture={prepareSwipe ? undefined : event => {
+            if ((event.target as Element).closest('.viewer-stage, .viewer-strip')) setPrepareSwipe(true)
+          }}
+          onClick={event => event.stopPropagation()}>
           <div
             {...handlers}
             className="viewer-stage flex-col touch-pinch-zoom relative min-w-0 min-h-0 flex items-center justify-center overflow-hidden">
@@ -518,7 +560,7 @@ export function TileLightbox({
                     <button key={item.id} data-thumbnail aria-label={`Photo ${first + i + 1}`}
                       aria-current={mediaIndex === first + i || undefined} onClick={() => selectPhoto(first + i)}
                       className="size-11 p-0.5 rounded-lg border-2 border-transparent aria-current:border-white">
-                      <img src={item.thumbnailUrl} alt="" className="size-full object-cover rounded" />
+                      {!pendingEntry && <img src={item.thumbnailUrl} alt="" className="size-full object-cover rounded" />}
                     </button>
                   ))}
                   {arrow('ArrowRight', 'Next photo', 'lightbox-media-next-btn', 0)}
@@ -534,12 +576,15 @@ export function TileLightbox({
                 {arrow('ArrowUp', 'Previous tile', 'lightbox-prev-btn', -90)}
                 {arrow('ArrowDown', 'Next tile', 'lightbox-next-btn', 90)}
               </div>
-              <button ref={done} aria-label="Close" onClick={onClose} className="viewer-control viewer-done h-11 px-4 font-semibold" data-testid="lightbox-close-btn">
-                <span>Close</span>
-                <svg className="hidden" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none">
-                  <path strokeLinecap="round" strokeWidth="1.5" d="M5 5l14 14M19 5 5 19" />
-                </svg>
-              </button>
+              {pendingEntry ? (
+                <a href={returnUrl} aria-label="Close" className="viewer-control viewer-done h-11 px-4 font-semibold">
+                  <CloseIcon />
+                </a>
+              ) : (
+                <button ref={done} aria-label="Close" onClick={onClose} className="viewer-control viewer-done h-11 px-4 font-semibold" data-testid="lightbox-close-btn">
+                  <CloseIcon />
+                </button>
+              )}
             </div>
           </footer>
 
@@ -636,6 +681,18 @@ export function TileLightbox({
           </div>
         </div>
       </ToastProvider>
+      {pendingEntry && <script dangerouslySetInnerHTML={{ __html: openEntry }} />}
     </dialog>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <>
+      <span>Close</span>
+      <svg className="hidden" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+        <path strokeLinecap="round" strokeWidth="1.5" d="M5 5l14 14M19 5 5 19" />
+      </svg>
+    </>
   )
 }

@@ -14,6 +14,7 @@ import { LayoutSwipe } from './layout-swipe'
 import { masonryStyles } from './masonry-grid'
 import { TileMenu } from './tile-menu'
 import { TileLightbox } from './tile-lightbox'
+import { BoardEntryContext, ReturningCover } from './board-photo-entry'
 
 interface Tile {
   id: string
@@ -270,13 +271,16 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
 }
 
 function Cover({ tile, index, masonry }: { tile: Tile; index: number; masonry: boolean }) {
+  const landing = use(BoardEntryContext)
+  if (landing?.entry) return null
   const { thumbnailUrl } = tile.pending ? use(tile.pending) : tile
-  return thumbnailUrl ? (
+  const cover = thumbnailUrl ? (
     <img src={thumbnailUrl} alt="" width={tile.image_width} height={tile.image_height}
       loading={index < 4 ? 'eager' : 'lazy'}
       fetchPriority={index < 3 ? 'high' : 'auto'}
       className={`size-full ${masonry ? 'object-contain' : 'object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]'}`} />
   ) : 'No image'
+  return landing ? <ReturningCover>{cover}</ReturningCover> : cover
 }
 
 // A save can move the selected photo out of a filter or sorted page, even emptying it.
@@ -354,6 +358,11 @@ function BoardViewer({ gallery, open, tiles, boardName, boardId, isOwner, basePa
 
   const selectedIndex = tiles.findIndex((tile) => tile.id === selectedTile)
 
+  const landing = use(BoardEntryContext)
+  useLayoutEffect(() => {
+    if (selectedIndex < 0 && landing?.entry) landing.reveal()
+  }, [selectedIndex, landing])
+
   const handleClose = useCallback(() => {
     if (window.history.state?.fromGrid) {
       window.history.back()
@@ -379,6 +388,8 @@ function BoardViewer({ gallery, open, tiles, boardName, boardId, isOwner, basePa
   const urls = selected.pending ? use(selected.pending) : null
   return (
     <TileLightbox
+      entry={landing?.entry}
+      returnUrl={landing?.returnUrl}
       tiles={urls ? available.map(tile => tile === selected ? { ...tile, ...urls } : tile) : available}
       currentIndex={selectedIndex}
       boardName={boardName}

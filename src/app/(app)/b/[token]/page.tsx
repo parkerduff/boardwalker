@@ -12,29 +12,38 @@ import { BoardHeader, BoardPagination } from '@/components/board-header'
 import type { Metadata } from 'next'
 import { getBoardByShareToken } from '@/lib/services/sharing-service'
 import { getBoardDetail, BoardServiceError, type BoardTileModel } from '@/lib/services/board-service'
+import { boardEntry } from '@/lib/services/board-entry'
 import { galleryTiles } from '@/lib/services/gallery-tiles'
+import { BoardPhotoEntry } from '@/components/board-photo-entry'
 import { BoardTilesView } from '@/components/board-tiles-view'
 
 // Async tiles - streams in via Suspense
 async function SharedBoardTilesAsync({
   boardTiles,
   selected,
+  photo,
   boardId,
   basePath,
 }: {
   boardTiles: BoardTileModel[]
   selected?: string
+  photo?: string
   boardId: string
   basePath: string
 }) {
   const { tiles } = await galleryTiles(boardTiles.map(bt => bt.tile), false, selected)
 
-  return <BoardTilesView tiles={tiles} boardId={boardId} isOwner={false} basePath={basePath} />
+  const entry = await boardEntry(boardTiles, selected, photo)
+  return (
+    <BoardPhotoEntry entry={entry} path={basePath}>
+      <BoardTilesView tiles={tiles} boardId={boardId} isOwner={false} basePath={basePath} />
+    </BoardPhotoEntry>
+  )
 }
 
 interface PageProps {
   params: Promise<{ token: string }>
-  searchParams: Promise<{ cursor?: string; tile?: string }>
+  searchParams: Promise<{ cursor?: string; tile?: string; photo?: string }>
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -65,7 +74,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function SharedBoardPage({ params, searchParams }: PageProps) {
   const { token } = await params
-  const { cursor, tile } = await searchParams
+  const { cursor, tile, photo } = await searchParams
 
   // Validate share token
   const result = await getBoardByShareToken(token)
@@ -99,7 +108,7 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
 
       {/* Tiles stream in via Suspense */}
       <Suspense fallback={<GallerySkeleton />}>
-        <SharedBoardTilesAsync selected={tile} boardTiles={board.board_tiles} boardId={board.id} basePath={`/b/${token}`} />
+        <SharedBoardTilesAsync selected={tile} photo={photo} boardTiles={board.board_tiles} boardId={board.id} basePath={`/b/${token}`} />
       </Suspense>
 
       <BoardPagination path={`/b/${token}`} cursor={cursor} nextCursor={board.nextCursor} />
