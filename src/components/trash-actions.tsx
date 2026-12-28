@@ -3,25 +3,32 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from './toast'
-
-interface TrashItem {
-  type: 'tile' | 'board'
-  id: string
-  key: string
-  name: string
-  date: string
-}
+import { groupTrashRows, mergeTrashRows, type RestoreStatus, type TrashItem, type TrashRow } from './trash-rows'
 
 export function TrashList({ items }: { items: TrashItem[] }) {
   const router = useRouter()
   const { toast } = useToast()
   // Include deletion time in the key so a later deletion of the same item is visible.
   const [removed, setRemoved] = useState<string[]>([])
-  const visible = items.filter(item => !removed.includes(item.key))
+  const [initialKeys] = useState(() => new Set(items.map(item => item.key)))
+  const [source, setSource] = useState(items)
+  const [slots, setSlots] = useState<TrashRow[]>(items)
+  if (source !== items) {
+    setSource(items)
+    setSlots(mergeTrashRows(slots, items))
+  }
+
+  const visible = slots.filter(item => !removed.includes(item.key))
+  const groups = groupTrashRows(visible, initialKeys)
+
+  function markRestore(key: string, status?: RestoreStatus) {
+    setSlots(previous => previous.map(row => row.key === key ? { ...row, status } : row))
+  }
 
   async function remove({ type, id, key }: TrashItem, action: 'restore' | 'delete') {
-    setRemoved(previous => [...previous, key])
     const restore = action === 'restore'
+    if (restore) markRestore(key, 'Restoring…')
+    else setRemoved(previous => [...previous, key])
     const url = restore ? `/api/${type}s/${id}/restore` : `/api/trash/${type}s/${id}`
     try {
       const response = await fetch(url, { method: restore ? 'POST' : 'DELETE' })
@@ -30,11 +37,13 @@ export function TrashList({ items }: { items: TrashItem[] }) {
         throw new Error(data.error?.message || `Failed to ${action}`)
       }
     } catch (error) {
-      setRemoved(previous => previous.filter(value => value !== key))
+      if (restore) markRestore(key)
+      else setRemoved(previous => previous.filter(value => value !== key))
       toast({ type: 'error', message: error instanceof Error ? error.message : `Failed to ${action}` })
       return
     }
 
+    if (restore) markRestore(key, 'Restored')
     const label = type === 'tile' ? 'Tile' : 'Board'
     toast({ type: 'success', message: `${label} ${restore ? 'restored' : 'permanently deleted'}` })
     router.refresh()
@@ -63,22 +72,27 @@ export function TrashList({ items }: { items: TrashItem[] }) {
 
   return (
     <div className="space-y-8">
-      {(['tile', 'board'] as const).map(type => {
-        const rows = visible.filter(item => item.type === type)
+      {groups.map(({ title, rows, mixed }) => {
         if (!rows.length) return null
         return (
-          <section key={type}>
+          <section key={title}>
             <h2 className="text-lg font-semibold text-gray-900 mb-4">
-              Deleted {type === 'tile' ? 'Tiles' : 'Boards'} ({rows.length})
+              {title} ({rows.filter(row => row.status !== 'Restored').length})
             </h2>
             <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-200">
               {rows.map(item => (
                 <div key={item.key} className="flex flex-wrap items-center justify-between gap-3 p-4 [overflow-wrap:anywhere]">
                   <div>
                     <p className="font-medium text-gray-900">{item.name}</p>
-                    <p className="text-sm text-gray-500">Deleted {item.date}</p>
+                    <p className="text-sm text-gray-500">
+                      {mixed && (item.type === 'tile' ? 'Tile · ' : 'Board · ')}Deleted {item.date}
+                    </p>
                   </div>
-                  <TrashActions onRestore={() => remove(item, 'restore')} onDelete={() => remove(item, 'delete')} />
+                  <TrashActions
+                    status={item.status}
+                    onRestore={() => remove(item, 'restore')}
+                    onDelete={() => remove(item, 'delete')}
+                  />
                 </div>
               ))}
             </div>
@@ -89,7 +103,11 @@ export function TrashList({ items }: { items: TrashItem[] }) {
   )
 }
 
-function TrashActions({ onRestore, onDelete }: { onRestore: () => void; onDelete: () => void }) {
+function TrashActions({ status, onRestore, onDelete }: {
+  status?: RestoreStatus
+  onRestore: () => void
+  onDelete: () => void
+}) {
   const [showConfirm, setShowConfirm] = useState(false)
 
   if (showConfirm) {
@@ -104,8 +122,24 @@ function TrashActions({ onRestore, onDelete }: { onRestore: () => void; onDelete
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <button onClick={onRestore} className="action action-secondary">Restore</button>
-      <button onClick={() => setShowConfirm(true)} className="action action-danger">Delete Forever</button>
+      <button
+        aria-disabled={!!status}
+        tabIndex={status === 'Restored' ? -1 : 0}
+        onClick={status ? undefined : onRestore}
+        className="action action-secondary relative aria-disabled:cursor-default"
+      >
+        <span className={status ? 'invisible' : ''}>Restore</span>
+        <span role="status" className="absolute inset-0 flex items-center justify-center text-teal-800">
+          {status}
+        </span>
+      </button>
+      <button
+        disabled={!!status}
+        onClick={() => setShowConfirm(true)}
+        className={status === 'Restored' ? 'action action-danger invisible' : 'action action-danger'}
+      >
+        Delete Forever
+      </button>
     </div>
   )
 }
