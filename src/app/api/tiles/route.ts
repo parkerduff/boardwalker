@@ -30,12 +30,12 @@ export async function POST(request: NextRequest) {
 
   const contentType = request.headers.get('content-type') || ''
 
-  if (contentType.includes('multipart/form-data')) {
-    const uploadKey = request.headers.get('Idempotency-Key')
-    if (uploadKey !== null && !/^[a-zA-Z0-9_-]{1,64}$/.test(uploadKey)) {
-      return badRequest('Invalid Idempotency-Key')
-    }
+  const saveKey = request.headers.get('Idempotency-Key')
+  if (saveKey !== null && !/^[a-zA-Z0-9_-]{1,64}$/.test(saveKey)) {
+    return badRequest('Invalid Idempotency-Key')
+  }
 
+  if (contentType.includes('multipart/form-data')) {
     // Reject oversized requests before buffering the body.
     const contentLength = parseInt(request.headers.get('content-length') ?? '', 10)
     if (!isNaN(contentLength) && contentLength > MAX_REQUEST_SIZE) {
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
     try {
       const tile = await createTileFromUpload({
         userId: user.id,
-        uploadKey: uploadKey ?? undefined,
+        uploadKey: saveKey ?? undefined,
         buffer,
         filename: file.name,
         contentType: file.type,
@@ -149,9 +149,10 @@ export async function POST(request: NextRequest) {
       const result = await createTileFromUrl({
         userId: user.id,
         url: url.trim(),
+        saveKey: saveKey ?? undefined,
         productUrl: link ?? undefined,
         selectedImageUrl: typeof selected_image_url === 'string' ? selected_image_url : undefined,
-        multi: multi === true,
+        multi: typeof multi === 'boolean' ? multi : undefined,
         boardId: typeof board_id === 'string' ? board_id : undefined,
         boardHint: typeof board_hint === 'string' ? board_hint : undefined,
       })
@@ -164,8 +165,12 @@ export async function POST(request: NextRequest) {
         })
         return internalError('Failed to serialize created tile(s)')
       }
+      const skipped = dtos.reduce((sum, dto) => sum + (dto.metadata?.skipped_images ?? 0), 0)
       return NextResponse.json({
         data: dtos,
+        ...(skipped > 0 && {
+          warnings: [`${skipped} ${skipped === 1 ? 'photo' : 'photos'} could not be saved`],
+        }),
         ...(result.matchedBoard && { matched_board: result.matchedBoard }),
         ...(result.suggestions && { suggestions: result.suggestions }),
       }, { status: 201 })

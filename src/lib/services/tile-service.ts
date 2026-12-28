@@ -12,6 +12,7 @@ import { isPersonal } from '@/lib/personal'
 import { randomUUID, createHash } from 'crypto'
 import { db } from '@/lib/db/client'
 import { getStorageAdapter } from '@/lib/adapters'
+import { fetchPostMedia, parsePostUrl, type PostLink } from '@/lib/ingest/post-media'
 import { fetchHtml, fetchImage, FetchError } from '@/lib/ingest/streaming-fetch'
 import { validateImage, generateVariants, ValidationError as UploadValidationError } from '@/lib/ingest/upload-validation'
 import { validateUrl } from '@/lib/ingest/url-validation'
@@ -128,6 +129,7 @@ export interface CreateTileOptions {
 
 export interface CreateTileFromUrlOptions extends CreateTileOptions {
   url: string
+  saveKey?: string
   selectedImageUrl?: string
   multi?: boolean
 }
@@ -146,6 +148,7 @@ export interface TileMetadata {
   page_title?: string
   page_description?: string
   extracted_from?: string
+  skipped_images?: number
 }
 
 export interface BoardSuggestion {
@@ -861,12 +864,13 @@ export async function purgeOrphanAssets(
 async function processAndStoreMultiTile(
   userId: string,
   images: ExtractedImage[],
-  options: { productUrl?: string; sourceUrl: string; metadata: TileMetadata; boardId?: string }
+  options: { productUrl?: string; sourceUrl: string; metadata: TileMetadata; boardId?: string; tileId?: string }
 ): Promise<TileModel> {
   let cover: ExtractedImage | undefined
   const collected: MediaAssetRow[] = []
   const newAssetIds: string[] = []
   const seenAssetIds = new Set<string>()
+  let skipped = 0
 
   for (const image of images) {
     let buffer: Buffer
@@ -874,6 +878,7 @@ async function processAndStoreMultiTile(
       buffer = (await fetchAndValidateImage(image.src)).buffer
     } catch {
       // Skip unavailable or invalid images without dropping the carousel.
+      skipped++
       continue
     }
     try {
@@ -886,6 +891,7 @@ async function processAndStoreMultiTile(
       collected.push(asset)
       if (isNew) newAssetIds.push(asset.id)
     } catch (err) {
+      skipped++
       console.error('Skipping image during multi-ingest:', err)
     }
   }
@@ -898,11 +904,16 @@ async function processAndStoreMultiTile(
     const tile = await createTileWithMedia({
       userId,
       assets: collected,
+      tileId: options.tileId,
       boardId: options.boardId,
       title: cover.alt ?? undefined,
       sourceUrl: options.sourceUrl,
       productUrl: options.productUrl,
-      metadata: { ...options.metadata, extracted_from: cover.src },
+      metadata: {
+        ...options.metadata,
+        extracted_from: cover.src,
+        ...(skipped > 0 && { skipped_images: skipped }),
+      },
     })
 
     refreshTileSignedUrls(tile.id).catch((err) => {
@@ -958,6 +969,9 @@ export async function previewUrl(url: string): Promise<TilePreviewDto> {
     throw new TileServiceError(urlValidation.error || 'Invalid URL', 'INVALID_URL')
   }
 
+  const post = parsePostUrl(url)
+  if (post) return previewPost(post)
+
   let html: string
   let finalUrl: string
   try {
@@ -973,6 +987,9 @@ export async function previewUrl(url: string): Promise<TilePreviewDto> {
     }
     throw error
   }
+
+  const redirectedPost = parsePostUrl(finalUrl)
+  if (redirectedPost) return previewPost(redirectedPost)
 
   const images = extractImages(html, finalUrl)
   const pageTitle = extractPageTitle(html)
@@ -995,6 +1012,26 @@ export async function previewUrl(url: string): Promise<TilePreviewDto> {
     images: qualifyingImages,
     page_title: pageTitle,
     page_url: finalUrl,
+  }
+}
+
+async function loadPost(post: PostLink) {
+  try {
+    return await fetchPostMedia(post)
+  } catch (error) {
+    if (error instanceof FetchError) {
+      throw new TileServiceError(error.message, error.code)
+    }
+    throw error
+  }
+}
+
+async function previewPost(post: PostLink): Promise<TilePreviewDto> {
+  const { images, title, sourceUrl } = await loadPost(post)
+  return {
+    images: images.map((src) => ({ src, alt: null, width: null, height: null })),
+    page_title: title ?? null,
+    page_url: sourceUrl,
   }
 }
 
@@ -1059,17 +1096,40 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     }
   }
 
+  const tileId = options.saveKey && savedTileId([
+    'url', options.saveKey, userId, targetBoardId, url,
+    selectedImageUrl ?? null, multi ?? null, options.productUrl ?? null,
+  ])
+  const tile = await saveOnce(
+    tileId,
+    userId,
+    'This save was deleted. Use a new Idempotency-Key to save the link again.',
+    () => importUrl(options, targetBoardId, tileId)
+  )
+  return { tiles: [tile], matchedBoard, suggestions }
+}
+
+async function importUrl(
+  options: CreateTileFromUrlOptions,
+  boardId: string,
+  tileId?: string
+): Promise<TileModel> {
+  const { url, userId, selectedImageUrl, multi } = options
+
+  const post = parsePostUrl(url)
+  if (post) return importPost(post, options, boardId, tileId)
+
   if (isDirectImageUrl(url)) {
     if (multi) {
       throw new TileServiceError('multi=true is only valid for page URLs, not direct image URLs', 'INVALID_MULTI')
     }
     const { buffer } = await fetchAndValidateImage(url)
-    const tile = await processAndStoreTile(userId, buffer, {
+    return processAndStoreTile(userId, buffer, {
       productUrl: options.productUrl,
       sourceUrl: url,
-      boardId: targetBoardId,
+      boardId,
+      tileId,
     })
-    return { tiles: [tile], matchedBoard, suggestions }
   }
 
   let html: string
@@ -1082,12 +1142,12 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
   } catch (error) {
     if (error instanceof FetchError && error.code === 'INVALID_CONTENT_TYPE') {
       const { buffer } = await fetchAndValidateImage(url)
-      const tile = await processAndStoreTile(userId, buffer, {
+      return processAndStoreTile(userId, buffer, {
         productUrl: options.productUrl,
         sourceUrl: url,
-        boardId: targetBoardId,
+        boardId,
+        tileId,
       })
-      return { tiles: [tile], matchedBoard, suggestions }
     }
     // Other upstream fetch failures (SSRF block, timeout, HTTP error, oversize,
     // …) are user/source problems, not bugs. Surface them as 4xx via
@@ -1097,6 +1157,10 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     }
     throw error
   }
+
+  // Share links redirect to the post.
+  const redirectedPost = parsePostUrl(finalUrl)
+  if (redirectedPost) return importPost(redirectedPost, options, boardId, tileId)
 
   const images = extractImages(html, finalUrl)
   const pageTitle = extractPageTitle(html)
@@ -1123,14 +1187,13 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
     // Fetch qualifying images sequentially (be polite to source), capped
     // at MAX_MULTI_IMAGES to bound outbound requests and memory usage.
     const capped = qualifyingImages.slice(0, MAX_MULTI_IMAGES)
-    const tile = await processAndStoreMultiTile(userId, capped, {
+    return processAndStoreMultiTile(userId, capped, {
       productUrl,
       sourceUrl: finalUrl,
       metadata,
-      boardId: targetBoardId,
+      boardId,
+      tileId,
     })
-
-    return { tiles: [tile], matchedBoard, suggestions }
   }
 
   const targetImageUrl = selectedImageUrl || images[0].src
@@ -1138,15 +1201,49 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
 
   const { buffer } = await fetchAndValidateImage(targetImage.src)
 
-  const tile = await processAndStoreTile(userId, buffer, {
+  return processAndStoreTile(userId, buffer, {
     productUrl,
     sourceUrl: finalUrl,
     metadata: { ...metadata, extracted_from: targetImage.src },
     title: targetImage.alt ?? undefined,
-    boardId: targetBoardId,
+    boardId,
+    tileId,
   })
+}
 
-  return { tiles: [tile], matchedBoard, suggestions }
+// A post is one tile holding all of its photos unless the caller asks for one.
+async function importPost(
+  post: PostLink,
+  options: CreateTileFromUrlOptions,
+  boardId: string,
+  tileId?: string
+): Promise<TileModel> {
+  const { userId, selectedImageUrl, multi, productUrl } = options
+  const { images, title, text, sourceUrl } = await loadPost(post)
+
+  let chosen = images
+  if (selectedImageUrl) {
+    // Signed image links change between requests. Their paths do not.
+    const path = (src: string) => URL.canParse(src) && new URL(src).pathname
+    chosen = images.filter((src) => path(src) === path(selectedImageUrl))
+    if (chosen.length === 0) {
+      throw new TileServiceError('selected_image_url is not a photo in this post', 'IMAGE_NOT_IN_POST')
+    }
+  } else if (multi === false) {
+    chosen = images.slice(0, 1)
+  }
+
+  return processAndStoreMultiTile(
+    userId,
+    chosen.slice(0, MAX_MULTI_IMAGES).map((src) => ({ src, alt: null, width: null, height: null, priority: 0 })),
+    {
+      productUrl,
+      sourceUrl,
+      metadata: { page_title: title, page_description: text },
+      boardId,
+      tileId,
+    }
+  )
 }
 
 export interface DuplicateCheckResult {
@@ -1453,15 +1550,42 @@ export async function copyAccessibleTile(
 
 // UUIDv8: use the existing tile primary key as the atomic retry boundary.
 // A changed destination, image or effective field is a different Save.
-function uploadTileId(key: string, options: CreateTileFromUploadOptions, hash: string) {
-  const { userId, boardId, title, caption, sourceUrl, productUrl } = options
-  const bytes = createHash('sha256')
-    .update(JSON.stringify([key, userId, boardId, hash, title, caption, sourceUrl, productUrl]))
-    .digest()
+function savedTileId(fields: unknown[]) {
+  const bytes = createHash('sha256').update(JSON.stringify(fields)).digest()
   bytes[6] = (bytes[6] & 0x0f) | 0x80
   bytes[8] = (bytes[8] & 0x3f) | 0x80
   const hex = bytes.toString('hex')
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-')
+}
+
+// Return the tile an earlier attempt with this ID committed, or create it.
+async function saveOnce(
+  tileId: string | undefined,
+  userId: string,
+  deletedMessage: string,
+  create: () => Promise<TileModel>
+): Promise<TileModel> {
+  if (!tileId) return create()
+  async function findSaved() {
+    const saved = await db.tile.findUnique({ where: { id: tileId, owner_id: userId } })
+    if (saved?.deleted_at || saved?.purge_pending) {
+      throw new TileServiceError(deletedMessage, 'UPLOAD_DELETED', 409)
+    }
+    return saved
+  }
+
+  const saved = await findSaved()
+  if (saved) return saved
+  try {
+    return await create()
+  } catch (error) {
+    // Both requests can miss the lookup. Only the winner commits media and placement.
+    if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+      const winner = await findSaved()
+      if (winner) return winner
+    }
+    throw error
+  }
 }
 
 export async function createTileFromUpload(options: CreateTileFromUploadOptions & { imageHash?: string }): Promise<TileModel> {
@@ -1482,38 +1606,27 @@ export async function createTileFromUpload(options: CreateTileFromUploadOptions 
   }
 
   const effectiveTitle = title || filename?.replace(/\.[^/.]+$/, '') || undefined
-  const tileId = options.uploadKey && uploadTileId(options.uploadKey, {
-    ...options, boardId: targetBoardId, title: effectiveTitle,
-  }, hash)
-  async function findSaved(id: string) {
-    const saved = await db.tile.findUnique({ where: { id, owner_id: userId } })
-    if (saved?.deleted_at || saved?.purge_pending) {
-      throw new TileServiceError('This upload was deleted. Select the photo again.', 'UPLOAD_DELETED', 409)
-    }
-    return saved
-  }
-
-  if (tileId) {
-    const saved = await findSaved(tileId)
-    if (saved) return saved
-  }
+  const { productUrl } = options
+  const tileId = options.uploadKey && savedTileId([
+    options.uploadKey, userId, targetBoardId, hash, effectiveTitle, caption, sourceUrl, productUrl,
+  ])
 
   try {
-    return await processAndStoreTile(userId, buffer, {
+    return await saveOnce(
       tileId,
-      title: effectiveTitle,
-      caption,
-      sourceUrl,
-      productUrl: options.productUrl,
-      boardId: targetBoardId,
-      imageHash: hash,
-    })
+      userId,
+      'This upload was deleted. Select the photo again.',
+      () => processAndStoreTile(userId, buffer, {
+        tileId,
+        title: effectiveTitle,
+        caption,
+        sourceUrl,
+        productUrl,
+        boardId: targetBoardId,
+        imageHash: hash,
+      })
+    )
   } catch (error) {
-    // Both requests can miss the lookup. Only the winner commits media and placement.
-    if (tileId && error instanceof Error && 'code' in error && error.code === 'P2002') {
-      const saved = await findSaved(tileId)
-      if (saved) return saved
-    }
     if (error instanceof UploadValidationError) {
       throw new TileServiceError(error.message, error.code)
     }

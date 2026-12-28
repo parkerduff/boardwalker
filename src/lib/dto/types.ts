@@ -67,6 +67,8 @@ export type TileDetailDto = TileListItemDto & {
     page_title?: string
     page_description?: string
     extracted_from?: string
+    /** Photos in the source that could not be saved. */
+    skipped_images?: number
   } | null
   notes?: string | null
   accessible_boards?: Array<{ id: UUID; name: string }>

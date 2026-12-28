@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { realpath, stat, readFile } from 'node:fs/promises'
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
@@ -15,15 +16,18 @@ if (origin.origin !== local && !key) throw new Error('Set BOARDWALKER_API_KEY fo
 
 async function request(path, body) {
   const headers = new Headers()
-  if (origin.origin !== local) headers.set('Authorization', 'Bearer ' + key)
+  if (key) headers.set('Authorization', 'Bearer ' + key)
   if (typeof body === 'string') headers.set('Content-Type', 'application/json')
-  const response = await fetch(new URL(path, origin), {
+  if (body) headers.set('Idempotency-Key', randomUUID())
+  const send = () => fetch(new URL(path, origin), {
     method: body ? 'POST' : 'GET',
     body,
     headers,
     redirect: 'error',
     signal: AbortSignal.timeout(90000),
   })
+  // The key makes a repeated save return the first tile instead of a copy.
+  const response = await send().catch(send)
   const result = await response.json().catch(() => null)
   if (!response.ok || !Array.isArray(result?.data)) {
     throw new Error(result?.error?.message || 'Unexpected Boardwalker response (' + response.status + ')')
@@ -88,7 +92,10 @@ async function save({ board, url, file, base64, title, source_url, product_url }
   return {
     board_id: boardId,
     board_url: new URL('/boards/' + boardId, origin).href,
-    tiles: result.data.map(({ id }) => ({ id, url: new URL('/tiles/' + id, origin).href })),
+    tiles: result.data.map(({ id, media_count }) => ({
+      id, url: new URL('/tiles/' + id, origin).href, photos: media_count,
+    })),
+    ...(result.warnings && { warnings: result.warnings }),
   }
 }
 
@@ -114,18 +121,26 @@ async function startServer() {
   }, tool(({ query }) => listBoards(query)))
 
   const webUrl = z.string().url().regex(/^https?:\/\//i)
+  const board = z.string().trim().min(1).describe('Exact board name or UUID from list_boards')
+  const product_url = webUrl.optional().describe('Retailer product link, separate from the original source')
+  const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  server.registerTool('save_post', {
+    description: 'Save a post or web page to an existing owned board by its link. An Instagram post becomes one tile holding all of its photos. Other pages save their main image. X posts are not supported. Returns links to the saved tile and board, the photo count and any warnings to pass on. Check the board before retrying a failed save.',
+    inputSchema: { board, url: webUrl.describe('Link to the post or page'), product_url },
+    annotations,
+  }, tool(save))
   server.registerTool('save_image', {
     description: 'Save one image to an existing owned board. Supply exactly one image input. Use the exact board name or ID. Returns links to the saved tile and board. Check before retrying a failed write.',
     inputSchema: {
-      board: z.string().trim().min(1).describe('Exact board name or UUID from list_boards'),
-      url: webUrl.optional().describe('Public image or webpage URL for Boardwalker to import'),
+      board,
+      url: webUrl.optional().describe('Public image URL for Boardwalker to import. Use save_post for a post or page link'),
       base64: z.string().max(4 * Math.ceil(maxBytes / 3)).base64().optional().describe('Raw base64 image bytes without a data URI prefix'),
       ...(folder ? { file: z.string().min(1).optional().describe('Image path inside the configured Boardwalker image folder') } : {}),
       title: z.string().optional().describe('Optional title for a file or base64 upload'),
-      product_url: webUrl.optional().describe('Retailer product link, separate from the original source'),
+      product_url,
       source_url: webUrl.optional().describe('Original attribution URL for a file or base64 upload'),
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    annotations,
   }, tool(save))
   await server.connect(new StdioServerTransport())
 }
@@ -135,16 +150,22 @@ async function run() {
   if (command === 'mcp') return startServer()
   if (command === 'boards') return console.log(JSON.stringify(await listBoards(board)))
   if (command !== 'save' || !board?.trim() || !input) {
-    throw new Error('Usage: capture.mjs boards [query] | save <board name or ID> <file, URL or - for base64 stdin> [product URL]')
+    throw new Error('Usage: capture.mjs boards [query] | save <board name or ID> <file, link or - for a link or base64 on stdin> [product URL]')
   }
   let image
   if (input === '-') {
-    let base64 = ''
+    let text = ''
     for await (const chunk of process.stdin) {
-      base64 += chunk.toString().replace(/\s/g, '')
-      if (base64.length > 4 * Math.ceil(maxBytes / 3)) throw new Error('Image exceeds 50 MiB.')
+      text += chunk.toString()
+      if (text.length > 6 * Math.ceil(maxBytes / 3)) throw new Error('Image exceeds 50 MiB.')
     }
-    image = { base64: z.string().base64().parse(base64) }
+    text = text.trim()
+    if (/^https?:\/\//i.test(text)) {
+      if (/\s/.test(text)) throw new Error('Send one link at a time.')
+      image = { url: text }
+    } else {
+      image = { base64: z.string().base64().parse(text.replace(/\s/g, '')) }
+    }
   } else {
     image = /^https?:\/\//i.test(input) ? { url: input } : { file: input }
   }
