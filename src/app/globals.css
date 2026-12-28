@@ -270,12 +270,6 @@ html:not([data-titles]) .gallery-title { display: none; }
 }
 
 .viewer { background-color: #090909; }
-dialog.viewer > #gallery-reload {
-  bottom: 50%;
-  translate: -50% 50%;
-  width: max-content;
-  max-width: calc(100% - 2rem);
-}
 .viewer > [data-toasts] {
   inset: max(.75rem, env(safe-area-inset-top)) 0 auto;
   margin-inline: auto;
@@ -283,6 +277,12 @@ dialog.viewer > #gallery-reload {
   z-index: 40;
 }
 .viewer > [data-toasts] > div { animation: none; }
+dialog.viewer > #gallery-reload {
+  bottom: 50%;
+  translate: -50% 50%;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+}
 @media (max-height: 500px) and (orientation: landscape) {
   .viewer > [data-toasts] {
     right: 16rem;
