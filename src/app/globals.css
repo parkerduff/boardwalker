@@ -237,18 +237,21 @@ html:not([data-titles]) .gallery-title { display: none; }
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
+  /* Center navigation independently of the optional owner action. */
+  body {
+    --dock-half-width: 7.5rem;
+    --picker-space: 68px; /* 56px button + 12px gap */
+  }
   [data-dock] {
     margin-inline: auto;
-    max-width: 15rem;
-  }
-  body:has(.dock-picker) [data-dock] {
-    right: calc(1rem + 68px);
+    max-width: calc(2 * var(--dock-half-width));
+    inset-inline: calc(1rem + var(--picker-space));
   }
   .dock-picker {
     display: grid;
     place-items: center;
     position: fixed;
-    right: max(1rem, calc(50% - 9.625rem));
+    right: max(1rem, calc(50% - var(--dock-half-width) - var(--picker-space)));
     bottom: calc(.75rem + env(safe-area-inset-bottom));
     z-index: 40;
     width: 56px;

@@ -43,7 +43,6 @@ export function BoardSkeleton({ shared = false }: { shared?: boolean }) {
           <div className="mt-1 h-5 w-28 rounded bg-stone-100" />
           {shared && <div className="mt-1 h-4 w-20 rounded bg-stone-100" />}
         </div>
-        {!shared && <div className="dock-picker mobile-toolbar md:hidden" />}
         {!shared && <div className="size-11 md:h-9 rounded-full bg-stone-100" />}
       </div>
       <GallerySkeleton />
