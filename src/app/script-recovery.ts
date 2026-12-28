@@ -27,11 +27,20 @@ export const scriptRecovery = `(() => {
     recover(script.src)
   }
   let failedURL
+  let observed = false
+  function runtime(path) {
+    return path.startsWith('/_next/static/chunks/webpack-')
+  }
   function recover(src, inferred = false) {
     const url = new URL(src)
     if (url.origin !== location.origin || !url.pathname.startsWith('/_next/static/chunks/')) return
-    // A real error identifies the script more reliably than cache timings.
-    if (!inferred) stop()
+    // WebKit can reuse a failed runtime across reloads even after other
+    // chunks recover. Keep listening for it if another script failed first.
+    if (observed && !runtime(url.pathname)) return
+    if (!inferred) {
+      observed = true
+      if (runtime(url.pathname)) stop()
+    }
     const alreadyRecovering = !!failedURL
     failedURL = url
     if (alreadyRecovering) return
@@ -106,7 +115,7 @@ export const scriptRecovery = `(() => {
         }
       } catch {}
       if (manual !== requested || leftPage()) return
-      // Only the first observed error can supersede a timing inference.
+      // A script error or a later runtime failure can supersede this probe.
       if (target.href !== failedURL.href) {
         manual = probing = false
         return retry(requested)
@@ -151,7 +160,7 @@ export const scriptRecovery = `(() => {
 
   // React hoists async scripts ahead of inline head content. A streamed
   // response can therefore deliver a script error before we start listening.
-  const missed = performance.getEntriesByType('resource').find(entry =>
+  const failures = performance.getEntriesByType('resource').filter(entry =>
     entry.initiatorType === 'script' &&
     entry.name.startsWith(location.origin + '/_next/static/chunks/') &&
     (entry.responseStatus >= 400 || (entry.decodedBodySize === 0 && (
@@ -161,5 +170,6 @@ export const scriptRecovery = `(() => {
       (entry.responseStatus == null && !entry.transferSize && (!entry.requestStart || entry.responseStart))
     )))
   )
+  const missed = failures.find(entry => runtime(new URL(entry.name).pathname)) || failures[0]
   if (missed) recover(missed.name, true)
 })()`

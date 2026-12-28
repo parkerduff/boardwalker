@@ -124,6 +124,32 @@ it('refreshes the observed script if it fails during an inferred probe', async (
   expect(page.reload).toHaveBeenCalledOnce()
 })
 
+it.each(['navigate', 'reload'])('prioritizes a failed runtime over other failed chunks on %s', async type => {
+  const page = board('/b/share', type)
+  const runtime = 'https://example.org/_next/static/chunks/webpack-123.js'
+  page.fail()
+  page.fail(runtime)
+  page.fail('https://example.org/_next/static/chunks/layout.js')
+  if (type === 'reload') await page.appendChild.mock.calls[0][0].onclick()
+  await vi.runAllTimersAsync()
+  expect(page.fetch).toHaveBeenCalledOnce()
+  expect(page.fetch.mock.calls[0][0].href).toBe(runtime)
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
+it('refreshes the runtime when its error arrives during a page probe', async () => {
+  const page = board()
+  const runtime = 'https://example.org/_next/static/chunks/webpack-123.js'
+  page.fail()
+  page.fetch.mockImplementationOnce(async () => {
+    page.fail(runtime)
+    return new Response('page')
+  })
+  await vi.runAllTimersAsync()
+  expect(page.fetch.mock.calls[1][0].href).toBe(runtime)
+  expect(page.reload).toHaveBeenCalledOnce()
+})
+
 it('ignores slow loads, unrelated scripts and failures after load', async () => {
   const page = board()
   page.fail('https://other.org/_next/static/chunks/page.js')
