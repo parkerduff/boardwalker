@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import './globals.css'
+import { scriptRecovery } from './script-recovery'
 import { GalleryBootstrap } from '@/components/gallery-preferences'
 import { ToastProvider } from '@/components/toast'
 import { TouchFocus } from '@/components/ui/touch-focus'
@@ -17,6 +18,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: scriptRecovery }} />
+      </head>
       <body className="antialiased">
         <TouchFocus />
         <GalleryBootstrap />

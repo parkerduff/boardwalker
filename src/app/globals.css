@@ -257,6 +257,9 @@ html:not([data-titles]) .gallery-title { display: none; }
     max-width: calc(2 * var(--dock-half-width));
     inset-inline: calc(1rem + var(--picker-space));
   }
+  body:has([data-dock]) #gallery-reload {
+    bottom: calc(1.5rem + max(3.5rem, 56px) + env(safe-area-inset-bottom));
+  }
   .dock-picker {
     display: grid;
     place-items: center;
@@ -291,6 +294,12 @@ html:has(.viewer[open]), body:has(.viewer[open]), .viewer { background-color: #0
   z-index: 40;
 }
 .viewer > [data-toasts] > div { animation: none; }
+dialog.viewer > #gallery-reload {
+  bottom: 50%;
+  translate: -50% 50%;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+}
 @media (max-height: 500px) and (orientation: landscape) and (not (pointer: coarse)) {
   .viewer > [data-toasts] {
     right: 16rem;
