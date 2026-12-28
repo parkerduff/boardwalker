@@ -132,6 +132,7 @@ export interface CreateTileFromUrlOptions extends CreateTileOptions {
   saveKey?: string
   /** Photos the caller already found on the page, so it is not fetched. */
   imageUrls?: string[]
+  caption?: string
   selectedImageUrl?: string
   multi?: boolean
 }
@@ -866,7 +867,7 @@ export async function purgeOrphanAssets(
 async function processAndStoreMultiTile(
   userId: string,
   images: ExtractedImage[],
-  options: { productUrl?: string; sourceUrl: string; metadata: TileMetadata; boardId?: string; tileId?: string }
+  options: { productUrl?: string; caption?: string; sourceUrl: string; metadata: TileMetadata; boardId?: string; tileId?: string }
 ): Promise<TileModel> {
   let cover: ExtractedImage | undefined
   const collected: MediaAssetRow[] = []
@@ -909,6 +910,7 @@ async function processAndStoreMultiTile(
       tileId: options.tileId,
       boardId: options.boardId,
       title: cover.alt ?? undefined,
+      caption: options.caption,
       sourceUrl: options.sourceUrl,
       productUrl: options.productUrl,
       metadata: {
@@ -1101,7 +1103,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
   const tileId = options.saveKey && savedTileId([
     'url', options.saveKey, userId, targetBoardId, url,
     selectedImageUrl ?? null, multi ?? null, options.productUrl ?? null,
-    ...(options.imageUrls ? [options.imageUrls] : []),
+    options.imageUrls ?? null, options.caption ?? null,
   ])
   const tile = await saveOnce(
     tileId,
@@ -1122,6 +1124,7 @@ async function importUrl(
   if (options.imageUrls) {
     return processAndStoreMultiTile(userId, options.imageUrls.map(toExtractedImage), {
       productUrl: options.productUrl,
+      caption: options.caption,
       sourceUrl: postSourceUrl(url),
       metadata: {},
       boardId,
@@ -1139,6 +1142,7 @@ async function importUrl(
     const { buffer } = await fetchAndValidateImage(url)
     return processAndStoreTile(userId, buffer, {
       productUrl: options.productUrl,
+      caption: options.caption,
       sourceUrl: url,
       boardId,
       tileId,
@@ -1157,6 +1161,7 @@ async function importUrl(
       const { buffer } = await fetchAndValidateImage(url)
       return processAndStoreTile(userId, buffer, {
         productUrl: options.productUrl,
+        caption: options.caption,
         sourceUrl: url,
         boardId,
         tileId,
@@ -1202,6 +1207,7 @@ async function importUrl(
     const capped = qualifyingImages.slice(0, MAX_MULTI_IMAGES)
     return processAndStoreMultiTile(userId, capped, {
       productUrl,
+      caption: options.caption,
       sourceUrl: finalUrl,
       metadata,
       boardId,
@@ -1216,6 +1222,7 @@ async function importUrl(
 
   return processAndStoreTile(userId, buffer, {
     productUrl,
+    caption: options.caption,
     sourceUrl: finalUrl,
     metadata: { ...metadata, extracted_from: targetImage.src },
     title: targetImage.alt ?? undefined,
@@ -1255,6 +1262,7 @@ async function importPost(
     chosen.slice(0, MAX_MULTI_IMAGES).map(toExtractedImage),
     {
       productUrl,
+      caption: options.caption,
       sourceUrl,
       metadata: { page_title: title, page_description: text },
       boardId,

@@ -126,8 +126,9 @@ export async function POST(request: NextRequest) {
 
     const link = productUrl('product_url' in body ? body.product_url : null)
     if (link === undefined) return badRequest('Enter a valid HTTP or HTTPS product URL')
-    const { url, image_urls, selected_image_url, board_id, board_hint, multi } = body as {
+    const { url, caption, image_urls, selected_image_url, board_id, board_hint, multi } = body as {
       url?: unknown
+      caption?: unknown
       image_urls?: unknown
       selected_image_url?: unknown
       board_id?: unknown
@@ -145,6 +146,10 @@ export async function POST(request: NextRequest) {
 
     if (selected_image_url !== undefined && multi === true) {
       return badRequest('selected_image_url cannot be used with multi=true')
+    }
+
+    if (caption !== undefined && typeof caption !== 'string') {
+      return badRequest('caption must be a string')
     }
 
     if (image_urls !== undefined) {
@@ -165,6 +170,7 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         url: url.trim(),
         saveKey: saveKey ?? undefined,
+        caption: caption?.trim() || undefined,
         imageUrls: image_urls as string[] | undefined,
         productUrl: link ?? undefined,
         selectedImageUrl: typeof selected_image_url === 'string' ? selected_image_url : undefined,

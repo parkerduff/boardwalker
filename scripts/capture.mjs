@@ -27,7 +27,9 @@ async function request(path, body) {
     signal: AbortSignal.timeout(90000),
   })
   // The key makes a repeated save return the first tile instead of a copy.
-  const response = await send().catch(send)
+  const response = await send().catch(send).catch(() => {
+    throw new Error('Could not reach Boardwalker. It may be stopped or updating.' + (body ? ' Check the board before trying again.' : ''))
+  })
   const result = await response.json().catch(() => null)
   if (!response.ok || !Array.isArray(result?.data)) {
     throw new Error(result?.error?.message || 'Unexpected Boardwalker response (' + response.status + ')')
@@ -70,20 +72,22 @@ async function localImage(path, restrictFolder) {
   return readFile(file)
 }
 
-async function save({ board, url, image_urls, file, base64, title, source_url, product_url }, restrictFolder = true) {
+async function save({ board, url, image_urls, file, base64, title, caption, source_url, product_url }, restrictFolder = true) {
   if ([url, file, base64].filter(Boolean).length !== 1) throw new Error('Provide exactly one image input.')
   if (url && (title || source_url)) throw new Error('Title and source_url apply to uploads only.')
   const boardId = await destination(board)
   let result
   if (url) {
-    result = await request('/api/tiles', JSON.stringify({ url, image_urls, product_url, board_id: boardId }))
+    result = await request('/api/tiles', JSON.stringify({ url, image_urls, caption, product_url, board_id: boardId }))
   } else {
     const bytes = file ? await localImage(file, restrictFolder) : Buffer.from(base64, 'base64')
     if (!bytes.length || bytes.length > maxBytes) throw new Error('Choose an image up to 50 MiB.')
     const form = new FormData()
     form.set('board_id', boardId)
-    form.set('file', new Blob([bytes]), file ? basename(file) : 'image')
+    // The app titles a photo from its file name. Encoded photos have none to use.
+    form.set('file', new Blob([bytes]), file ? basename(file) : '.image')
     if (title) form.set('title', title)
+    if (caption) form.set('caption', caption)
     if (product_url) form.set('product_url', product_url)
     if (source_url) form.set('source_url', source_url)
     result = await request('/api/tiles', form)
@@ -123,10 +127,11 @@ async function startServer() {
   const webUrl = z.string().url().regex(/^https?:\/\//i)
   const board = z.string().trim().min(1).describe('Exact board name or UUID from list_boards')
   const product_url = webUrl.optional().describe('Retailer product link, separate from the original source')
+  const caption = z.string().optional().describe('Description to keep with the tile, in the user\'s words')
   const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
   server.registerTool('save_post', {
     description: 'Save a post or web page to an existing owned board by its link. An Instagram post becomes one tile holding all of its photos. Other pages save their main image. X posts are not supported. Returns links to the saved tile and board, the photo count and any warnings to pass on. Check the board before retrying a failed save.',
-    inputSchema: { board, url: webUrl.describe('Link to the post or page'), product_url },
+    inputSchema: { board, url: webUrl.describe('Link to the post or page'), caption, product_url },
     annotations,
   }, tool(save))
   server.registerTool('save_image', {
@@ -137,6 +142,7 @@ async function startServer() {
       base64: z.string().max(4 * Math.ceil(maxBytes / 3)).base64().optional().describe('Raw base64 image bytes without a data URI prefix'),
       ...(folder ? { file: z.string().min(1).optional().describe('Image path inside the configured Boardwalker image folder') } : {}),
       title: z.string().optional().describe('Optional title for a file or base64 upload'),
+      caption,
       product_url,
       source_url: webUrl.optional().describe('Original attribution URL for a file or base64 upload'),
     },
@@ -145,29 +151,56 @@ async function startServer() {
   await server.connect(new StdioServerTransport())
 }
 
+async function readInput() {
+  let text = ''
+  for await (const chunk of process.stdin) {
+    text += chunk.toString()
+    if (text.length > 6 * Math.ceil(maxBytes / 3)) throw new Error('Image exceeds 50 MiB.')
+  }
+  return text.trim()
+}
+
+// A link, the photos found on an open page, or an encoded image.
+function parseItem(item) {
+  const text = item.trim()
+  if (text.startsWith('{')) {
+    return z.object({ url: z.string(), image_urls: z.array(z.string()) }).parse(JSON.parse(text))
+  }
+  const links = text.match(/https?:\/\/\S+/gi)
+  if (links?.length > 1) throw new Error('Send one link at a time.')
+  if (links) return { url: links[0] }
+  const base64 = z.string().min(1).base64().safeParse(text.replace(/\s/g, ''))
+  if (!base64.success) throw new Error('Send a photo or a link.')
+  return { base64: base64.data }
+}
+
+// Shortcuts shows standard output, so failures are reported there too.
+async function drop() {
+  try {
+    const { board, note, item } = z.object({
+      board: z.string().trim().min(1), note: z.string().trim().optional(), item: z.string(),
+    }).parse(JSON.parse(await readInput()))
+    const { tiles, warnings } = await save({ board, caption: note || undefined, ...parseItem(item) })
+    const photos = tiles[0].photos ?? 1
+    return ['Saved ' + photos + (photos === 1 ? ' photo to ' : ' photos to ') + board, ...(warnings ?? [])].join('. ')
+  } catch (error) {
+    const invalid = error instanceof z.ZodError || error instanceof SyntaxError
+    return 'Not saved. ' + (invalid ? 'The shortcut sent something Boardwalker could not read.' : error.message)
+  }
+}
+
 async function run() {
   const [command, board, input, product_url] = process.argv.slice(2)
+  if (command === 'drop') return console.log(await drop())
+  if (command === 'names') return console.log((await listBoards(board)).map(({ name }) => name).join('\n'))
   if (command === 'mcp') return startServer()
   if (command === 'boards') return console.log(JSON.stringify(await listBoards(board)))
   if (command !== 'save' || !board?.trim() || !input) {
-    throw new Error('Usage: capture.mjs boards [query] | save <board name or ID> <file, link or - for a link or base64 on stdin> [product URL]')
+    throw new Error('Usage: capture.mjs boards [query] | names [query] | drop | save <board name or ID> <file, link or - for a link or base64 on stdin> [product URL]')
   }
   let image
   if (input === '-') {
-    let text = ''
-    for await (const chunk of process.stdin) {
-      text += chunk.toString()
-      if (text.length > 6 * Math.ceil(maxBytes / 3)) throw new Error('Image exceeds 50 MiB.')
-    }
-    text = text.trim()
-    if (/^https?:\/\//i.test(text)) {
-      if (/\s/.test(text)) throw new Error('Send one link at a time.')
-      image = { url: text }
-    } else if (text.startsWith('{')) {
-      image = z.object({ url: z.string(), image_urls: z.array(z.string()) }).parse(JSON.parse(text))
-    } else {
-      image = { base64: z.string().base64().parse(text.replace(/\s/g, '')) }
-    }
+    image = parseItem(await readInput())
   } else {
     image = /^https?:\/\//i.test(input) ? { url: input } : { file: input }
   }

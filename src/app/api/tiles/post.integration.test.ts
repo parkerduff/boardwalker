@@ -70,6 +70,20 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))('saving a post by li
     expect(await db.boardTile.count({ where: { board_id } })).toBe(before + 1)
   })
 
+  it('keeps the description sent with a post, page, image or list of photos', async () => {
+    const caption = ' Curved oak shelf '
+    vi.mocked(fetchHtml).mockImplementationOnce(async (finalUrl) => ({ html: '<img src="/media/red.jpg">', finalUrl }))
+    for (const body of [
+      { url: 'https://example.com/shelf' },
+      { url: 'https://example.com/media/blue.jpg' },
+      { url: 'https://x.com/a/status/1', image_urls: [`${media}red.jpg`] },
+      {},
+    ]) {
+      expect((await save({ ...body, caption })).data[0].caption).toBe('Curved oak shelf')
+    }
+    expect((await save({ caption: 1 })).status).toBe(400)
+  })
+
   it('saves one photo when asked', async () => {
     expect((await save({ multi: false })).data[0].media_count).toBe(1)
     const chosen = await save({ selected_image_url: media + 'blue.jpg?oh=earlier' })
