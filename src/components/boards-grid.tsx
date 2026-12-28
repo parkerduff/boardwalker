@@ -1,10 +1,9 @@
 'use client'
 
-import { loadBoards } from '@/app/(app)/dashboard/actions'
-import type { dashboardCounts, DashboardFilter, DashboardSort } from '@/lib/services/dashboard-boards'
+import type { dashboardCounts, dashboardPage, DashboardFilter, DashboardSort } from '@/lib/services/dashboard-boards'
 import { usePersonalLibrary } from './library-mode'
 
-import { useState, useRef, useTransition, useCallback, useEffect } from 'react'
+import { useState, useRef, useTransition, useCallback, useEffect, type MouseEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { imageFilter, imageFilters, imageSort, imageSorts, libraryUrl } from '@/lib/library-filter'
 import { AddMenu } from './add-menu'
@@ -12,7 +11,7 @@ import Link from '@/components/pending-link'
 import { useTilePicker } from './use-tile-picker'
 import { CreateTileWizard } from './lazy-create-tile-wizard'
 
-type BoardPage = Awaited<ReturnType<typeof loadBoards>>
+type BoardPage = Awaited<ReturnType<typeof dashboardPage>>
 
 interface BoardsGridProps {
   initial: BoardPage
@@ -28,7 +27,10 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
   const personal = usePersonalLibrary()
   const picker = useTilePicker()
   const toolbar = useRef<HTMLDivElement>(null)
-  const [loading, changePage] = useTransition()
+  const pagerTap = useRef<{ x: number; y: number; time: number } | null>(null)
+  const active = useRef<AbortController | null>(null)
+  const [request, setRequest] = useState<{ sort: DashboardSort; filter: DashboardFilter } | null>(null)
+  const loading = !!request
   const [error, setError] = useState(false)
   const [view, setView] = useState<{
     initial: BoardPage
@@ -42,22 +44,60 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
   const sortBy = view?.sort ?? 'updated'
   const { boards, next } = view?.page ?? initial
   const history = view?.history ?? []
+  const expanding = loading && view?.page === initial && initial.next
+  const placeholders = expanding ? Math.min(counts.all, 24) - boards.length : 0
   const wizardBoards = boards.filter(b => !b.invited).map(b => ({ id: b.id, name: b.name }))
 
-  const browse = useCallback((order: DashboardSort, visibility: DashboardFilter, pages: (string | undefined)[] = [undefined]) => {
+  const browse = useCallback(async (order: DashboardSort, visibility: DashboardFilter, pages: (string | undefined)[] = [undefined]) => {
+    active.current?.abort()
+    active.current = new AbortController()
+    const { signal } = active.current
     setError(false)
-    changePage(async () => {
-      try {
-        const page = await loadBoards(order, visibility, pages.at(-1))
+    setRequest({ sort: order, filter: visibility })
+    try {
+      const response = await fetch('/dashboard/boards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sort: order, filter: visibility, cursor: pages.at(-1) }),
+        signal,
+      })
+      if (!response.ok) throw new Error()
+      const page: BoardPage = await response.json()
+      if (!signal.aborted) {
         setView({ initial, page, filter: visibility, sort: order, history: pages })
-        if (toolbar.current && toolbar.current.getBoundingClientRect().top < 0) {
-          toolbar.current.scrollIntoView()
-        }
-      } catch {
-        setError(true)
       }
-    })
+    } catch {
+      if (!signal.aborted) {
+        setError(true)
+        setView(current => current?.page === initial && initial.next ? null : current)
+      }
+    } finally {
+      if (!signal.aborted) setRequest(null)
+    }
   }, [initial])
+
+  useEffect(() => () => active.current?.abort(), [])
+
+  // Paging puts cards under the old button. Ignore only repeat pointer clicks there.
+  function guardRepeat(event: MouseEvent) {
+    const tap = pagerTap.current
+    if (event.detail && tap && performance.now() - tap.time < 350 &&
+        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 32) {
+      tap.time = performance.now()
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  function turnPage(event: MouseEvent, pages: (string | undefined)[]) {
+    pagerTap.current = event.detail
+      ? { x: event.clientX, y: event.clientY, time: performance.now() }
+      : null
+    if (toolbar.current && toolbar.current.getBoundingClientRect().top < 0) {
+      toolbar.current.scrollIntoView({ behavior: 'instant' })
+    }
+    browse(sortBy, visibilityFilter, pages)
+  }
 
   // Mutations can reorder boards across page boundaries. Restart the filtered list.
   useEffect(() => {
@@ -117,11 +157,13 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
           onClick={() => {
             setError(false)
             if (expanded) setView(null)
-            else if (initial.next) browse('updated', 'all')
-            else setView({ initial, page: initial, filter: 'all', sort: 'updated', history: [undefined] })
+            else {
+              setView({ initial, page: initial, filter: 'all', sort: 'updated', history: [undefined] })
+              if (initial.next) browse('updated', 'all')
+            }
           }}
         >
-          {expanded ? 'Collapse' : 'All boards'}
+          {loading ? <span role="status">Loading…</span> : expanded ? 'Collapse' : 'All boards'}
           <svg className="max-[360px]:hidden" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d={expanded ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} stroke="currentColor" strokeWidth="1.6" />
           </svg>
@@ -129,7 +171,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
         {counts.all > 0 && (
           <div className={`flex flex-wrap gap-2 order-last w-full ${expanded ? '' : 'hidden'}`}>
             {!personal && (
-              <select disabled={loading} aria-label="Filter boards" value={visibilityFilter}
+              <select disabled={loading} aria-label="Filter boards" value={request?.filter ?? visibilityFilter}
                 className="action action-secondary max-w-full"
                 onChange={event => browse(sortBy, event.target.value as DashboardFilter)}>
                 {filterOptions.map(({ value, label }) => (
@@ -137,7 +179,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
                 ))}
               </select>
             )}
-            <select disabled={loading} aria-label="Sort boards" value={sortBy}
+            <select disabled={loading} aria-label="Sort boards" value={request?.sort ?? sortBy}
               className="action action-secondary max-w-full"
               onChange={event => browse(event.target.value as DashboardSort, visibilityFilter)}>
               {sortOptions.map(({ value, label }) => (
@@ -168,7 +210,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
         </div>
       )}
 
-      <div className={expanded
+      <div onClickCapture={guardRepeat} aria-busy={loading} className={expanded
         ? 'grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-5'
         : 'flex gap-5 overflow-x-auto snap-x -mx-4 px-4 py-1 scroll-px-4 [scrollbar-width:none]'
       }>
@@ -176,6 +218,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
           <article key={board.id} className={`relative min-w-0 ${expanded ? '' : 'shrink-0 snap-start'}`}>
             <Link
               href={`/boards/${board.id}`}
+              prefetch={expanded ? false : undefined}
               className={`board-link group ${expanded ? 'block scroll-mb-24' : 'flex gap-2.5 items-center max-w-48 rounded-lg'}`}
               onPointerDown={event => {
                 if (event.pointerType === 'touch' && event.isPrimary) event.currentTarget.setAttribute('data-pressed', '')
@@ -218,19 +261,26 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
             )}
           </article>
         ))}
+        {Array.from({ length: placeholders }, (_, index) => (
+          <div key={index} aria-hidden="true">
+            <div className="aspect-square rounded-xl bg-gray-100" />
+            <div className="mt-2 h-5 w-2/3 rounded bg-gray-100" />
+            <div className="text-[13px] invisible">Tiles<br />{!personal && 'Visibility'}</div>
+          </div>
+        ))}
       </div>
 
-      {expanded && (next || history.length > 1) && (
-        <nav aria-label="Board pages" className="mt-4 flex justify-center gap-4">
+      {expanded && (expanding ? counts.all > 24 : next || history.length > 1) && (
+        <nav aria-label="Board pages" onClickCapture={guardRepeat} className="mt-4 flex justify-center gap-4">
           {history.length > 1 && (
             <button disabled={loading} className="action action-secondary"
-              onClick={() => browse(sortBy, visibilityFilter, history.slice(0, -1))}>
+              onClick={event => turnPage(event, history.slice(0, -1))}>
               Previous boards
             </button>
           )}
           {next && (
             <button disabled={loading} className="action action-secondary"
-              onClick={() => browse(sortBy, visibilityFilter, [...history, next])}>
+              onClick={event => turnPage(event, [...history, next])}>
               Next boards
             </button>
           )}
