@@ -13,6 +13,7 @@ import { acceptedImageTypes } from './use-tile-picker'
 import { Sheet } from './ui/sheet'
 import { useOwnedBoards } from './use-owned-boards'
 import { useToast } from './toast'
+import { uploadTile, type UploadStatus } from './upload-tile'
 
 interface Board {
   id: string
@@ -57,7 +58,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const selectedBoardId = selected?.id ?? ''
   const options = choices.loading && !choices.query && !choices.boards.length ? boards : choices.boards
   const [isDragOver, setIsDragOver] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<UploadStatus | 'Adding…' | null>(null)
+  const isSaving = saveStatus !== null
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
   const [duplicateInfo, setDuplicateInfo] = useState<DuplicateInfo | null>(null)
   const [imageHash, setImageHash] = useState<string | null>(null)
@@ -135,7 +137,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const handleUseExisting = async () => {
     if (!duplicateInfo || !selectedBoardId) return
 
-    setIsSaving(true)
+    setSaveStatus('Adding…')
     try {
       const res = await fetch('/api/tiles/reuse', {
         method: 'POST',
@@ -160,14 +162,14 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
         type: 'error',
       })
     } finally {
-      setIsSaving(false)
+      setSaveStatus(null)
     }
   }
 
   const handleCreateNew = async () => {
     if (!file || !selectedBoardId) return
 
-    setIsSaving(true)
+    setSaveStatus('Uploading…')
     try {
       const formData = new FormData()
       formData.append('file', file)
@@ -181,16 +183,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
       // Keep the same intent if the server committed but the response was lost.
       uploadKey.current ??= crypto.randomUUID?.() ??
         Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
-      const res = await fetch('/api/tiles', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': uploadKey.current },
-        body: formData,
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error?.message || 'Failed to create tile')
-      }
+      await uploadTile(formData, uploadKey.current, setSaveStatus)
 
       toast({ message: 'Tile created!', type: 'success' })
       onClose()
@@ -201,11 +194,13 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
         type: 'error',
       })
     } finally {
-      setIsSaving(false)
+      setSaveStatus(null)
     }
   }
 
   const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
+  const addingExisting = saveStatus === 'Adding…'
+  const uploadLabel = typeof saveStatus === 'number' ? `Uploading ${saveStatus}%` : saveStatus
 
   return (
     <Sheet label="Create Tile" dismissOnBackdrop={false} onDismiss={isSaving ? undefined : onClose}>
@@ -258,7 +253,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
             </div>
           ) : (
             /* Form View */
-            <div className="space-y-5">
+            <fieldset disabled={isSaving} className="min-w-0 space-y-5">
               {/* Duplicate Warning */}
               {duplicateInfo && (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
@@ -393,7 +388,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                   </button>
                 )}
               </div>
-            </div>
+            </fieldset>
           )}
         </div>
 
@@ -414,7 +409,10 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                   disabled={!selectedBoardId || isSaving}
                   className="px-3 sm:px-5 py-2 rounded-lg border border-gray-300 text-gray-700 font-medium hover:bg-gray-100 disabled:opacity-50"
                 >
-                  Use existing tile
+                  <span className="grid">
+                    <span className={addingExisting ? 'invisible col-start-1 row-start-1' : ''}>Use existing tile</span>
+                    {addingExisting && <span className="col-start-1 row-start-1">Adding…</span>}
+                  </span>
                 </button>
               )}
               <button
@@ -422,9 +420,17 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                 disabled={!canSave || isSaving}
                 className="action action-primary"
               >
-                {isSaving && <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />}
-                {duplicateInfo ? 'Create new tile' : 'Save'}
+                <span className="grid whitespace-nowrap tabular-nums">
+                  <span aria-hidden className="invisible col-start-1 row-start-1">Uploading 99%</span>
+                  <span className={`col-start-1 row-start-1 ${isSaving && !addingExisting ? 'invisible' : ''}`}>
+                    {duplicateInfo ? 'Create new tile' : 'Save'}
+                  </span>
+                  {isSaving && !addingExisting && <span className="col-start-1 row-start-1">{uploadLabel}</span>}
+                </span>
               </button>
+              <span role="status" className="sr-only">
+                {typeof saveStatus === 'number' ? 'Uploading…' : saveStatus}
+              </span>
             </div>
           </div>
         )}
