@@ -43,11 +43,20 @@ export function parsePostUrl(input: string): PostLink | null {
   return null
 }
 
+// Drop share tracking and photo positions so a post has one source link.
+export function postSourceUrl(input: string): string {
+  const post = parsePostUrl(input)
+  if (!post) return input
+  if (post.site === 'instagram') return `https://www.instagram.com/p/${post.id}/`
+  const { pathname } = new URL(input)
+  return 'https://x.com' + pathname.slice(0, pathname.indexOf(post.id) + post.id.length)
+}
+
 export async function fetchPostMedia(post: PostLink): Promise<PostMedia> {
   if (post.site === 'x') {
     // X pages carry no photos and X refuses embed requests from other servers.
     throw new FetchError(
-      'X does not let Boardwalker read posts by link. Save the photos from the post instead.',
+      'X does not let Boardwalker read posts by link. Open the post and save its photos from there.',
       'POST_UNSUPPORTED'
     )
   }

@@ -1,6 +1,6 @@
 # Save to Boardwalker from an agent or phone
 
-Send a link to a post and Boardwalker saves it to a board. An Instagram post becomes one tile holding all of its photos, with a link back to the post. Other pages save their main image. X does not allow reading posts by link, so save the photos from an X post instead.
+Send a link to a post and Boardwalker saves it to a board. An Instagram post becomes one tile holding all of its photos, with a link back to the post. Other pages save their main image. X does not allow reading posts by link, so save an X post [from the page open in Safari](#iphone-shortcut-for-x-posts).
 
 Use Node 22 or 24 and run `npm ci` in the Boardwalker checkout. Choose one destination.
 
@@ -33,6 +33,7 @@ curl https://YOUR-HOST/api/tiles \
 - `url` is the post, page or image link. Links copied from the Instagram app work as they are.
 - `board_id` is the destination. Send `board_hint` with a board name instead to match by name. With neither, the tile goes to Unsorted.
 - `multi` set to `false` saves only the first photo of a post. Set it to `true` to save up to 20 images from any other page.
+- `image_urls` is an optional list of up to 20 photo links that your client found on the page. Boardwalker saves those as one tile and does not open `url`, which becomes the source link. Leave out `multi`.
 - `Idempotency-Key` is optional. Repeat a request with the same key and body after a lost response to get the first tile back instead of a copy.
 
 The response has the tile in `data[0]`, with `media_count` photos. `warnings` appears when some photos could not be saved. Errors have a readable `error.message`.
@@ -72,6 +73,33 @@ Create a shortcut named **Save post to Field notes**. Enable **Show in Share She
 
 - **Hosted account** — Add **Get Contents of URL** with `https://YOUR-HOST/api/tiles` and method **POST**. Add the `Authorization` header described below. Choose **JSON** for Request Body with two **Text** fields, `url` set to the item and `board_id` set to the board UUID. Finish by showing `error.message` if the response has one.
 - **Personal Mac Mini** — Follow the Personal steps below, but skip Base64 Encode and set the **Input** of **Run Script over SSH** to the item. The same command accepts a link.
+
+## iPhone Shortcut for X posts
+
+This reads the photos from the post you have open, so X must be open in Safari rather than the X app. In the iPhone’s Settings, under **Shortcuts > Advanced**, turn on **Allow Running Scripts**. Create a shortcut named **Save X post to Field notes**, and enable **Show in Share Sheet** for **Safari web pages** only.
+
+1. Add **Run JavaScript on Web Page** with Shortcut Input as the page. Replace its script with the one below, using your board UUID.
+
+```js
+const id = location.pathname.match(/\/status\/(\d+)/)?.[1];
+const photos = [...document.querySelectorAll(`a[href*="/status/${id}/photo/"] img`)];
+completion(JSON.stringify({
+  board_id: "BOARD-UUID",
+  url: location.href,
+  image_urls: photos.map(({ src }) => {
+    const photo = new URL(src);
+    photo.searchParams.set("name", "orig");
+    return photo.href;
+  }),
+}));
+```
+
+2. Send the result to Boardwalker.
+   - **Hosted account** — Add **Get Contents of URL** with `https://YOUR-HOST/api/tiles` and method **POST**. Add the `Authorization` header described below and a `Content-Type` header of `application/json`. Choose **File** for Request Body and select the JavaScript result.
+   - **Personal Mac Mini** — Use **Run Script over SSH** as in the Personal steps below, with the JavaScript result as **Input**. Skip Base64 Encode. The destination comes from the board UUID in the command.
+3. Add **Show Result** to see the saved tile or the error.
+
+To save a post, open its own page in Safari, wait for the photos to load, and share it to the shortcut.
 
 ## iPhone Shortcut for images
 

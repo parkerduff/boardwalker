@@ -12,7 +12,7 @@ import { isPersonal } from '@/lib/personal'
 import { randomUUID, createHash } from 'crypto'
 import { db } from '@/lib/db/client'
 import { getStorageAdapter } from '@/lib/adapters'
-import { fetchPostMedia, parsePostUrl, type PostLink } from '@/lib/ingest/post-media'
+import { fetchPostMedia, parsePostUrl, postSourceUrl, type PostLink } from '@/lib/ingest/post-media'
 import { fetchHtml, fetchImage, FetchError } from '@/lib/ingest/streaming-fetch'
 import { validateImage, generateVariants, ValidationError as UploadValidationError } from '@/lib/ingest/upload-validation'
 import { validateUrl } from '@/lib/ingest/url-validation'
@@ -21,7 +21,7 @@ import type { ImageSizes, TileModel } from '@/lib/dto/tile-serializers'
 
 const STORAGE_BUCKET = 'tiles'
 const MIN_IMAGE_DIMENSION = 100 // Minimum 100x100 for qualifying images
-const MAX_MULTI_IMAGES = 20 // Cap images fetched per multi-tile ingest
+export const MAX_MULTI_IMAGES = 20 // Cap images fetched per multi-tile ingest
 
 async function verifyBoardOwnership(boardId: string, userId: string): Promise<void> {
   const board = await db.board.findUnique({
@@ -130,6 +130,8 @@ export interface CreateTileOptions {
 export interface CreateTileFromUrlOptions extends CreateTileOptions {
   url: string
   saveKey?: string
+  /** Photos the caller already found on the page, so it is not fetched. */
+  imageUrls?: string[]
   selectedImageUrl?: string
   multi?: boolean
 }
@@ -1099,6 +1101,7 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
   const tileId = options.saveKey && savedTileId([
     'url', options.saveKey, userId, targetBoardId, url,
     selectedImageUrl ?? null, multi ?? null, options.productUrl ?? null,
+    ...(options.imageUrls ? [options.imageUrls] : []),
   ])
   const tile = await saveOnce(
     tileId,
@@ -1115,6 +1118,16 @@ async function importUrl(
   tileId?: string
 ): Promise<TileModel> {
   const { url, userId, selectedImageUrl, multi } = options
+
+  if (options.imageUrls) {
+    return processAndStoreMultiTile(userId, options.imageUrls.map(toExtractedImage), {
+      productUrl: options.productUrl,
+      sourceUrl: postSourceUrl(url),
+      metadata: {},
+      boardId,
+      tileId,
+    })
+  }
 
   const post = parsePostUrl(url)
   if (post) return importPost(post, options, boardId, tileId)
@@ -1211,6 +1224,10 @@ async function importUrl(
   })
 }
 
+function toExtractedImage(src: string): ExtractedImage {
+  return { src, alt: null, width: null, height: null, priority: 0 }
+}
+
 // A post is one tile holding all of its photos unless the caller asks for one.
 async function importPost(
   post: PostLink,
@@ -1235,7 +1252,7 @@ async function importPost(
 
   return processAndStoreMultiTile(
     userId,
-    chosen.slice(0, MAX_MULTI_IMAGES).map((src) => ({ src, alt: null, width: null, height: null, priority: 0 })),
+    chosen.slice(0, MAX_MULTI_IMAGES).map(toExtractedImage),
     {
       productUrl,
       sourceUrl,

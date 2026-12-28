@@ -115,6 +115,26 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))('saving a post by li
     expect(error).toMatchObject({ code: 'POST_UNSUPPORTED', message: expect.stringContaining('X does not let') })
   })
 
+  it('saves the photos a client found on an open X post without fetching the post', async () => {
+    const x = { url: 'https://x.com/nasa/status/123/photo/2?s=46', image_urls: names.map((name) => `${media}${name}.jpg`) }
+    const key = randomUUID()
+    const first = await save(x, key)
+    expect(first.status).toBe(201)
+    expect(first.data[0]).toMatchObject({ media_count: 4, source_url: 'https://x.com/nasa/status/123' })
+    expect((await save(x, key)).data[0].id).toBe(first.data[0].id)
+    expect(fetchHtml).not.toHaveBeenCalled()
+
+    expect((await save({ ...x, image_urls: [] })).error.message).toBe('No photos were found on the page')
+    for (const body of [
+      { ...x, image_urls: 'photo' },
+      { ...x, image_urls: [1] },
+      { ...x, image_urls: Array(21).fill(x.image_urls[0]) },
+      { ...x, multi: true },
+    ]) {
+      expect((await save(body)).status).toBe(400)
+    }
+  })
+
   it('still saves only the main image of any other page', async () => {
     vi.mocked(fetchHtml).mockResolvedValue({
       html: '<img src="/media/red.jpg"><img src="/media/green.jpg">',

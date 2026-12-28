@@ -11,6 +11,7 @@ import { requireAuth } from '@/lib/auth'
 import {
   createTileFromUrl,
   createTileFromUpload,
+  MAX_MULTI_IMAGES,
   listUserTiles,
   TileServiceError,
 } from '@/lib/services/tile-service'
@@ -125,8 +126,9 @@ export async function POST(request: NextRequest) {
 
     const link = productUrl('product_url' in body ? body.product_url : null)
     if (link === undefined) return badRequest('Enter a valid HTTP or HTTPS product URL')
-    const { url, selected_image_url, board_id, board_hint, multi } = body as {
+    const { url, image_urls, selected_image_url, board_id, board_hint, multi } = body as {
       url?: unknown
+      image_urls?: unknown
       selected_image_url?: unknown
       board_id?: unknown
       board_hint?: unknown
@@ -145,11 +147,25 @@ export async function POST(request: NextRequest) {
       return badRequest('selected_image_url cannot be used with multi=true')
     }
 
+    if (image_urls !== undefined) {
+      if (selected_image_url !== undefined || multi !== undefined) {
+        return badRequest('image_urls cannot be used with selected_image_url or multi')
+      }
+      if (!Array.isArray(image_urls) || !image_urls.every((src) => typeof src === 'string')) {
+        return badRequest('image_urls must be a list of image links')
+      }
+      if (image_urls.length === 0) return badRequest('No photos were found on the page')
+      if (image_urls.length > MAX_MULTI_IMAGES) {
+        return badRequest(`image_urls can list up to ${MAX_MULTI_IMAGES} photos`)
+      }
+    }
+
     try {
       const result = await createTileFromUrl({
         userId: user.id,
         url: url.trim(),
         saveKey: saveKey ?? undefined,
+        imageUrls: image_urls as string[] | undefined,
         productUrl: link ?? undefined,
         selectedImageUrl: typeof selected_image_url === 'string' ? selected_image_url : undefined,
         multi: typeof multi === 'boolean' ? multi : undefined,

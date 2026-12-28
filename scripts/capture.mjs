@@ -70,13 +70,13 @@ async function localImage(path, restrictFolder) {
   return readFile(file)
 }
 
-async function save({ board, url, file, base64, title, source_url, product_url }, restrictFolder = true) {
+async function save({ board, url, image_urls, file, base64, title, source_url, product_url }, restrictFolder = true) {
   if ([url, file, base64].filter(Boolean).length !== 1) throw new Error('Provide exactly one image input.')
   if (url && (title || source_url)) throw new Error('Title and source_url apply to uploads only.')
   const boardId = await destination(board)
   let result
   if (url) {
-    result = await request('/api/tiles', JSON.stringify({ url, product_url, board_id: boardId }))
+    result = await request('/api/tiles', JSON.stringify({ url, image_urls, product_url, board_id: boardId }))
   } else {
     const bytes = file ? await localImage(file, restrictFolder) : Buffer.from(base64, 'base64')
     if (!bytes.length || bytes.length > maxBytes) throw new Error('Choose an image up to 50 MiB.')
@@ -163,6 +163,8 @@ async function run() {
     if (/^https?:\/\//i.test(text)) {
       if (/\s/.test(text)) throw new Error('Send one link at a time.')
       image = { url: text }
+    } else if (text.startsWith('{')) {
+      image = z.object({ url: z.string(), image_urls: z.array(z.string()) }).parse(JSON.parse(text))
     } else {
       image = { base64: z.string().base64().parse(text.replace(/\s/g, '')) }
     }
