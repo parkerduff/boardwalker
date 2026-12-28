@@ -85,6 +85,8 @@ function LightboxImage({ src, alt, preview, active, album, approaching, onRetry 
   // Cached images can finish before React attaches the load handler.
   const checkImage = useCallback((node: HTMLImageElement | null) => {
     if (node?.complete) setStatus(node.naturalWidth > 0 ? 'loaded' : 'error')
+    // Start decoding the selected image before load reveals it. Keep load/error in charge of the preview and retry.
+    else if (node?.fetchPriority === 'high') void node.decode().catch(() => {})
   }, [])
 
   if (image.status !== status) setStatus(image.status)
