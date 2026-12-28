@@ -130,9 +130,19 @@ html:not([data-titles]) .gallery-title { display: none; }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.375rem;
 }
+
+/* Keep the board strip scrollable during native Back restoration without
+   stretching the Library's placeholder rows before images arrive. */
+[data-gallery="home"][data-awaiting-ratios] {
+  min-height: 100svh;
+  align-content: start;
+}
+
 /* The saved layout wins over the server's default inline ratio until hydration. */
 .gallery-image { aspect-ratio: 1 !important; }
 .gallery-image img { object-fit: cover; }
+.gallery-grid[data-first-row] > li:nth-child(n+7) .gallery-image img[loading="lazy"],
+.gallery-grid[data-limit] > [data-later] .gallery-image img { display: none; }
 
 @media (width < 48rem) {
   .gallery-grid { margin-inline: -1rem; gap: 0.125rem; }
@@ -153,7 +163,7 @@ html:not([data-titles]) .gallery-title { display: none; }
   /* Masonry has no predictable row boundaries until metadata arrives.
      Reserve the gallery area without drawing cards that would move. */
   &[data-awaiting-ratios] {
-    min-height: 60svh;
+    &[data-gallery="board"] { min-height: 60svh; }
     background: linear-gradient(to bottom, var(--color-stone-100), transparent);
     border-top: 2px solid var(--color-stone-200);
   }
@@ -237,18 +247,21 @@ html:not([data-titles]) .gallery-title { display: none; }
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
+  /* Center navigation independently of the optional owner action. */
+  body {
+    --dock-half-width: 7.5rem;
+    --picker-space: 68px; /* 56px button + 12px gap */
+  }
   [data-dock] {
     margin-inline: auto;
-    max-width: 15rem;
-  }
-  body:has(.dock-picker) [data-dock] {
-    right: calc(1rem + 68px);
+    max-width: calc(2 * var(--dock-half-width));
+    inset-inline: calc(1rem + var(--picker-space));
   }
   .dock-picker {
     display: grid;
     place-items: center;
     position: fixed;
-    right: max(1rem, calc(50% - 9.625rem));
+    right: max(1rem, calc(50% - var(--dock-half-width) - var(--picker-space)));
     bottom: calc(.75rem + env(safe-area-inset-bottom));
     z-index: 40;
     width: 56px;
@@ -266,7 +279,8 @@ html:not([data-titles]) .gallery-title { display: none; }
   }
 }
 
-.viewer { background-color: #090909; }
+/* Safari paints the landscape safe-area gutters from the page background. */
+html:has(.viewer[open]), body:has(.viewer[open]), .viewer { background-color: #090909; }
 .viewer > [data-toasts] {
   inset: max(.75rem, env(safe-area-inset-top)) 0 auto;
   margin-inline: auto;
@@ -274,7 +288,7 @@ html:not([data-titles]) .gallery-title { display: none; }
   z-index: 40;
 }
 .viewer > [data-toasts] > div { animation: none; }
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) and (not (pointer: coarse)) {
   .viewer > [data-toasts] {
     right: 16rem;
     max-width: calc(100vw - 18rem);
@@ -433,7 +447,12 @@ dialog.photo-actions .tile-actions {
 .viewer-control:disabled { opacity: .4; cursor: default; }
 .viewer-done { background: #f4f4f6; color: #171719; }
 .viewer-tools :focus-visible { outline: 2px solid #60a5fa; }
-@media (width < 48rem) and (pointer: coarse), (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
+@media (pointer: coarse) {
+  .viewer-content {
+    --viewer-inset: max(env(safe-area-inset-left), env(safe-area-inset-right));
+    width: 100%;
+    padding-inline: 0;
+  }
   .viewer-stage { flex-direction: column; }
   .viewer-progress {
     display: flex;
@@ -472,23 +491,72 @@ dialog.photo-actions .tile-actions {
   .viewer-count span { height: 1em; width: 1px; background: #717177; transform: rotate(18deg); }
   .viewer-slide { flex-direction: column; padding-inline: 4px; }
   .viewer-count { z-index: 1; background: #090909; width: 100%; justify-content: center; }
-  .viewer-image { height: auto; }
+  .viewer-image {
+    height: auto;
+    max-width: calc(100% - 2 * var(--viewer-inset));
+  }
   .viewer-caption {
-    display: block;
+    /* Keep the slide's centered layout tied to the two-line preview. */
+    display: flex;
+    flex-direction: column;
+    max-height: 2lh;
+    position: relative;
     flex: none;
-    max-width: 100%;
-    padding: .875rem 1.25rem 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    width: min(38rem, 100% - 2 * (var(--viewer-inset) + 1.25rem));
+    margin-top: .875rem;
     color: #dedee2;
     font-size: .9375rem;
     line-height: 1.4;
-    text-align: center;
+    text-align: left;
+  }
+  .viewer-caption > * { flex: none; }
+  .viewer-caption:has(button[aria-expanded="true"]) {
+    height: 2lh;
+  }
+  .viewer-caption:has(button[aria-expanded="true"]) > div {
+    max-height: max(2lh, var(--caption-space, 2lh) - 44px);
+    touch-action: pan-y pinch-zoom;
+  }
+  /* When a tall photo leaves only the preview rows, put Less beside the text. */
+  .viewer-caption[data-compact]:has(button[aria-expanded="true"]) > div {
+    max-height: var(--caption-space);
+    margin-right: 3.5rem;
+  }
+  .viewer-caption[data-compact] button[aria-expanded="true"] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-height: min(44px, var(--caption-space));
+  }
+  .viewer-caption button {
+    display: block;
+    margin-left: auto;
+    min-width: 44px;
+    color: #b9b9bf;
+    text-align: right;
+    line-height: inherit;
+  }
+  .viewer-caption button[aria-expanded="false"] {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding-left: 1.5rem;
+    background: linear-gradient(to right, transparent, #090909 1.25rem);
+  }
+  .viewer-caption button[aria-expanded="false"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 44px;
+  }
+  .viewer-caption button[aria-expanded="true"] {
+    min-height: 44px;
+    background: #090909;
   }
   .viewer-strip [data-testid="lightbox-media-indicator"], .viewer-navigation > span,
   .viewer-label, .viewer-done span, .viewer-strip .viewer-control { display: none; }
   .viewer-heading, .viewer-navigation { display: contents; }
+  .viewer-strip { grid-area: 1 / 1; }
   .viewer-strip > div:first-child { justify-content: start; gap: 4px; }
   .viewer-strip img { width: 32px; height: 32px; margin: auto; }
   .viewer-pair:not(:focus-within) {
@@ -514,7 +582,7 @@ dialog.photo-actions .tile-actions {
   .viewer-done:active, .viewer-tools [data-tile-menu] > div > button:active { background: #ffffff21; }
   .viewer-tools {
     width: 100%;
-    padding-inline: 1rem;
+    padding-inline: calc(var(--viewer-inset) + 1rem);
     grid-template-columns: minmax(0, 1fr) 52px 52px;
     gap: 12px;
     align-items: center;
@@ -523,21 +591,15 @@ dialog.photo-actions .tile-actions {
 }
 @media (width < 48rem) and (orientation: portrait) and (pointer: coarse) {
   .viewer-content {
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     padding-bottom: max(.75rem, env(safe-area-inset-bottom));
     gap: .25rem;
   }
-  .viewer-strip { grid-area: 1 / 1; }
 }
-@media (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
-  .viewer-strip { grid-area: 2 / 1 / 3 / 4; }
-  .viewer-pair:focus-within { bottom: auto; top: 120px; }
-}
-@media (min-width: 64rem) {
+@media (min-width: 64rem) and (not (pointer: coarse)) {
   .viewer-content:has(.viewer-details.flex) { grid-template-columns: 1fr 20rem; }
   .viewer-details { grid-area: 1 / 2 / 3 / 3; }
 }
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) and (not (pointer: coarse)) {
   .viewer-content, .viewer-content:has(.viewer-details.flex) {
     grid-template-columns: minmax(0, 1fr) 16rem;
     grid-template-rows: minmax(12rem, 1fr);
@@ -548,6 +610,74 @@ dialog.photo-actions .tile-actions {
     top: 100%;
     bottom: auto;
     max-height: calc(100dvh - 5rem);
+  }
+}
+
+/* On short touch screens, share the counter row with the controls. */
+@media (orientation: landscape) and (height <= 32rem) and (pointer: coarse) {
+  .viewer-content { grid-template-rows: minmax(0, 1fr); }
+  .viewer-count { height: 52px; padding: 0; flex: none; }
+  .viewer-tools {
+    grid-area: 1 / 1;
+    align-self: start;
+    z-index: 2;
+    pointer-events: none;
+    padding-inline: calc(var(--viewer-inset) + .75rem);
+    gap: .25rem;
+  }
+  .viewer-tools :is(.viewer-strip, .viewer-pair, .viewer-done, [data-tile-menu]) {
+    pointer-events: auto;
+  }
+  .viewer-strip { justify-self: start; }
+  .viewer-pair:focus-within { bottom: auto; top: 100%; }
+  .viewer-tools .tile-actions {
+    top: 100%;
+    right: -56px;
+    bottom: auto;
+    max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom));
+  }
+  .viewer-content .viewer-details {
+    z-index: 3;
+    margin-top: 52px;
+    max-height: calc(100% - 52px);
+    max-width: calc(100% - 2 * var(--viewer-inset));
+  }
+}
+
+/* Use the space beside tall photos for controls and text, freeing the
+   entire stage height for the image when the phone is sideways. */
+@media (pointer: coarse) and (min-width: 35rem) and (height <= 32rem) and (min-aspect-ratio: 7/4) {
+  .viewer-stage {
+    --rail: calc(var(--viewer-inset) + 10.5rem);
+  }
+  .viewer-stage:has(.viewer-slide[data-portrait]:not([data-slide])) :is(.viewer-count, .viewer-progress) {
+    position: absolute;
+    left: calc(var(--viewer-inset) + .75rem);
+    bottom: 0;
+    width: 8.75rem;
+    background: transparent;
+  }
+  .viewer-stage:has(.viewer-slide[data-portrait]:not([data-slide])) .viewer-progress {
+    bottom: 52px;
+    padding: 0;
+  }
+  .viewer-slide[data-portrait] .viewer-image {
+    height: 100%;
+    width: calc(100% - 2 * var(--rail));
+  }
+  .viewer-slide[data-portrait] .viewer-caption {
+    position: absolute;
+    bottom: .5rem;
+    right: calc(var(--viewer-inset) + 1rem);
+    width: 9rem;
+    justify-content: flex-end;
+  }
+  .viewer-slide[data-portrait] .viewer-caption:has(button[aria-expanded="true"]) > div {
+    max-height: 35dvh;
+    margin-right: 0;
+  }
+  .viewer-slide[data-portrait] .viewer-caption button[aria-expanded="true"] {
+    position: static;
   }
 }
 
@@ -796,7 +926,13 @@ dialog.board-picker {
   outline: none;
 }
 
-a:active, button:active:not(:disabled) { opacity: .75; }
+a:active, .board-link[data-pressed], button:active:not(:disabled) { opacity: .75; }
+@media (pointer: coarse) {
+  /* Keep the native tap visible while a pre-hydration navigation starts. */
+  .board-link:focus:not(:focus-visible, :active, [data-pressed], :has(> .navigation-pending)) {
+    transition: opacity 0s 450ms;
+  }
+}
 a:has(> .navigation-pending), button[aria-busy="true"], .pending-navigation {
   opacity: .65;
   cursor: progress;

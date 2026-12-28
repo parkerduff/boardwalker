@@ -19,7 +19,7 @@ const navItems = [
   { href: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
 
-export function Sidebar() {
+export function Sidebar({ prefetchAccount = true }: { prefetchAccount?: boolean }) {
   const searchPage = usePathname() === '/search'
   const [searching, setSearching] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -55,7 +55,7 @@ export function Sidebar() {
 
   return (
     <>
-      <Navigation trigger={trigger} searching={searching} />
+      <Navigation trigger={trigger} searching={searching} prefetchAccount={prefetchAccount} />
       <header data-search-page={searchPage || undefined} className={`mobile-search-bar md:ml-14 md:sticky md:top-0 md:z-20 md:bg-bg/85 md:backdrop-blur-xl md:border-b border-gray-200 ${searching || searchPage ? '' : 'max-md:hidden'}`}>
         <div className="max-w-6xl mx-auto px-2 md:px-6 h-14 flex items-center justify-center">
           <Suspense fallback={<div className="w-full max-w-xl h-10 bg-gray-100 rounded-full loading-frame" />}>
@@ -68,16 +68,18 @@ export function Sidebar() {
 }
 
 interface NavigationProps {
+  prefetchAccount: boolean
   trigger: React.RefObject<HTMLAnchorElement | null>
   searching: boolean
 }
 
-function Navigation({ trigger, searching }: NavigationProps) {
+function Navigation({ trigger, searching, prefetchAccount }: NavigationProps) {
   const pathname = usePathname()
+  const prefetch = prefetchAccount ? null : false
 
   return (
     <aside data-dock data-searching={searching || undefined} className={`${searching ? 'max-md:hidden' : ''} fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] inset-x-4 max-md:rounded-full mobile-toolbar z-40 flex md:left-0 md:inset-y-0 md:right-auto md:w-14 md:flex-col md:items-center md:border-t-0 md:border-r border-stone-200 bg-bg`}>
-      <Link href="/dashboard" aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
+      <Link href="/dashboard" prefetch={prefetch} aria-label="Boardwalker" className="my-4 hidden md:grid size-6 place-items-center rounded-md bg-teal-700 text-sm font-bold text-white">
         B
       </Link>
       <nav aria-label="Main" className="flex flex-1 justify-around md:flex-col max-md:px-1 gap-1 md:gap-2 py-1 md:py-4">
@@ -96,6 +98,7 @@ function Navigation({ trigger, searching }: NavigationProps) {
             <Link
               key={href}
               href={href}
+              prefetch={prefetch}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
               className={`group relative grid w-20 max-md:flex-1 h-12 max-md:rounded-full max-md:content-center max-md:gap-0.5 md:size-10 place-items-center rounded-lg hover:bg-stone-200/70

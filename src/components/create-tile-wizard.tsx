@@ -7,7 +7,7 @@
  */
 
 import { MAX_FILE_SIZE } from '@/lib/ingest/image-limits'
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { acceptedImageTypes } from './use-tile-picker'
 import { Sheet } from './ui/sheet'
@@ -79,7 +79,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
     setTitle(current => current || f.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '))
   }, [toast])
 
-  useEffect(() => {
+  // The mobile picker already ran. Apply its selection before the empty sheet paints.
+  useLayoutEffect(() => {
     if (initialFile) handleFile(initialFile)
   }, [initialFile, handleFile])
 
@@ -274,11 +275,11 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
               {/* Image Preview + Change */}
               <div className="flex gap-4">
-                <img
-                  src={preview!}
-                  alt="Preview"
-                  className="size-20 sm:size-32 object-cover rounded-lg shadow"
-                />
+                <div className="size-20 sm:size-32 shrink-0 rounded-lg shadow">
+                  {preview && (
+                    <img src={preview} alt="Preview" className="size-full object-cover rounded-lg" />
+                  )}
+                </div>
                 <div className="min-w-0 break-words flex flex-col justify-center">
                   <p className="text-sm text-gray-500 mb-2">{file.name}</p>
                   <button
