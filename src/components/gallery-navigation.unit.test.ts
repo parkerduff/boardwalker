@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { destination, swipeAction, swipeAxis } from './gallery-navigation'
+import { destination, initialImageStatus, swipeAction, swipeAxis, viewerImage } from './gallery-navigation'
 import { masonryStyles } from './masonry-grid'
 
 function swipeKey(dx: number, dy: number) {
@@ -47,6 +47,44 @@ it('stacks in the shortest column with room for optional titles', () => {
   })
   expect(masonryStyles(ratios)[3]).toMatchObject({
     '--phone': 2, '--phone-top': 'calc(150% + 2 * var(--gallery-gap))', '--wide': 2, '--desktop': 4,
+  })
+})
+
+describe('viewer image lifecycle', () => {
+  it('shows a thumbnail through an album drag without starting a speculative full download', () => {
+    const incoming = viewerImage(initialImageStatus(false, true), false)
+    expect(incoming).toMatchObject({ showPreview: true, request: false, retry: false })
+    expect(viewerImage(incoming.status, true)).toMatchObject({
+      status: 'loading', request: true, showPreview: true,
+    })
+    expect(initialImageStatus(true, true)).toBe('loading')
+  })
+
+  it('keeps the preview on failure until explicit retry or a new selection', () => {
+    const failed = viewerImage('error', true)
+    expect(failed).toEqual({ status: 'error', request: false, showPreview: true, retry: true })
+    expect(viewerImage(failed.status, true)).toEqual(failed)
+    const away = viewerImage(failed.status, false)
+    expect(away).toEqual({ status: 'waiting', request: false, showPreview: true, retry: false })
+    expect(viewerImage(away.status, true)).toEqual(viewerImage('loading', true))
+  })
+
+  it('retains in-flight and decoded images across swipes and hides only a replaced preview', () => {
+    for (const active of [false, true]) {
+      expect(viewerImage('loading', active)).toEqual({
+        status: 'loading', request: true, showPreview: true, retry: false,
+      })
+      expect(viewerImage('loaded', active)).toEqual({
+        status: 'loaded', request: true, showPreview: false, retry: false,
+      })
+    }
+  })
+
+  it('still warms adjacent single photos but never loops on an offscreen error', () => {
+    expect(initialImageStatus(false, false)).toBe('loading')
+    const failed = viewerImage('error', false)
+    expect(viewerImage(failed.status, false).request).toBe(false)
+    expect(viewerImage(failed.status, true).request).toBe(true)
   })
 })
 

@@ -12,7 +12,7 @@ import { ProductEditor, ProductLink } from './product-link'
 import { PhotoActionsDialog } from './image-actions'
 import { useLayoutEffect, useEffect, useCallback, useState, useRef } from 'react'
 import { useViewerSwipe } from './use-viewer-swipe'
-import { destination } from './gallery-navigation'
+import { destination, initialImageStatus, viewerImage, type ImageStatus } from './gallery-navigation'
 import { ToastProvider } from './toast'
 import { BoardCoverButton } from './board-cover-button'
 import { TileMenu } from './tile-menu'
@@ -64,49 +64,57 @@ interface LightboxImageProps {
   src: string
   alt: string
   active: boolean
+  album: boolean
   preview: string | null
+  onRetry: () => void
 }
 
-function LightboxImage({ src, alt, preview, active }: LightboxImageProps) {
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'retry' | 'error'>('loading')
+function LightboxImage({ src, alt, preview, active, album, onRetry }: LightboxImageProps) {
+  const [status, setStatus] = useState<ImageStatus>(() => initialImageStatus(active, album && preview !== src))
+  const image = viewerImage(status, active)
+  const thumbnail = preview && preview !== src ? preview : null
 
   // Cached images can finish before React attaches the load handler.
-  const checkImage = useCallback((image: HTMLImageElement | null) => {
-    if (image?.complete) {
-      setStatus(image.naturalWidth > 0 ? 'loaded' : active ? 'error' : 'retry')
-    }
-  }, [active])
+  const checkImage = useCallback((node: HTMLImageElement | null) => {
+    if (node?.complete) setStatus(node.naturalWidth > 0 ? 'loaded' : 'error')
+  }, [])
 
-  // A failed speculative request gets one fresh attempt on selection.
-  if (status === 'retry' && !active) return null
-
-  if (status === 'error') {
-    return <span className="text-sm text-white">Image unavailable</span>
-  }
+  if (image.status !== status) setStatus(image.status)
 
   return (
     <>
-      {active && status !== 'loaded' && preview && preview !== src && (
-        <img src={preview} alt="" className="absolute inset-0 size-full object-contain" data-preview />
+      {image.showPreview && thumbnail && (
+        <img src={thumbnail} alt={image.retry ? alt : ''} className="absolute inset-0 size-full object-contain" data-preview />
       )}
-      {active && status !== 'loaded' && (!preview || preview === src) && (
+      {active && status === 'loading' && !thumbnail && (
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="motion-safe:animate-spin rounded-full h-8 w-8 border-2 border-white border-t-transparent" />
         </div>
       )}
-      <img
-        fetchPriority={active ? 'high' : 'low'}
-        data-active-photo={(active && status === 'loaded') || undefined}
-        onContextMenu={event => {
-          if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault()
+      {image.request && (
+        <img
+          fetchPriority={active ? 'high' : 'low'}
+          data-active-photo={(active && status === 'loaded') || undefined}
+          onContextMenu={event => {
+            if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault()
+          }}
+          ref={checkImage}
+          src={src}
+          alt={alt}
+          className={`absolute inset-0 size-full object-contain ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+          onLoad={() => setStatus('loaded')}
+          onError={() => setStatus('error')}
+        />
+      )}
+      {image.retry && (
+        <button type="button" onClick={() => {
+          onRetry()
+          setStatus('loading')
         }}
-        ref={checkImage}
-        src={src}
-        alt={alt}
-        className={`absolute inset-0 size-full object-contain ${status === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
-        onLoad={() => setStatus('loaded')}
-        onError={() => setStatus(active ? 'error' : 'retry')}
-      />
+          className="absolute bottom-2 min-h-11 rounded-full bg-black/80 px-4 text-sm font-medium text-white">
+          <span role="status">{thumbnail ? 'Full photo unavailable.' : 'Image unavailable.'}</span> Retry
+        </button>
+      )}
     </>
   )
 }
@@ -356,16 +364,19 @@ export function TileLightbox({
 
   // Pick the active image: from carousel if loaded, else cover from tile prop.
   const activeMedia = media?.[mediaIndex]
-  const imageUrl = activeMedia
-    ? activeMedia.displayUrl || activeMedia.originalUrl || activeMedia.thumbnailUrl
-    : tile.displayUrl || tile.thumbnailUrl
+  function photoUrl(item: Tile, photo?: MediaItem) {
+    return photo
+      ? photo.displayUrl || photo.originalUrl || photo.thumbnailUrl
+      : item.displayUrl || item.thumbnailUrl
+  }
+  const imageUrl = photoUrl(tile, activeMedia)
 
   // Keep the same image node as a swipe moves a neighbor into the center.
   function slide(item: Tile, index: number, edge?: string, transform?: string) {
     const active = !edge
     const photo = albums[item.id]?.[index]
     const preview = photo?.thumbnailUrl ?? item.thumbnailUrl
-    const src = active ? imageUrl : (photo ? photo.displayUrl : item.displayUrl) || preview
+    const src = photoUrl(item, photo)
     const width = photo?.width ?? item.image_width
     const height = photo?.height ?? item.image_height
     const title = item.title?.trim()
@@ -376,7 +387,9 @@ export function TileLightbox({
         className="viewer-slide absolute inset-0 flex items-center justify-center" style={{ transform }}>
         {src ? (
           <div className="viewer-image relative flex items-center justify-center size-full min-h-0" style={{ aspectRatio: `${width} / ${height}` }}>
-            <LightboxImage key={src} src={src} active={active} alt={active ? item.title || '' : ''} preview={preview} />
+            <LightboxImage key={src} src={src} active={active} album={!!photo || (item.mediaCount ?? 1) > 1}
+              alt={active ? item.title || '' : ''} preview={preview}
+              onRetry={() => done.current?.focus({ preventScroll: true })} />
           </div>
         ) : (
           <div className="w-64 h-64 bg-[--color-bg] flex items-center justify-center">
