@@ -4,6 +4,10 @@ Boardwalker is a tool for collecting, arranging, and sharing visual material wit
 
 ## Personal library on a Mac Mini
 
+For a new long-lived library, use [managed Mac Mini releases](INTERNAL.md). This path tests each commit, snapshots the library, and migrates a separate copy before switching. It also supports login startup, daily restore checks and encrypted offsite backups.
+
+### Manual Personal launcher
+
 Install Node.js 22 or 24 and start Docker Desktop with Compose v2 or newer. From a separate checkout for your personal library, run:
 
 ```sh
