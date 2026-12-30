@@ -39,7 +39,7 @@ If `IMPLEMENTATION.md` and `PRODUCT_API_DB_DESIGN.md` ever diverge on behavior o
 
 ## Current Project Status
 
-- **Last updated**: 2026-12-27, through PR #38
+- **Last updated**: 2026-12-30, through PR #41
 - **Active branch**: `implementation`. Branch from it and target it with PRs. `main` holds only the April planning docs.
 - **Status**: All 12 conversations complete. Work since then lands as small PRs into `implementation`.
 - **Shipped on 2026-12-26 and 2026-12-27**:
@@ -49,6 +49,10 @@ If `IMPLEMENTATION.md` and `PRODUCT_API_DB_DESIGN.md` ever diverge on behavior o
   - Retailer links on tiles (#27)
   - Managed Mac Mini releases with verified restores and backups (#31). See `INTERNAL.md`.
   - Photo loading, retry, navigation and touch feedback fixes (#10-#13, #15-#18, #20-#22, #24, #25, #28-#30, #32-#38)
+- **Added by #40 and #41**:
+  - Instagram posts save as one tile with all their photos. X posts save from the page open in Safari. Link saves accept `Idempotency-Key` (#40). See `CAPTURE.md`.
+  - `npm run internal -- update` installs or updates the Mac library, and stale locks clear themselves (#41). See `INTERNAL.md`.
+  - **Not yet tried on real devices**: the iPhone Shortcut, the X page script on a real post, and the macOS LaunchAgent steps
 - **CI**: `.github/workflows/internal.yml` rehearses a Personal release on PRs and pushes to `implementation`
 - **Rate limiting**: In-memory limits cover the three search routes. They do not coordinate across instances. A Redis-backed limiter is still deferred.
 - **Closed without merging, do not revive without new evidence**:

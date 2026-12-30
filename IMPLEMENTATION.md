@@ -1691,12 +1691,13 @@ User-facing resource operations are available as **Server Actions** (cookie auth
 - Keys shown once on creation; user must regenerate if lost
 
 ### 6.5 MCP Server
-> Capture shipped first as a repo-local stdio server (`npm run --silent mcp`, `scripts/capture.mjs`). It exposes `list_boards` and `save_image`. The other tools below are not built. See `CAPTURE.md`.
+> Capture shipped first as a repo-local stdio server (`npm run --silent mcp`, `scripts/capture.mjs`). It exposes `list_boards`, `save_post` and `save_image`. The other tools below are not built. See `CAPTURE.md`.
 
 - [x] Implement a local MCP server for capture
 - [ ] Tools:
   - [x] `list_boards` - List owned boards with names, IDs and visibility
-  - [x] `save_image` - Save an image from a URL, bytes or file to a board (covers `create_tile`)
+  - [x] `save_post` - Save a post or page to a board by its link
+  - [x] `save_image` - Save an image from a URL, bytes or file to a board (with `save_post`, covers `create_tile`)
   - [ ] `get_board` - Get board details and tiles
   - [ ] `add_tile_to_board` - Add existing tile to a board
   - [ ] `remove_tile_from_board` - Remove tile from board
