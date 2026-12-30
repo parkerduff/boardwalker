@@ -22,6 +22,8 @@ jobs:
       - name: Save a photo and rehearse backup and recovery
         run: |
           set -eu
+          # A power cut leaves lock files. The service must clear them itself.
+          sh -c 'echo $$' | tr -d '\n' | tee ~/.boardwalker-internal/serving > ~/.boardwalker-internal/maintenance
           node scripts/internal/manage.mjs serve &
           server=$!
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/dashboard -o /dev/null

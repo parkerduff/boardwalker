@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { base, current, root, run } from './runtime.mjs'
@@ -27,13 +27,19 @@ ${schedule}
 `
 }
 
+const agents = join(homedir(), 'Library/LaunchAgents')
+const agent = (command) => 'local.boardwalker.internal.' + command
+export const enabled = () =>
+  ['serve', 'backup'].every((command) =>
+    existsSync(join(agents, agent(command) + '.plist'))
+  )
+
 export function enable() {
   if (process.platform !== 'darwin') throw Error('Requires macOS launchd')
-  const agents = join(homedir(), 'Library/LaunchAgents')
   mkdirSync(agents, { recursive: true })
   const domain = 'gui/' + process.getuid()
   for (const command of ['serve', 'backup']) {
-    const label = 'local.boardwalker.internal.' + command
+    const label = agent(command)
     const path = join(agents, label + '.plist')
     writeFileSync(path + '.new', plist(command, label))
     run('plutil', ['-lint', path + '.new'])
