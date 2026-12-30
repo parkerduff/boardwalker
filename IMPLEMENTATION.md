@@ -1691,19 +1691,22 @@ User-facing resource operations are available as **Server Actions** (cookie auth
 - Keys shown once on creation; user must regenerate if lost
 
 ### 6.5 MCP Server
-- [ ] Implement MCP server exposing Boardwalker tools
+> Capture shipped first as a repo-local stdio server (`npm run --silent mcp`, `scripts/capture.mjs`). It exposes `list_boards` and `save_image`. The other tools below are not built. See `CAPTURE.md`.
+
+- [x] Implement a local MCP server for capture
 - [ ] Tools:
-  - `list_boards` - List user's boards with names/descriptions
-  - `get_board` - Get board details and tiles
-  - `create_tile` - Create tile from URL or image, optional board placement
-  - `add_tile_to_board` - Add existing tile to a board
-  - `remove_tile_from_board` - Remove tile from board
-  - `create_board` - Create new board
-  - `search_tiles` - Search tiles by keyword
-  - `search_boards` - Search boards by keyword
-- [ ] Authentication via API key (configured in MCP client)
+  - [x] `list_boards` - List owned boards with names, IDs and visibility
+  - [x] `save_image` - Save an image from a URL, bytes or file to a board (covers `create_tile`)
+  - [ ] `get_board` - Get board details and tiles
+  - [ ] `add_tile_to_board` - Add existing tile to a board
+  - [ ] `remove_tile_from_board` - Remove tile from board
+  - [ ] `create_board` - Create new board
+  - [ ] `search_tiles` - Search tiles by keyword
+  - [ ] `search_boards` - Search boards by keyword
+- [x] Authentication via API key for hosted accounts (configured in MCP client)
 - [ ] Publish as npm package (`@boardwalker/mcp-server` on personal npm account)
-- [ ] Documentation for Claude Desktop, Cursor, and other MCP clients
+- [x] Generic MCP client setup in `CAPTURE.md`
+- [ ] Client-specific documentation for Claude Desktop and Cursor
 
 ### 6.6 Validation Checkpoint
 
