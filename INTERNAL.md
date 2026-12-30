@@ -4,31 +4,48 @@ Use this for **Internal**, a single-user library on the Mac. It runs on loopback
 
 This installs a new library. The manual launcher uses a separate database and directory. If you already saved photos there, keep using the [manual instructions](README.md#manual-personal-launcher) until you have migrated them. Stop other servers on port 3000.
 
-## First install
+## Install and update
 
-Install Git, Node.js 24 with npm and Docker Desktop. Start Docker Desktop and enable its login startup. Use a trusted commit from the implementation branch that passed the Personal release rehearsal and your Supabase Testing checks. The command below prints the commit for comparison.
+Install Git, Node.js 24 with npm and Docker Desktop. Start Docker Desktop and turn on its setting to start when you sign in. Then run this once in Terminal.
 
 ```sh
 git clone --branch implementation https://github.com/parkerduff/boardwalker.git ~/boardwalker-internal
 cd ~/boardwalker-internal
-git log -1 --oneline
+npm run internal -- update
 ```
 
-If this is the tested commit, run the following. To select a different tested release, replace the first line with its full SHA, e.g. `release=...`.
+Open [your library](http://127.0.0.1:3000/dashboard) on the Mac. It starts again whenever you sign in, and backs up at 03:15.
+
+To move to the newest version later, run the last two lines again. The command:
+
+1. takes the newest `implementation` commit and stops unless it passed the Personal release rehearsal on GitHub
+2. builds and tests it while the current version keeps running
+3. stops the app for a short time, backs up the library, and upgrades a copy of it
+4. switches to the new version only if that copy opens correctly. Otherwise the current version and library stay as they were.
+
+Each version keeps its own copy of the app and library, about 1.2 GB plus your photos. Nothing is deleted for you, so check free space now and then. Set up the [protected copy](#protect-the-backups) before relying on this library. Until then, every backup is on the same disk.
+
+### Keep it available
+
+- In System Settings, stop the Mac from sleeping automatically and have it start up after a power failure.
+- The app runs only while its macOS account is signed in. With FileVault on, someone must sign in after every restart. A lock left by a power cut clears itself.
+- To save from a phone over SSH, turn on Remote Login for the account that installed Boardwalker and use an SSH key. Its capture script stays at `~/.boardwalker-internal/current/app/scripts/capture.mjs` across updates. Saves fail during the short stop in step 3.
+- Away from home, reach the Mac through a private network such as Tailscale. Leave router ports closed.
+
+### Choose a specific commit
+
+`install` and `deploy` take a commit from the current checkout and skip the GitHub check. `enable` registers the two LaunchAgents. After moving Node or installing Restic in a new PATH, run `npm run internal -- enable` again. For foreground use, install without enabling and run `npm run internal -- serve` after each maintenance window.
 
 ```sh
 release=$(git rev-parse HEAD)
-git switch --detach "$release"
 npm run internal -- install "$release"
 npm run internal -- enable
 npm run internal -- status
 ```
 
-Open [your library](http://127.0.0.1:3000/dashboard) on the Mac. Save one photo to a board and run `npm run internal -- backup`. Reopen the board after the service restarts. The backup command verifies the dump in a throwaway Postgres instance and checks image variants. Set up the protected copy below before relying on this library.
+Run `npm run internal -- backup` to back up now. It verifies the dump in a throwaway Postgres instance and checks image variants.
 
-The Mac loads two LaunchAgents at login. One starts the app and restarts it after a crash or maintenance. The other backs up at 03:15 local time. Leave the user logged in and Docker running. A logged-out Mac can miss a backup. After moving Node or installing Restic in a new PATH, rerun `npm run internal -- enable`. For foreground use, skip enable and run `npm run internal -- serve` again after each maintenance window.
-
-## Release a change
+## Release a change by hand
 
 1. Let agents develop in disposable checkouts with Testing credentials only. GitHub Actions rehearses Personal installation, upload, backup, corruption detection and upgrade on a temporary Ubuntu runner. Run the same commit on the separate Testing Supabase project to check authentication, sharing and Storage.
 2. Review the migration diff and test results. Use the exact tested SHA. The Mac builds and runs the selected code with your account privileges. Only use trusted commits.
@@ -91,4 +108,4 @@ On a replacement Mac with an empty managed directory, use `npm run internal -- i
 
 ## Troubleshooting
 
-Check `npm run internal -- status` for the active SHA, container name and latest backup. Inspect `serve.log` and `backup.log` under the managed directory. If Docker is unavailable, start it and retry. An interrupted operation can leave lock files named `operation`, `maintenance` or `serving`. Each records a PID. Confirm the corresponding process and any child app or backup process have stopped before removing a stale lock. Preserve the current symlink, release directories and Docker volumes. Avoid Docker volume pruning.
+Check `npm run internal -- status` for the active SHA, container name and latest backup. Inspect `serve.log` and `backup.log` under the managed directory. If Docker is unavailable, start it and retry. Lock files named `operation`, `maintenance` or `serving` each record a PID, and the next command clears one whose process has gone. If a command reports that port 3000 is in use, stop that program first. Preserve the current symlink, release directories and Docker volumes. Avoid Docker volume pruning.

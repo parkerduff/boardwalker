@@ -20,6 +20,7 @@ import {
 } from './runtime.mjs'
 import { locked, paused, probe, serve } from './service.mjs'
 import { enable } from './launchd.mjs'
+import { update } from './update.mjs'
 import { offsite, backupStatus } from './offsite.mjs'
 import {
   checkHistory,
@@ -115,6 +116,8 @@ async function drill(path) {
 
 async function main() {
   switch (command) {
+    case 'update':
+      return update(existsSync(current) ? active() : undefined)
     case 'enable':
       active()
       return locked('operation', enable)
@@ -136,7 +139,7 @@ async function main() {
       return locked('operation', () => drill(resolve(revision)))
     default:
       throw Error(
-        'Use enable, install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot> [--offline], serve, status, backup or verify <snapshot>'
+        'Use update, enable, install <sha> [snapshot], deploy <sha>, recover <sha> <snapshot> [--offline], serve, status, backup or verify <snapshot>'
       )
   }
 }

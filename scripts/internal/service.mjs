@@ -1,7 +1,15 @@
-import { existsSync, unlinkSync, writeFileSync, realpathSync } from 'node:fs'
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:net'
 import { get } from 'node:http'
 import { once } from 'node:events'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { current, database, release, root, start } from './runtime.mjs'
@@ -10,8 +18,37 @@ const maintenance = join(root, 'maintenance')
 const running = join(root, 'serving')
 export const port = Number(process.env.BW_INTERNAL_HTTP_PORT || 3000)
 
+// A power cut or forced quit leaves its lock file behind. Clear it once the
+// owner is gone, so the service can start again without manual cleanup.
+function held(path) {
+  let owner, written
+  try {
+    owner = readFileSync(path, 'utf8')
+    written = statSync(path).mtimeMs
+  } catch (err) {
+    if (err.code === 'ENOENT') return false
+    throw err
+  }
+  // After a restart, another process may have the same PID.
+  if (written > Date.now() - uptime() * 1000) {
+    if (!/^\d+$/.test(owner)) return true
+    try {
+      process.kill(Number(owner), 0)
+      return true
+    } catch (err) {
+      if (err.code !== 'ESRCH') return true
+    }
+  }
+  if (readFileSync(path, 'utf8') !== owner) return true
+  unlinkSync(path)
+  console.warn('Cleared a lock left by an interrupted run:', path)
+  return false
+}
+
 export async function locked(name, fn) {
   const path = join(root, name)
+  if (held(path))
+    throw Error('Another Boardwalker command is running. Lock: ' + path)
   writeFileSync(path, String(process.pid), { flag: 'wx' })
   try {
     return await fn()
@@ -22,9 +59,15 @@ export async function locked(name, fn) {
 
 export async function paused(fn) {
   return locked('maintenance', async () => {
-    for (let i = 0; i < 120 && existsSync(running); i++) await sleep(500)
-    if (existsSync(running))
-      throw Error('Server did not stop. Refusing to snapshot.')
+    for (let i = 0; i < 120 && held(running); i++) await sleep(500)
+    if (held(running)) throw Error('Server did not stop. Refusing to snapshot.')
+    // A server that outlived its supervisor could still be writing.
+    try {
+      await availablePort(port)
+    } catch (err) {
+      if (err.code !== 'EADDRINUSE') throw err
+      throw Error('Stop the program using port ' + port + ' and try again.')
+    }
     return fn()
   })
 }
@@ -37,7 +80,7 @@ async function stop(child) {
 }
 
 export async function serve() {
-  while (existsSync(maintenance)) await sleep(1000)
+  while (held(maintenance)) await sleep(1000)
   await locked('serving', async () => {
     if (existsSync(maintenance)) return
     const r = release(realpathSync(current))
@@ -98,6 +141,18 @@ async function availablePort(number) {
   socket.close()
   await once(socket, 'close')
   return address.port
+}
+
+export async function ready() {
+  for (let i = 0; i < 120; i++) {
+    try {
+      return await request(port, '/dashboard')
+    } catch (err) {
+      if (err.code !== 'ECONNREFUSED') throw err
+    }
+    await sleep(500)
+  }
+  throw Error('Boardwalker did not start. Check serve.log in ' + root)
 }
 
 export async function probe(r, env, sample) {

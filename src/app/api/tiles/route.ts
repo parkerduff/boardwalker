@@ -11,6 +11,7 @@ import { requireAuth } from '@/lib/auth'
 import {
   createTileFromUrl,
   createTileFromUpload,
+  MAX_MULTI_IMAGES,
   listUserTiles,
   TileServiceError,
 } from '@/lib/services/tile-service'
@@ -30,12 +31,12 @@ export async function POST(request: NextRequest) {
 
   const contentType = request.headers.get('content-type') || ''
 
-  if (contentType.includes('multipart/form-data')) {
-    const uploadKey = request.headers.get('Idempotency-Key')
-    if (uploadKey !== null && !/^[a-zA-Z0-9_-]{1,64}$/.test(uploadKey)) {
-      return badRequest('Invalid Idempotency-Key')
-    }
+  const saveKey = request.headers.get('Idempotency-Key')
+  if (saveKey !== null && !/^[a-zA-Z0-9_-]{1,64}$/.test(saveKey)) {
+    return badRequest('Invalid Idempotency-Key')
+  }
 
+  if (contentType.includes('multipart/form-data')) {
     // Reject oversized requests before buffering the body.
     const contentLength = parseInt(request.headers.get('content-length') ?? '', 10)
     if (!isNaN(contentLength) && contentLength > MAX_REQUEST_SIZE) {
@@ -80,7 +81,7 @@ export async function POST(request: NextRequest) {
     try {
       const tile = await createTileFromUpload({
         userId: user.id,
-        uploadKey: uploadKey ?? undefined,
+        uploadKey: saveKey ?? undefined,
         buffer,
         filename: file.name,
         contentType: file.type,
@@ -125,8 +126,10 @@ export async function POST(request: NextRequest) {
 
     const link = productUrl('product_url' in body ? body.product_url : null)
     if (link === undefined) return badRequest('Enter a valid HTTP or HTTPS product URL')
-    const { url, selected_image_url, board_id, board_hint, multi } = body as {
+    const { url, caption, image_urls, selected_image_url, board_id, board_hint, multi } = body as {
       url?: unknown
+      caption?: unknown
+      image_urls?: unknown
       selected_image_url?: unknown
       board_id?: unknown
       board_hint?: unknown
@@ -145,13 +148,33 @@ export async function POST(request: NextRequest) {
       return badRequest('selected_image_url cannot be used with multi=true')
     }
 
+    if (caption !== undefined && typeof caption !== 'string') {
+      return badRequest('caption must be a string')
+    }
+
+    if (image_urls !== undefined) {
+      if (selected_image_url !== undefined || multi !== undefined) {
+        return badRequest('image_urls cannot be used with selected_image_url or multi')
+      }
+      if (!Array.isArray(image_urls) || !image_urls.every((src) => typeof src === 'string')) {
+        return badRequest('image_urls must be a list of image links')
+      }
+      if (image_urls.length === 0) return badRequest('No photos were found on the page')
+      if (image_urls.length > MAX_MULTI_IMAGES) {
+        return badRequest(`image_urls can list up to ${MAX_MULTI_IMAGES} photos`)
+      }
+    }
+
     try {
       const result = await createTileFromUrl({
         userId: user.id,
         url: url.trim(),
+        saveKey: saveKey ?? undefined,
+        caption: caption?.trim() || undefined,
+        imageUrls: image_urls as string[] | undefined,
         productUrl: link ?? undefined,
         selectedImageUrl: typeof selected_image_url === 'string' ? selected_image_url : undefined,
-        multi: multi === true,
+        multi: typeof multi === 'boolean' ? multi : undefined,
         boardId: typeof board_id === 'string' ? board_id : undefined,
         boardHint: typeof board_hint === 'string' ? board_hint : undefined,
       })
@@ -164,8 +187,12 @@ export async function POST(request: NextRequest) {
         })
         return internalError('Failed to serialize created tile(s)')
       }
+      const skipped = dtos.reduce((sum, dto) => sum + (dto.metadata?.skipped_images ?? 0), 0)
       return NextResponse.json({
         data: dtos,
+        ...(skipped > 0 && {
+          warnings: [`${skipped} ${skipped === 1 ? 'photo' : 'photos'} could not be saved`],
+        }),
         ...(result.matchedBoard && { matched_board: result.matchedBoard }),
         ...(result.suggestions && { suggestions: result.suggestions }),
       }, { status: 201 })

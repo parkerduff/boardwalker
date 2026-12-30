@@ -27,7 +27,7 @@ Use the default web mode with a separate database, Supabase authentication and p
 
 ## Agent and phone capture
 
-[Connect an MCP client, use the command line, or build an iPhone Shortcut](CAPTURE.md) to save images directly to an existing board. Run `npm run --silent capture -- boards` to list destinations and `npm run --silent mcp` to serve tools over stdio.
+[Connect an MCP client, use the command line, or build an iPhone Shortcut](CAPTURE.md) to save posts by link and images directly to an existing board. Run `npm run --silent capture -- boards` to list destinations and `npm run --silent mcp` to serve tools over stdio.
 
 ## Pieces
 

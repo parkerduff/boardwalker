@@ -249,6 +249,7 @@ export async function toTileDetailDto(
     page_title?: string
     page_description?: string
     extracted_from?: string
+    skipped_images?: number
   } | null
 
   const dto: TileDetailDto = {

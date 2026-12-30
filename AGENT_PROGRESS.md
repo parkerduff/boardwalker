@@ -39,12 +39,25 @@ If `IMPLEMENTATION.md` and `PRODUCT_API_DB_DESIGN.md` ever diverge on behavior o
 
 ## Current Project Status
 
-- **Status**: Conversation 12 complete + performance optimizations; backend API fully implemented
-- **Recommended execution model**: small vertical slices with validation before moving on
-- **Recommended conversation breakdown**: 12 conversations
-- **Current recommended next slice**: Phase 8 (UI/browser tests)
-- **Deferred**: Rate limiting (not needed until high usage; existing protections sufficient)
-- **Recent optimizations**: Signed URL caching (7-day expiry), parallel data fetching
+- **Last updated**: 2026-12-30, through PR #41
+- **Active branch**: `implementation`. Branch from it and target it with PRs. `main` holds only the April planning docs.
+- **Status**: All 12 conversations complete. Work since then lands as small PRs into `implementation`.
+- **Shipped on 2026-12-26 and 2026-12-27**:
+  - Desktop gallery and image-first viewer (#2), phone layouts (#7), shared Library and board viewer (#8)
+  - Capture from MCP, the command line or an iPhone Shortcut (#9). See `CAPTURE.md`.
+  - Paged board lists, on-demand board pickers and cursor-based global search (#26)
+  - Retailer links on tiles (#27)
+  - Managed Mac Mini releases with verified restores and backups (#31). See `INTERNAL.md`.
+  - Photo loading, retry, navigation and touch feedback fixes (#10-#13, #15-#18, #20-#22, #24, #25, #28-#30, #32-#38)
+- **Added by #40 and #41**:
+  - Instagram posts save as one tile with all their photos. X posts save from the page open in Safari. Link saves accept `Idempotency-Key` (#40). See `CAPTURE.md`.
+  - `npm run internal -- update` installs or updates the Mac library, and stale locks clear themselves (#41). See `INTERNAL.md`.
+  - **Not yet tried on real devices**: the iPhone Shortcut, the X page script on a real post, and the macOS LaunchAgent steps
+- **CI**: `.github/workflows/internal.yml` rehearses a Personal release on PRs and pushes to `implementation`
+- **Rate limiting**: In-memory limits cover the three search routes. They do not coordinate across instances. A Redis-backed limiter is still deferred.
+- **Closed without merging, do not revive without new evidence**:
+  - #23 (`share-cache`): added a request under the reported Supabase response headers
+  - #14 (`iphone-save`): #16 shipped the iOS share sheet instead
 
 ## Locked Invariants
 
@@ -77,17 +90,16 @@ If `IMPLEMENTATION.md` and `PRODUCT_API_DB_DESIGN.md` ever diverge on behavior o
 | 9 | Sharing, share links, viewer grants, oEmbed/Open Graph | 3, 7-8 | **Complete** | Share links + viewers done |
 | 10 | Search, browsing, bookmarks | 6-9 | **Complete** | Full-text search + bookmarks done |
 | 11 | API surface, DTO enforcement, API keys, contract coverage | 5-10 | **Complete** | API keys + user profile + trash cleanup |
-| 12 | Rate limits, cleanup cron, export, MCP, browser verification, deployment | 5-11 | **Complete** | Cron + export done; rate limits/MCP deferred |
+| 12 | Rate limits, cleanup cron, export, MCP, browser verification, deployment | 5-11 | **Complete** | Cron + export done; capture MCP shipped later in #9; Redis rate limits deferred |
 
 ## Current Handoff
 
-- **Start here**: Post-conversation 12 — remaining Phase 7/8 items
-- **Primary goal**: UI polish, E2E browser tests
-- **Deferred**: Rate limiting (add when usage grows; current protections: storage quota, auth required, 20MB upload limit, 50k tiles/board cap)
+- **Start here**: Current Project Status above, then the unchecked Phase 7/8 items in `IMPLEMENTATION.md`
+- **Primary goal**: UI polish, E2E browser tests. Both specs in `e2e/` skip unless their path is set (`BOARD_PHOTO_TEST_PATH`, `TEST_GALLERY_PATH`).
+- **Deferred**: Redis-backed rate limiting (current protections: storage quota, auth required, 50 MiB upload limit, 50k tiles/board cap, in-memory search limits)
 - **Completed**: Scoped API keys with safe defaults, explicit delete scopes, and permanent delete blocked from API-key access
 - **Validation gate**:
-  - `npm run build && npm run test:unit`
-  - Phase 8 UI implementation
+  - `npm run check && npm run test:unit`
 
 ## Notes For Future Agents
 
