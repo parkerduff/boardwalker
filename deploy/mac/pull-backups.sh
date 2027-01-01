@@ -52,4 +52,9 @@ for group in "$work"/group.*; do
   done < "$group"
 done
 "$here/prune.sh" "$dest"
+case $(vm status < /dev/null 2>/dev/null || true) in
+  waiting) alert 'An update that changes the database is waiting for you.' ;;
+  failed) alert 'An update failed its test. The previous version is still running.' ;;
+  down) alert 'An update failed and Boardwalker may be down.' ;;
+esac
 echo "$(date): copied $(wc -l < "$work/missing" | tr -d ' ') new files"

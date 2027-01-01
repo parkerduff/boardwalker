@@ -1,5 +1,6 @@
 #!/bin/bash
 # Back up the database and any new photos, encrypted. This VM cannot decrypt them.
+# "backup.sh update" keeps the copy apart, so updates never push out daily ones.
 . "$(dirname "$0")/lib.sh"
 umask 027
 exec 9> "$BW_HOME/.backup.lock"
@@ -32,12 +33,14 @@ while read -r path _; do
   added=$((added + 1))
 done < "$work/images.txt"
 
+kind=daily
+if [ "${1:-}" = update ]; then kind=updates; mkdir -p "$out/db/updates"; fi
 name=$(date -u +%Y-%m-%dT%H%M%SZ).tar.age
 tar -C "$work" -cf - library.dump images.txt release.txt | age -R "$BW_HOME/recipient.txt" -o "$out/db/$name.tmp"
-mv "$out/db/$name.tmp" "$out/db/daily/$name"
+mv "$out/db/$name.tmp" "$out/db/$kind/$name"
 # The first backup of each week and month is kept longer.
-for period in "weekly/$(date -u +%G-W%V)" "monthly/$(date -u +%Y-%m)"; do
+if [ "$kind" = daily ]; then for period in "weekly/$(date -u +%G-W%V)" "monthly/$(date -u +%Y-%m)"; do
   [ -e "$out/db/$period.tar.age" ] || cp "$out/db/daily/$name" "$out/db/$period.tar.age"
-done
+done; fi
 "$bin/prune.sh" "$out"
 echo "Backed up $name and $added new image files."

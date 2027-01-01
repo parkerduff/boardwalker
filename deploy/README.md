@@ -108,7 +108,21 @@ sudo /srv/apps/boardwalker/bin/deploy.sh 'ghcr.io/parkerduff/boardwalker@sha256:
 sudo /srv/apps/boardwalker/bin/deploy.sh --rollback
 ```
 
-An update makes a backup, stops the app, applies database changes and starts the new version. A rollback changes only the app, so use it only when the database changes in between just added things. Otherwise restore the backup made before the update. Each image takes over 1 GB, so remove old ones when space is short. Never run `docker compose down -v`, which deletes the library.
+An update first runs the new version on a temporary copy of the library. If that works, it makes a backup, stops the app, applies database changes and starts the new version. A rollback changes only the app, so use it only when the database changes in between just added things. Otherwise restore the backup made before the update. Only the current and previous images are kept. The VM keeps the last 5 backups made before an update, apart from the daily ones. Never run `docker compose down -v`, which deletes the library.
+
+### Automatic updates
+
+```sh
+sudo /srv/apps/boardwalker/bin/auto-update.sh on       # or off, or status
+```
+
+Every 15 minutes, the VM looks at the newest commit on `implementation`. It installs it only when every GitHub check has passed and the trial has worked. GitHub has no access to the VM.
+
+- **Anything merged goes live.** Protect the branch if other people or agents can merge.
+- An update that changes the database waits for you. Install it with `deploy.sh`.
+- If the trial fails, nothing changes. If the live version then fails to start, the previous one returns.
+- After you roll back, that version is not installed again. The next commit is.
+- The Mac's daily backup job shows a notification when an update failed or is waiting.
 
 ## Save from an iPhone
 
