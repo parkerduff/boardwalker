@@ -92,6 +92,16 @@ export function AddMenu({ boards, hasBoards }: AddMenuProps) {
             >
               New tile
             </button>
+            <button
+              onClick={() => {
+                setIsOpen(false)
+                if (hasBoards) picker.openLink()
+                else setBoardOpener('menu')
+              }}
+              className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+            >
+              Save from link
+            </button>
             <TitlePreference onSelect={() => setIsOpen(false)} />
             <Link href="/settings" className="md:hidden">Settings</Link>
             <Link href="/trash" className="md:hidden">Trash</Link>

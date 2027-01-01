@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { fetchPostMedia, parseInstagramEmbed, parsePostUrl } from './post-media'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchPostMedia, parseInstagramEmbed, parsePostUrl, parseXEmbed } from './post-media'
+import { FetchError, fetchJson } from './streaming-fetch'
+
+vi.mock('./streaming-fetch', async (load) => ({
+  ...(await load<typeof import('./streaming-fetch')>()),
+  fetchJson: vi.fn(),
+}))
 
 describe('parsePostUrl', () => {
   it.each([
@@ -26,8 +32,63 @@ describe('parsePostUrl', () => {
   })
 })
 
-it('says plainly that X posts cannot be read by link', async () => {
-  await expect(fetchPostMedia({ site: 'x', id: '123' })).rejects.toMatchObject({ code: 'POST_UNSUPPORTED' })
+describe('X posts', () => {
+  const id = '1234567890123456789'
+  const media = (name: string, type = 'photo') => ({ type, media_url_https: `https://pbs.twimg.com/media/${name}.jpg` })
+  const embed = (mediaDetails?: unknown, rest = {}) => JSON.stringify({
+    __typename: 'Tweet', id_str: id, text: 'Curved oak shelf', user: { screen_name: 'nasa' }, mediaDetails, ...rest,
+  })
+
+  beforeEach(() => void vi.mocked(fetchJson).mockReset())
+
+  it('returns every photo at full size, in order, and leaves out videos', async () => {
+    vi.mocked(fetchJson).mockResolvedValue(embed([media('one'), media('clip', 'video'), media('two'), media('three')]))
+    expect(await fetchPostMedia({ site: 'x', id })).toEqual({
+      sourceUrl: `https://x.com/nasa/status/${id}`,
+      title: 'nasa on X',
+      text: 'Curved oak shelf',
+      images: ['one', 'two', 'three'].map((name) => `https://pbs.twimg.com/media/${name}.jpg?name=orig`),
+    })
+    const url = new URL(vi.mocked(fetchJson).mock.calls[0][0])
+    expect(url.hostname).toBe('cdn.syndication.twimg.com')
+    expect(url.searchParams.get('id')).toBe(id)
+    expect(url.searchParams.get('token')).toMatch(/^[a-z1-9]+$/)
+  })
+
+  it('keeps the still frame of a video post', () => {
+    expect(parseXEmbed(embed([media('clip', 'video')]), id).images).toEqual(['https://pbs.twimg.com/media/clip.jpg?name=orig'])
+  })
+
+  it('does not save the photos of a quoted post', () => {
+    expect(() => parseXEmbed(embed(undefined, { quoted_tweet: { mediaDetails: [media('other')] } }), id)).toThrow(
+      expect.objectContaining({ code: 'NO_IMAGES_FOUND' })
+    )
+  })
+
+  it.each([
+    ['a removed post', JSON.stringify({ __typename: 'TweetTombstone' })],
+    ['an empty answer', '{}'],
+    ['null', 'null'],
+    ['another post', embed([media('one')], { id_str: '1' })],
+    ['something else', '<html>'],
+  ])('explains %s', (_, json) => {
+    expect(() => parseXEmbed(json, id)).toThrow(expect.objectContaining({ code: 'POST_UNAVAILABLE' }))
+  })
+
+  it('refuses to save only some of the photos', () => {
+    for (const url of ['https://example.com/a.jpg', 'http://pbs.twimg.com/media/a.jpg', undefined]) {
+      expect(() => parseXEmbed(embed([media('one'), { type: 'photo', media_url_https: url }]), id)).toThrow(
+        expect.objectContaining({ code: 'POST_INCOMPLETE' })
+      )
+    }
+  })
+
+  it('explains when X refuses, and keeps other errors', async () => {
+    vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('HTTP error: 403', 'HTTP_ERROR'))
+    await expect(fetchPostMedia({ site: 'x', id })).rejects.toMatchObject({ code: 'POST_UNAVAILABLE' })
+    vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('Request timeout', 'TIMEOUT'))
+    await expect(fetchPostMedia({ site: 'x', id })).rejects.toMatchObject({ code: 'TIMEOUT' })
+  })
 })
 
 describe('Instagram posts', () => {

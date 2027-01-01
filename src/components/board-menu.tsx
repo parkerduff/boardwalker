@@ -16,6 +16,8 @@ import { Sheet } from './ui/sheet'
 import { useToast } from './toast'
 import { BoardViewers } from './board-viewers'
 import { Spinner } from './ui/spinner'
+import { useTilePicker } from './use-tile-picker'
+import { CreateTileWizard } from './lazy-create-tile-wizard'
 
 type Visibility = 'private' | 'public' | 'link_shared'
 
@@ -37,6 +39,7 @@ export function BoardMenu({
   const personal = usePersonalLibrary()
   const router = useRouter()
   const { toast } = useToast()
+  const picker = useTilePicker()
   const trigger = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   
@@ -207,6 +210,15 @@ export function BoardMenu({
 
       {isOpen && !showEdit && !showShare && !showDelete && (
         <div className="tile-actions absolute right-0 top-12 z-50 max-h-[70dvh] overflow-auto">
+          <button
+            onClick={() => {
+              closeAll()
+              picker.openLink(boardId)
+            }}
+            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+          >
+            Save from link
+          </button>
           <TitlePreference onSelect={closeAll} />
           <button
             onClick={() => {
@@ -240,6 +252,14 @@ export function BoardMenu({
             Delete
           </button>
         </div>
+      )}
+
+      {picker.selection && (
+        <CreateTileWizard
+          boards={[{ id: boardId, name: boardName }]}
+          preselectedBoardId={boardId}
+          onClose={picker.close}
+        />
       )}
 
       {/* Edit Modal */}

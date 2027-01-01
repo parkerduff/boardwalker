@@ -36,6 +36,7 @@ export default function HelpPage() {
             <h2 className="text-xl font-semibold text-gray-900 mb-4">Creating Tiles</h2>
             <div className="space-y-3 text-gray-700">
               <p><strong>Upload an image:</strong> On your phone, tap + to pick a photo. On desktop, choose Add → New tile in Library, then drop an image or browse your files.</p>
+              <p><strong>Save from a link:</strong> On desktop, choose Add and paste the link. On your phone, open the … menu in Library or on a board and choose Save from link. X and Instagram posts save all of their photos as one tile. Other pages save their main image.</p>
               <p><strong>Source link:</strong> Use the optional Link field to save the original URL with your image.</p>
               <p><strong>Supported formats:</strong> JPEG, PNG, GIF, and WebP up to 50 MiB. Boardwalker compresses large still images to 10 MiB or less before saving.</p>
             </div>
