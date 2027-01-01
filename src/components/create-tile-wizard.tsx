@@ -14,6 +14,7 @@ import { Sheet } from './ui/sheet'
 import { useOwnedBoards } from './use-owned-boards'
 import { useToast } from './toast'
 import { uploadTile, type UploadStatus } from './upload-tile'
+import { readLink, saveLink } from './save-link'
 
 interface Board {
   id: string
@@ -46,6 +47,8 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
   const uploadKey = useRef<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [link, setLink] = useState<string | null>(null)
+  const [linkText, setLinkText] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -58,7 +61,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const selectedBoardId = selected?.id ?? ''
   const options = choices.loading && !choices.query && !choices.boards.length ? boards : choices.boards
   const [isDragOver, setIsDragOver] = useState(false)
-  const [saveStatus, setSaveStatus] = useState<UploadStatus | 'Adding…' | null>(null)
+  const [saveStatus, setSaveStatus] = useState<UploadStatus | 'Adding…' | 'Saving…' | null>(null)
   const isSaving = saveStatus !== null
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false)
   const [duplicateInfo, setDuplicateInfo] = useState<DuplicateInfo | null>(null)
@@ -128,6 +131,26 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
     }
   }, [file])
 
+  const handleLink = (text: string) => {
+    const url = readLink(text)
+    if (!url) {
+      toast({ message: 'Paste one web link, such as https://example.com', type: 'error' })
+      return
+    }
+    uploadKey.current = null
+    setLinkText(url)
+    setLink(url)
+  }
+
+  // Paste works anywhere on the first screen, without choosing the field first.
+  const handlePaste = (event: React.ClipboardEvent) => {
+    if (file || link || event.target instanceof HTMLInputElement) return
+    const image = event.clipboardData.files[0]
+    const text = event.clipboardData.getData('text')
+    if (image) handleFile(image)
+    else if (text) handleLink(text)
+  }
+
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
@@ -168,10 +191,27 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   }
 
   const handleCreateNew = async () => {
-    if (!file || !selectedBoardId) return
+    if (!(file || link) || !selectedBoardId) return
 
-    setSaveStatus('Uploading…')
+    setSaveStatus(file ? 'Uploading…' : 'Saving…')
     try {
+      // Keep the same intent if the server committed but the response was lost.
+      uploadKey.current ??= crypto.randomUUID?.() ??
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+
+      if (!file) {
+        const message = await saveLink({
+          url: link!,
+          board_id: selectedBoardId,
+          caption: description.trim() || undefined,
+          product_url: productUrl.trim() || undefined,
+        }, uploadKey.current)
+        toast({ message, type: 'success' })
+        onClose()
+        router.refresh()
+        return
+      }
+
       const formData = new FormData()
       formData.append('file', file)
       formData.append('board_id', selectedBoardId)
@@ -181,9 +221,6 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
       if (sourceUrl.trim()) formData.append('source_url', sourceUrl.trim())
       if (imageHash) formData.append('image_hash', imageHash)
 
-      // Keep the same intent if the server committed but the response was lost.
-      uploadKey.current ??= crypto.randomUUID?.() ??
-        Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
       await uploadTile(formData, uploadKey.current, setSaveStatus)
 
       toast({ message: 'Tile created!', type: 'success' })
@@ -199,13 +236,13 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
     }
   }
 
-  const canSave = file !== null && selectedBoardId !== '' && !isCheckingDuplicate
+  const canSave = (file !== null || link !== null) && selectedBoardId !== '' && !isCheckingDuplicate
   const addingExisting = saveStatus === 'Adding…'
   const uploadLabel = typeof saveStatus === 'number' ? `Uploading ${saveStatus}%` : saveStatus
 
   return (
     <Sheet label="Create Tile" dismissOnBackdrop={false} onDismiss={isSaving ? undefined : onClose}>
-      <div className="mobile-sheet bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
+      <div onPaste={handlePaste} className="mobile-sheet bg-white rounded-t-3xl md:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-gray-100 border-b">
           <h2 id="create-tile-title" className="text-xl font-semibold text-gray-900">Create Tile</h2>
@@ -224,8 +261,32 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {!file ? (
+          {!file && !link ? (
             /* Upload View */
+            <div className="space-y-6">
+            <form onSubmit={(e) => { e.preventDefault(); handleLink(linkText) }}>
+              <label htmlFor="tile-link" className="block text-sm font-medium text-gray-700 mb-1">
+                Paste a link
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="tile-link"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={linkText}
+                  onChange={(e) => setLinkText(e.target.value)}
+                  placeholder="X, Instagram or any web page"
+                  className="min-w-0 flex-1 h-11 rounded-lg border border-gray-300 px-4 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                />
+                <button type="submit" disabled={!linkText.trim()} className="action action-primary">
+                  Next
+                </button>
+              </div>
+              <p className="mt-2 text-sm text-gray-500">X and Instagram posts save all of their photos.</p>
+            </form>
             <div
               onDragOver={(e) => { e.preventDefault(); setIsDragOver(true) }}
               onDragLeave={() => setIsDragOver(false)}
@@ -252,6 +313,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
               </p>
               <p className="text-sm text-gray-400">JPEG, PNG, GIF, WebP up to 50 MiB</p>
             </div>
+            </div>
           ) : (
             /* Form View */
             <fieldset disabled={isSaving} className="min-w-0 space-y-5">
@@ -274,6 +336,18 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                 </div>
               )}
 
+              {link && (
+                <div>
+                  <p className="text-sm font-medium text-gray-700 mb-1">Link</p>
+                  <p className="text-sm text-gray-500 break-all">{link}</p>
+                  <button type="button" onClick={() => setLink(null)}
+                    className="min-h-11 text-sm text-blue-600 hover:text-blue-800">
+                    Change link
+                  </button>
+                </div>
+              )}
+
+              {file && (<>
               {/* Image Preview + Change */}
               <div className="flex gap-4">
                 <div className="size-20 sm:size-32 shrink-0 rounded-lg shadow">
@@ -314,6 +388,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                   maxLength={200}
                 />
               </div>
+              </>)}
 
               {/* Description */}
               <div>
@@ -331,6 +406,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                 />
               </div>
 
+              {file && (<>
               {/* Link */}
               <div>
                 <label htmlFor="upload-link" className="block text-sm font-medium text-gray-700 mb-1">
@@ -345,6 +421,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
                   className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 />
               </div>
+              </>)}
 
               <div>
                 <label htmlFor="upload-product" className="block text-sm font-medium text-gray-700 mb-1">
@@ -394,7 +471,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
         </div>
 
         {/* Footer */}
-        {file && (
+        {(file || link) && (
           <div className="flex items-center justify-between flex-wrap gap-2 px-3 sm:px-6 py-4 border-t border-gray-100 bg-white">
             <button
               onClick={onClose}

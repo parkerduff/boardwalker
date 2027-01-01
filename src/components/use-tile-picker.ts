@@ -26,11 +26,17 @@ export function useTilePicker() {
     input.click()
   }
 
+  // On a phone, open() goes straight to photos. A link needs the full screen.
+  function openLink(boardId?: string) {
+    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setSelection({ boardId })
+  }
+
   function close() {
     setSelection(null)
     // The Add button is disabled until the selection clears.
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
   }
 
-  return { selection, open, close }
+  return { selection, open, openLink, close }
 }
