@@ -4,13 +4,14 @@ import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/lib/db/client'
 import { env } from '@/lib/env'
-import { FetchError, fetchHtml, fetchImage } from '@/lib/ingest/streaming-fetch'
+import { FetchError, fetchHtml, fetchImage, fetchJson } from '@/lib/ingest/streaming-fetch'
 import { POST } from './route'
 
 vi.mock('@/lib/ingest/streaming-fetch', async (load) => ({
   ...(await load<typeof import('@/lib/ingest/streaming-fetch')>()),
   fetchHtml: vi.fn(),
   fetchImage: vi.fn(),
+  fetchJson: vi.fn(),
 }))
 
 const host = new URL(process.env.DATABASE_URL || 'postgres://unset').hostname
@@ -123,10 +124,21 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))('saving a post by li
     expect((await save({ url: 'https://www.instagram.com/share/p/abcde/' })).data[0].media_count).toBe(4)
   })
 
-  it('explains that X posts cannot be saved by link', async () => {
-    const { status, error } = await save({ url: 'https://x.com/nasa/status/123?s=46' })
+  it('saves every photo of an X post by link, and explains when X refuses', async () => {
+    vi.mocked(fetchJson).mockResolvedValueOnce(JSON.stringify({
+      __typename: 'Tweet', id_str: '123', user: { screen_name: 'nasa' },
+      mediaDetails: names.map((name) => ({ type: 'photo', media_url_https: `https://pbs.twimg.com/media/${name}.jpg` })),
+    }))
+    const url = 'https://x.com/nasa/status/123?s=46'
+    const saved = await save({ url })
+    expect(saved.status).toBe(201)
+    expect(saved.data).toHaveLength(1)
+    expect(saved.data[0]).toMatchObject({ media_count: 4, source_url: 'https://x.com/nasa/status/123' })
+
+    vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('HTTP error: 403', 'HTTP_ERROR'))
+    const { status, error } = await save({ url })
     expect(status).toBe(400)
-    expect(error).toMatchObject({ code: 'POST_UNSUPPORTED', message: expect.stringContaining('X does not let') })
+    expect(error).toMatchObject({ code: 'POST_UNAVAILABLE', message: expect.stringContaining('X did not return') })
   })
 
   it('saves the photos a client found on an open X post without fetching the post', async () => {

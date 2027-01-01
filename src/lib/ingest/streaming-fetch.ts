@@ -47,6 +47,7 @@ export interface SecureFetchOptions {
   maxSize: number
   allowedContentTypes?: string[]
   allowedContentTypePrefix?: string
+  accept?: string
 }
 
 export interface SecureFetchResult {
@@ -180,7 +181,7 @@ export async function secureFetch(url: string, options: SecureFetchOptions): Pro
           currentUrl,
           dnsValidation.addresses ?? [],
           controller.signal,
-          options.allowedContentTypePrefix === IMAGE_CONTENT_TYPE_PREFIX ? 'image/*' : 'text/html,application/xhtml+xml'
+          options.accept ?? (options.allowedContentTypePrefix === IMAGE_CONTENT_TYPE_PREFIX ? 'image/*' : 'text/html,application/xhtml+xml')
         )
 
         // Handle redirects manually (to validate each hop)
@@ -285,6 +286,18 @@ export async function fetchHtml(url: string): Promise<{ html: string; finalUrl: 
     html: result.buffer.toString('utf-8'),
     finalUrl: result.finalUrl,
   }
+}
+
+/**
+ * Fetch JSON text with security protections
+ */
+export async function fetchJson(url: string): Promise<string> {
+  const { buffer } = await secureFetch(url, {
+    maxSize: MAX_HTML_SIZE,
+    allowedContentTypes: ['application/json'],
+    accept: 'application/json',
+  })
+  return buffer.toString('utf-8')
 }
 
 /**

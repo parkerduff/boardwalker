@@ -130,7 +130,7 @@ async function startServer() {
   const caption = z.string().optional().describe('Description to keep with the tile, in the user\'s words')
   const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
   server.registerTool('save_post', {
-    description: 'Save a post or web page to an existing owned board by its link. An Instagram post becomes one tile holding all of its photos. Other pages save their main image. X posts are not supported. Returns links to the saved tile and board, the photo count and any warnings to pass on. Check the board before retrying a failed save.',
+    description: 'Save a post or web page to an existing owned board by its link. An Instagram or X post becomes one tile holding all of its photos. Other pages save their main image. Returns links to the saved tile and board, the photo count and any warnings to pass on. Check the board before retrying a failed save.',
     inputSchema: { board, url: webUrl.describe('Link to the post or page'), caption, product_url },
     annotations,
   }, tool(save))

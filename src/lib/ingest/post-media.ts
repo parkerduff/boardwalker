@@ -1,12 +1,12 @@
 /**
- * Photos in an Instagram post.
+ * Photos in an Instagram or X post.
  *
- * The post page gives a server one cropped image. Instagram's public embed of
- * the same post lists every photo at full size.
+ * A server gets one cropped image from an Instagram post page and none from an
+ * X one. Each site's public embed of the same post lists every photo.
  */
 
 import { Parser } from 'htmlparser2'
-import { FetchError, fetchHtml } from './streaming-fetch'
+import { FetchError, fetchHtml, fetchJson } from './streaming-fetch'
 
 export type PostLink =
   | { site: 'x'; id: string }
@@ -54,11 +54,17 @@ export function postSourceUrl(input: string): string {
 
 export async function fetchPostMedia(post: PostLink): Promise<PostMedia> {
   if (post.site === 'x') {
-    // X pages carry no photos and X refuses embed requests from other servers.
-    throw new FetchError(
-      'X does not let Boardwalker read posts by link. Open the post and save its photos from there.',
-      'POST_UNSUPPORTED'
-    )
+    let json: string
+    try {
+      json = await fetchJson(xEmbedUrl(post.id))
+    } catch (error) {
+      // X answers this way for missing posts and when it refuses the server.
+      if (error instanceof FetchError && ['HTTP_ERROR', 'INVALID_CONTENT_TYPE'].includes(error.code)) {
+        throw xUnavailable()
+      }
+      throw error
+    }
+    return parseXEmbed(json, post.id)
   }
   const { html } = await fetchHtml(
     `https://www.instagram.com/p/${post.id}/embed/captioned/`
@@ -80,6 +86,59 @@ function chooseImages(items: PostItem[]): string[] {
 
 function isImageUrl(value: unknown): value is string {
   return typeof value === 'string' && /^https:\/\//i.test(value)
+}
+
+// The embed on other sites reads posts from here. X does not document it. The
+// token is the one that embeds derive from the post ID, not a secret.
+function xEmbedUrl(id: string): string {
+  const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '')
+  return 'https://cdn.syndication.twimg.com/tweet-result?' + new URLSearchParams({ id, lang: 'en', token: token || 'a' })
+}
+
+function xUnavailable() {
+  return new FetchError(
+    'X did not return this post. It may be private or deleted, or X may be limiting requests. You can still open the post and save its photos from there.',
+    'POST_UNAVAILABLE'
+  )
+}
+
+interface XPost {
+  __typename?: string
+  id_str?: string
+  text?: string
+  user?: { screen_name?: string }
+  mediaDetails?: { type?: string; media_url_https?: string }[]
+}
+
+export function parseXEmbed(json: string, id: string): PostMedia {
+  let post: XPost | null
+  try {
+    post = JSON.parse(json)
+  } catch {
+    throw xUnavailable()
+  }
+  // Private, deleted and restricted posts come back without their content.
+  if (post?.__typename !== 'Tweet' || post.id_str !== id) throw xUnavailable()
+
+  const items = (Array.isArray(post.mediaDetails) ? post.mediaDetails : []).map((media) => {
+    const src = URL.parse(String(media?.media_url_https))
+    if (src?.protocol !== 'https:' || src.hostname !== 'pbs.twimg.com') {
+      // Never pass off some of the photos as the whole post.
+      throw new FetchError('X did not list every photo in this post. Try again later.', 'POST_INCOMPLETE')
+    }
+    src.searchParams.set('name', 'orig')
+    return { src: src.href, video: media.type !== 'photo' }
+  })
+  if (!items.length) throw new FetchError('This X post has no photos.', 'NO_IMAGES_FOUND')
+
+  const name = post.user?.screen_name
+  const username = name && /^\w{1,20}$/.test(name) ? name : undefined
+  return {
+    sourceUrl: `https://x.com/${username ?? 'i'}/status/${id}`,
+    title: username && `${username} on X`,
+    text: post.text,
+    images: chooseImages(items),
+  }
 }
 
 interface InstagramNode {
