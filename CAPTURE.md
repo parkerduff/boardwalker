@@ -1,6 +1,6 @@
 # Save to Boardwalker from an agent or phone
 
-Send a link to a post and Boardwalker saves it to a board. An Instagram or X post becomes one tile holding all of its photos, with a link back to the post. Other pages save their main image. If X refuses a link, save the post [from the page open in Safari](#one-iphone-shortcut-for-photos-and-links).
+Send a link to a post and Boardwalker saves it to a board. An Instagram or X post becomes one tile holding all of its photos, with a link back to the post. Other pages save their main image. If an X link fails, save the post [from the page open in Safari](#one-iphone-shortcut-for-photos-and-links).
 
 Use Node 22 or 24 and run `npm ci` in the Boardwalker checkout. Choose one destination.
 
@@ -39,7 +39,7 @@ curl https://YOUR-HOST/api/tiles \
 
 The response has the tile in `data[0]`, with `media_count` photos. `warnings` appears when some photos could not be saved. Errors have a readable `error.message`.
 
-Boardwalker reads posts through Instagram’s and X’s public embeds, without your login. Private and deleted posts cannot be saved by link. Photos in a post are saved and its videos are skipped. A post with only video saves a still frame. Either site can change or limit its embeds at any time. X’s is undocumented, and X may refuse requests from cloud servers.
+Boardwalker reads Instagram posts through Instagram’s public embeds, and X posts through [FxTwitter](https://docs.fxembed.com/api/introduction/), a free public service run by other people. Neither uses your login. FxTwitter sees which posts you save and your network address. The photos come straight from X. Private and deleted posts cannot be saved by link. Photos in a post are saved and its videos are skipped. A post with only video saves a still frame. Either service can change or stop at any time.
 
 ## Connect an MCP client
 
@@ -104,7 +104,7 @@ completion(!id ? location.href : JSON.stringify({
 ```
 
 - **Instagram** — Share the post from the Instagram app. All of its photos are saved.
-- **X** — Share the post from the X app. All of its photos are saved. If X refuses, open the post in Safari, wait for its photos to load, and share the page. You can also share a single photo or a screenshot.
+- **X** — Share the post from the X app. All of its photos are saved. If that fails, open the post in Safari, wait for its photos to load, and share the page. You can also share a single photo or a screenshot.
 - **Other pages** — The page’s main image is saved with a link back to the page.
 
 ### Hosted account

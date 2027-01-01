@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchPostMedia, parseInstagramEmbed, parsePostUrl, parseXEmbed } from './post-media'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchPostMedia, parseInstagramEmbed, parsePostUrl, parseXPost } from './post-media'
 import { FetchError, fetchJson } from './streaming-fetch'
 
 vi.mock('./streaming-fetch', async (load) => ({
@@ -34,58 +34,74 @@ describe('parsePostUrl', () => {
 
 describe('X posts', () => {
   const id = '1234567890123456789'
-  const media = (name: string, type = 'photo') => ({ type, media_url_https: `https://pbs.twimg.com/media/${name}.jpg` })
-  const embed = (mediaDetails?: unknown, rest = {}) => JSON.stringify({
-    __typename: 'Tweet', id_str: id, text: 'Curved oak shelf', user: { screen_name: 'nasa' }, mediaDetails, ...rest,
+  const photo = (name: string) => ({ type: 'photo', url: `https://pbs.twimg.com/media/${name}.jpg?name=orig`, width: 1200, height: 900 })
+  const video = (name: string) => ({
+    type: 'video', url: `https://video.twimg.com/${name}.mp4`, thumbnail_url: `https://pbs.twimg.com/ext_tw_video_thumb/${name}.jpg`,
   })
+  const answer = (media?: unknown, rest = {}) => JSON.stringify({
+    code: 200,
+    status: { type: 'status', id, text: 'Curved oak shelf', author: { screen_name: 'nasa' }, media, ...rest },
+  })
+  let warn: ReturnType<typeof vi.spyOn>
 
-  beforeEach(() => void vi.mocked(fetchJson).mockReset())
+  beforeEach(() => {
+    vi.mocked(fetchJson).mockReset()
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => warn.mockRestore())
 
   it('returns every photo at full size, in order, and leaves out videos', async () => {
-    vi.mocked(fetchJson).mockResolvedValue(embed([media('one'), media('clip', 'video'), media('two'), media('three')]))
+    vi.mocked(fetchJson).mockResolvedValue(answer({
+      photos: [photo('one'), { ...photo('two'), url: 'https://pbs.twimg.com/media/two.jpg' }, photo('three')],
+      videos: [video('clip')],
+    }))
     expect(await fetchPostMedia({ site: 'x', id })).toEqual({
       sourceUrl: `https://x.com/nasa/status/${id}`,
       title: 'nasa on X',
       text: 'Curved oak shelf',
       images: ['one', 'two', 'three'].map((name) => `https://pbs.twimg.com/media/${name}.jpg?name=orig`),
     })
-    const url = new URL(vi.mocked(fetchJson).mock.calls[0][0])
-    expect(url.hostname).toBe('cdn.syndication.twimg.com')
-    expect(url.searchParams.get('id')).toBe(id)
-    expect(url.searchParams.get('token')).toMatch(/^[a-z1-9]+$/)
+    expect(fetchJson).toHaveBeenCalledExactlyOnceWith(`https://api.fxtwitter.com/2/status/${id}`)
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('keeps the still frame of a video post', () => {
-    expect(parseXEmbed(embed([media('clip', 'video')]), id).images).toEqual(['https://pbs.twimg.com/media/clip.jpg?name=orig'])
+    expect(parseXPost(answer({ videos: [video('clip')] }), id).images).toEqual([
+      'https://pbs.twimg.com/ext_tw_video_thumb/clip.jpg?name=orig',
+    ])
   })
 
   it('does not save the photos of a quoted post', () => {
-    expect(() => parseXEmbed(embed(undefined, { quoted_tweet: { mediaDetails: [media('other')] } }), id)).toThrow(
-      expect.objectContaining({ code: 'NO_IMAGES_FOUND' })
-    )
+    for (const media of [undefined, {}]) {
+      expect(() => parseXPost(answer(media, { quote: { type: 'status', media: { photos: [photo('other')] } } }), id)).toThrow(
+        expect.objectContaining({ code: 'NO_IMAGES_FOUND' })
+      )
+    }
   })
 
   it.each([
-    ['a removed post', JSON.stringify({ __typename: 'TweetTombstone' })],
+    ['a private post', JSON.stringify({ code: 401, status: { type: 'tombstone', reason: 'private' } })],
     ['an empty answer', '{}'],
     ['null', 'null'],
-    ['another post', embed([media('one')], { id_str: '1' })],
+    ['another post', answer({ photos: [photo('one')] }, { id: '1' })],
     ['something else', '<html>'],
-  ])('explains %s', (_, json) => {
-    expect(() => parseXEmbed(json, id)).toThrow(expect.objectContaining({ code: 'POST_UNAVAILABLE' }))
+  ])('explains and logs %s', (_, json) => {
+    expect(() => parseXPost(json, id)).toThrow(expect.objectContaining({ code: 'POST_UNAVAILABLE' }))
+    expect(warn).toHaveBeenCalledOnce()
   })
 
   it('refuses to save only some of the photos', () => {
     for (const url of ['https://example.com/a.jpg', 'http://pbs.twimg.com/media/a.jpg', undefined]) {
-      expect(() => parseXEmbed(embed([media('one'), { type: 'photo', media_url_https: url }]), id)).toThrow(
+      expect(() => parseXPost(answer({ photos: [photo('one'), { type: 'photo', url }] }), id)).toThrow(
         expect.objectContaining({ code: 'POST_INCOMPLETE' })
       )
     }
   })
 
-  it('explains when X refuses, and keeps other errors', async () => {
-    vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('HTTP error: 403', 'HTTP_ERROR'))
+  it('logs the real reason when the service fails, and keeps other errors', async () => {
+    vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('HTTP error: 404', 'HTTP_ERROR'))
     await expect(fetchPostMedia({ site: 'x', id })).rejects.toMatchObject({ code: 'POST_UNAVAILABLE' })
+    expect(warn).toHaveBeenCalledWith('X post not read:', { id, code: 'HTTP_ERROR', reason: 'HTTP error: 404' })
     vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('Request timeout', 'TIMEOUT'))
     await expect(fetchPostMedia({ site: 'x', id })).rejects.toMatchObject({ code: 'TIMEOUT' })
   })

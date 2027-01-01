@@ -124,6 +124,14 @@ Every 15 minutes, the VM looks at the newest commit on `implementation`. It inst
 - After you roll back, that version is not installed again. The next commit is.
 - The Mac's daily backup job shows a notification when an update failed or is waiting.
 
+## Logs
+
+```sh
+sudo docker logs --since 1h boardwalker-app-1
+```
+
+With rootless Docker, use `sudo -E docker` after setting `DOCKER_HOST` as above. A failed link save is logged with the site and the reason. The last 50 MB is kept.
+
 ## Save from an iPhone
 
 With Tailscale on, a Shortcut can use **Get Contents of URL** with `https://boardwalker.TAILNET.ts.net/api/tiles`, as in the hosted section of [CAPTURE.md](../CAPTURE.md). No API key is needed. The SSH shortcut there is for the macOS install, not this one.
