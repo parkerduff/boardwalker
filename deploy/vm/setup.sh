@@ -8,19 +8,19 @@ origin=$1 people=$2 app=$3 pg=$4 recipient=$5 key=$6
 [[ $origin =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die 'The address must look like https://name.tailnet.ts.net'
 people_list "$people"
 pinned "$app"; pinned "$pg"
-[[ $recipient =~ ^age1[a-z0-9]+$ ]] || die 'Use the age PUBLIC key, which starts with age1.'
+[[ $recipient =~ ^age1pq1[a-z0-9]+$ ]] || die 'Use the post-quantum age PUBLIC key, which starts with age1pq1.'
 [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9@._-]+)?$ ]] || die 'Use the SSH public key printed on the Mac.'
 [ ! -e "$BW_HOME/.env" ] || die "Already installed in $BW_HOME. Use deploy.sh to update."
 
-command -v age >/dev/null || { apt-get update -q; apt-get install -yq age; }
 id bw-backup >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/bw-backup --shell /bin/sh bw-backup
 
 install -d -m 755 "$(dirname "$BW_HOME")"
 install -d -m 711 "$BW_HOME"
 install -d -m 755 "$BW_HOME/bin"
-install -m 755 "$bin"/*.sh "$BW_HOME/bin/"
+install -m 755 "$bin"/*.sh "$bin/age" "$BW_HOME/bin/"
 install -m 644 "$bin/compose.yaml" "$BW_HOME/bin/"
-install -d -m 700 -o 1000 -g 1000 "$BW_HOME/images"
+install -d -m 700 "$BW_HOME/images"
+own_images
 install -d -m 2750 -g bw-backup "$BW_HOME"/backups{,/photos,/db,/db/daily,/db/weekly,/db/monthly}
 echo "$recipient" > "$BW_HOME/recipient.txt"
 (umask 077; cat > "$BW_HOME/.env" <<ENV
@@ -41,11 +41,13 @@ chmod 600 /var/lib/bw-backup/.ssh/authorized_keys
 cat > /etc/systemd/system/boardwalker-backup.service <<UNIT
 [Unit]
 Description=Back up Boardwalker
-After=docker.service
-Requires=docker.service
+After=docker.service network-online.target
 [Service]
 Type=oneshot
 ExecStart=$BW_HOME/bin/backup.sh
+# Docker may still be starting after a reboot.
+Restart=on-failure
+RestartSec=10min
 UNIT
 cat > /etc/systemd/system/boardwalker-backup.timer <<UNIT
 [Unit]

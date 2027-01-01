@@ -2,6 +2,25 @@
 set -euo pipefail
 BW_HOME=${BW_HOME:-/srv/apps/boardwalker}
 bin=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PATH=$bin:$PATH
+# Docker may run as an ordinary user (rootless) instead of system-wide.
+rootless=
+if [ -z "${DOCKER_HOST:-}" ] && [ ! -S /var/run/docker.sock ]; then
+  for socket in /run/user/*/docker.sock; do
+    if [ -S "$socket" ]; then export DOCKER_HOST=unix://$socket rootless=$socket; break; fi
+  done
+fi
+# Give the photos to the app's user, which has another number outside a
+# rootless container.
+own_images() {
+  local id=1000 user
+  if [ -n "$rootless" ]; then
+    user=$(stat -c %U "$rootless")
+    id=$(awk -F: -v user="$user" '$1 == user { print $2 + 999; exit }' /etc/subuid)
+    [ -n "$id" ] || die "No entry for $user in /etc/subuid"
+  fi
+  chown -R "$id:$id" "$BW_HOME/images"
+}
 die() { echo "$*" >&2; exit 1; }
 compose() { docker compose --project-directory "$BW_HOME" --env-file "$BW_HOME/.env" -f "$bin/compose.yaml" "$@"; }
 setting() { sed -n "s/^$1=//p" "$BW_HOME/.env"; }

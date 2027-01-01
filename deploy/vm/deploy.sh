@@ -24,7 +24,7 @@ files=$(mktemp -d)
 id=$(docker create "$new")
 docker cp -q "$id:/app/deploy/vm/." "$files"
 docker rm "$id" >/dev/null
-install -m 755 "$files"/*.sh "$bin/"
+install -m 755 "$files"/*.sh "$files/age" "$bin/"
 install -m 644 "$files/compose.yaml" "$bin/"
 rm -rf "${files:?}"
 
