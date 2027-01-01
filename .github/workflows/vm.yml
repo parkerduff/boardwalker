@@ -125,7 +125,7 @@ jobs:
           image=$(sudo find ~/restored/images -name 'thumbnail.*' | head -n 1 | sed 's|.*/images/||')
           sh ~/ask.sh 3100 "/api/library?image=$image" -f -o /dev/null -w '%{content_type}\n' | grep image/
           # A damaged copy is refused.
-          cp "$archive" /tmp/damaged.age && printf x | dd of=/tmp/damaged.age bs=1 seek=900 conv=notrunc
+          python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[len(b) // 2] ^= 1; open("/tmp/damaged.age", "wb").write(b)' "$archive"
           if age -d -i ~/age.key /tmp/damaged.age > /dev/null; then exit 1; fi
       - name: Restart, update and roll back
         run: |
