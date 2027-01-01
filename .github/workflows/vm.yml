@@ -141,6 +141,55 @@ jobs:
           sudo /srv/apps/boardwalker/bin/deploy.sh "$next" && has_board
           sudo /srv/apps/boardwalker/bin/deploy.sh --rollback && has_board
           sudo grep -Fx "APP_IMAGE=$APP" /srv/apps/boardwalker/.env
+      - name: Update automatically, only when it is safe
+        run: |
+          set -eu
+          bin=/srv/apps/boardwalker/bin
+          running() { sudo sed -n 's/^APP_IMAGE=//p' /srv/apps/boardwalker/.env; }
+          status() { cat /srv/apps/boardwalker/backups/update-status 2>/dev/null || sudo cat /srv/apps/boardwalker/backups/update-status; }
+          has_board() { sh ~/ask.sh 3000 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)' > /dev/null; }
+          mkdir -p ~/api/commits
+          (cd ~/api && python3 -m http.server 8099 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          # offer <letter> <conclusion of release>   Publish a commit built from stdin.
+          offer() {
+            sha=$(printf "%040d" 0 | tr 0 "$1")
+            docker build -q -t "localhost:5000/boardwalker:$sha" -f - ~/ctx
+            docker push -q "localhost:5000/boardwalker:$sha"
+            mkdir -p ~/api/commits/$sha
+            printf %s "$sha" > ~/api/commits/implementation
+            jq -n --arg c "$2" '{check_runs: [("rehearse (system)","rehearse (rootless)","mac","publish") as $n | {name: $n, status: "completed", conclusion: "success"}] + [{name: "release", status: (if $c == "pending" then "in_progress" else "completed" end), conclusion: $c}]}' > ~/api/commits/$sha/check-runs
+          }
+          auto() { sudo BW_API=http://127.0.0.1:8099 $bin/auto-update.sh run; }
+          mkdir -p ~/ctx/20990101000000_trial
+          echo 'ALTER TABLE "Tile" ADD COLUMN "trial" TEXT;' > ~/ctx/20990101000000_trial/migration.sql
+          base='FROM localhost:5000/boardwalker:test'
+          before=$(running)
+
+          echo '--- checks still running, then failed'
+          printf "$base\nLABEL v=a\n" | offer a pending; auto; test "$(running)" = "$before"
+          printf "$base\nLABEL v=b\n" | offer b failure; auto; test "$(running)" = "$before"
+          echo '--- does not start'
+          printf "$base\nCMD [\"false\"]\n" | offer c success
+          if auto; then exit 1; fi
+          test "$(running)" = "$before"; test "$(status)" = failed; has_board
+          echo '--- good version'
+          printf "$base\nLABEL v=d\n" | offer d success; auto
+          good=$(running); test "$good" != "$before"; test "$(status)" = ok; has_board
+          echo '--- rolled back by hand, and stays so'
+          sudo $bin/deploy.sh --rollback; test "$(running)" = "$before"
+          sudo rm /srv/apps/boardwalker/.update-handled; auto; test "$(running)" = "$before"
+          echo '--- changes the database'
+          printf "$base\nCOPY 20990101000000_trial /app/prisma/migrations/20990101000000_trial\n" | offer e success; auto
+          test "$(running)" = "$before"; test "$(status)" = waiting
+          image=$(docker inspect -f '{{index .RepoDigests 0}}' "localhost:5000/boardwalker:$sha")
+          sudo $bin/deploy.sh "$image"; test "$(running)" = "$image"; test "$(status)" = ok; has_board
+          # The trial leaves nothing behind, and old images are removed.
+          test -z "$(docker ps -aq --filter name=boardwalker-trial)"
+          test -z "$(docker volume ls -q --filter name=boardwalker-trial)"
+          sudo test ! -e /srv/apps/boardwalker/.trial
+          sudo test "$(sudo ls /srv/apps/boardwalker/backups/db/updates | wc -l)" -le 5
+          docker images localhost:5000/boardwalker
+          sudo $bin/auto-update.sh on; systemctl is-active boardwalker-update.timer; sudo $bin/auto-update.sh off
       - name: Prune old database copies only
         run: |
           set -eu

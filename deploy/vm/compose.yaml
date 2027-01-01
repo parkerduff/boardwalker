@@ -34,7 +34,7 @@ services:
     # Loopback only. Tailscale Serve is the only way in from another device.
     ports: ["127.0.0.1:${BW_PORT:?}:3000"]
     volumes:
-      - ./images:/data/images
+      - ${BW_IMAGES:-./images}:/data/images:${BW_IMAGES_MODE:-rw}
     networks: [db, web]
     mem_limit: 1536m
     read_only: true

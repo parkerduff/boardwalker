@@ -28,6 +28,8 @@ set_setting() {
   (umask 077; { grep -v "^$1=" "$BW_HOME/.env" || true; echo "$1=$2"; } > "$BW_HOME/.env.new")
   mv "$BW_HOME/.env.new" "$BW_HOME/.env"
 }
+# The Mac reads this one word and shows a notification when it is not ok.
+update_status() { echo "$1" > "$BW_HOME/backups/update-status"; chmod 644 "$BW_HOME/backups/update-status"; }
 pinned() { [[ $1 =~ ^[a-z0-9./:_-]+@sha256:[a-f0-9]{64}$ ]] || die "Use an image pinned by digest: $1"; }
 people_list() {
   [[ $1 =~ ^[^[:space:],\$]+@[^[:space:],\$]+(,[^[:space:],\$]+@[^[:space:],\$]+)*$ ]] ||
