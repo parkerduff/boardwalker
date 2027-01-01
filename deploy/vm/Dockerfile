@@ -11,7 +11,7 @@ COPY . .
 # The build checks these values but never connects. Compose sets the real ones.
 RUN export DATABASE_URL=postgresql://postgres:build@postgres:5432/boardwalker \
     DIRECT_URL=postgresql://postgres:build@postgres:5432/boardwalker \
-    BOARDWALKER_ORIGIN=https://build.invalid BOARDWALKER_OWNER=build CURSOR_SECRET=build && \
+    BOARDWALKER_ORIGIN=https://build.invalid BOARDWALKER_PEOPLE=build CURSOR_SECRET=build && \
   npm run db:generate && npm run build && mkdir -p .next/cache
 
 FROM base

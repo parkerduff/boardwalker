@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 30
     env:
       ORIGIN: https://home.example.ts.net
-      OWNER: me@example.com
+      PEOPLE: me@example.com,partner@example.com
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,12 +35,12 @@ jobs:
           sh deploy/mac/setup.sh key > ~/mac.pub
           id=$(docker create "$APP")
           docker cp "$id:/app/deploy/vm" ~/vm
-          sudo ~/vm/setup.sh "$ORIGIN" "$OWNER" "$APP" "$PG" "$(age-keygen -y ~/age.key)" "$(cat ~/mac.pub)"
-      - name: Only the owner gets in
+          sudo ~/vm/setup.sh "$ORIGIN" "$PEOPLE" "$APP" "$PG" "$(age-keygen -y ~/age.key)" "$(cat ~/mac.pub)"
+      - name: Only people on the list get in
         run: |
           set -eu
           cat > ~/ask.sh <<'S'
-          # ask.sh <port> <curl arguments>   Ask as Tailscale Serve would for the owner.
+          # ask.sh <port> <curl arguments>   Ask as Tailscale Serve would for the first person.
           port=$1; shift
           path=$1; shift
           exec curl -sS -H 'Host: home.example.ts.net' -H 'Tailscale-User-Login: me@example.com' "$@" "http://127.0.0.1:$port$path"
@@ -48,7 +48,12 @@ jobs:
           code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
           expect() { test "$1" = "$2" || { echo "$3: got $1, expected $2"; exit 1; }; }
           url=http://127.0.0.1:3000
-          expect "$(sh ~/ask.sh 3000 /dashboard -o /dev/null -w '%{http_code}')" 200 owner
+          expect "$(sh ~/ask.sh 3000 /dashboard -o /dev/null -w '%{http_code}')" 200 'first person'
+          as() { code -H 'Host: home.example.ts.net' -H "Tailscale-User-Login: $1" $url/api/boards; }
+          expect "$(as partner@example.com)" 200 'second person'
+          sudo /srv/apps/boardwalker/bin/people.sh me@example.com
+          expect "$(as partner@example.com)" 403 'removed person'
+          expect "$(as me@example.com)" 200 'remaining person'
           expect "$(code $url/dashboard)" 403 'no identity'
           expect "$(code -H 'Host: home.example.ts.net' $url/api/boards)" 403 'no login header'
           expect "$(code -H 'Host: home.example.ts.net' -H 'Tailscale-User-Login: other@example.com' $url/api/boards)" 403 'another person'
@@ -89,7 +94,7 @@ jobs:
           set -eu
           cd "$HOME/icloud copy"
           archive=$(ls db/daily/* | sort | tail -n 1)
-          sudo "$GITHUB_WORKSPACE/deploy/restore.sh" "$PWD" "$archive" ~/age.key ~/restored "$ORIGIN" "$OWNER"
+          sudo "$GITHUB_WORKSPACE/deploy/restore.sh" "$PWD" "$archive" ~/age.key ~/restored "$ORIGIN" "$PEOPLE"
           sh ~/ask.sh 3100 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)'
           image=$(sudo find ~/restored/images -name 'thumbnail.*' | head -n 1 | sed 's|.*/images/||')
           sh ~/ask.sh 3100 "/api/library?image=$image" -f -o /dev/null -w '%{content_type}\n' | grep image/

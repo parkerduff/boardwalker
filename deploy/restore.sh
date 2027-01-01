@@ -1,6 +1,6 @@
 #!/bin/bash
 # Restore a backup into a new, separate library.
-#   restore.sh <backup folder> <archive, e.g. db/daily/NAME.tar.age> <age key file> <new folder> <https origin> <tailscale login> [port]
+#   restore.sh <backup folder> <archive, e.g. db/daily/NAME.tar.age> <age key file> <new folder> <https origin> <tailscale logins> [port]
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 6 ] || { sed -n '2,3p' "$0"; exit 1; }
 backups=$1 archive=$2 identity=$3
@@ -8,6 +8,7 @@ mkdir "$4" || exit 1
 BW_HOME=$(cd "$4" && pwd)
 . "$here/vm/lib.sh"
 umask 077
+people_list "$6"
 mkdir "$BW_HOME/images" "$BW_HOME/restore"
 age -d -i "$identity" "$backups/$archive" | tar -C "$BW_HOME/restore" -xf - library.dump images.txt release.txt
 while read -r path _; do
@@ -22,7 +23,7 @@ cat "$BW_HOME/restore/release.txt" - > "$BW_HOME/.env" <<ENV
 BW_PROJECT=boardwalker-restore-$(openssl rand -hex 4)
 BW_PORT=${7:-3100}
 BOARDWALKER_ORIGIN=$5
-BOARDWALKER_OWNER=$6
+BOARDWALKER_PEOPLE=$6
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 CURSOR_SECRET=$(openssl rand -hex 32)
 ENV

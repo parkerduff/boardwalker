@@ -17,8 +17,8 @@ if (isPersonal) {
   ) {
     throw new Error('Start the personal library with npm run personal')
   }
-  // A container is reached through a private address, so it must name its owner.
-  if (container && (!process.env.BOARDWALKER_ORIGIN?.startsWith('https://') || !process.env.BOARDWALKER_OWNER)) {
-    throw new Error('Set BOARDWALKER_ORIGIN and BOARDWALKER_OWNER')
+  // A container is reached through a private address, so it must name who may use it.
+  if (container && (!process.env.BOARDWALKER_ORIGIN?.startsWith('https://') || !process.env.BOARDWALKER_PEOPLE)) {
+    throw new Error('Set BOARDWALKER_ORIGIN and BOARDWALKER_PEOPLE')
   }
 }

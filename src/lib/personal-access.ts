@@ -5,7 +5,7 @@
 export function personalOrigin(
   headers: Headers,
   privateOrigin = process.env.BOARDWALKER_ORIGIN,
-  owner = process.env.BOARDWALKER_OWNER
+  people = process.env.BOARDWALKER_PEOPLE
 ): string | null {
   const host = headers.get('host')
   let origin: string
@@ -13,7 +13,8 @@ export function personalOrigin(
     // Tailscale Serve replaces this header on every request, and the app is
     // published only on the VM's loopback. Loopback hosts get no exception,
     // because a tailnet client can choose its own Host header.
-    if (!owner || headers.get('tailscale-user-login') !== owner) return null
+    const login = headers.get('tailscale-user-login')?.toLowerCase()
+    if (!login || !people?.toLowerCase().split(',').includes(login)) return null
     if (host !== new URL(privateOrigin).host) return null
     origin = privateOrigin
   } else {

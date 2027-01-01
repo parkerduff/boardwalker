@@ -1,12 +1,12 @@
 #!/bin/bash
 # First install on the VM. Run it from the files copied out of the app image.
-#   sudo ./setup.sh <https origin> <tailscale login> <app image@digest> <postgres image@digest> <age public key> <mac ssh public key>
+#   sudo ./setup.sh <https origin> <tailscale logins> <app image@digest> <postgres image@digest> <age public key> <mac ssh public key>
 . "$(dirname "$0")/lib.sh"
 [ "$(id -u)" = 0 ] || die 'Run this with sudo.'
 [ $# = 6 ] || die 'Six values are needed. See deploy/README.md.'
-origin=$1 owner=$2 app=$3 pg=$4 recipient=$5 key=$6
+origin=$1 people=$2 app=$3 pg=$4 recipient=$5 key=$6
 [[ $origin =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die 'The address must look like https://name.tailnet.ts.net'
-[[ $owner =~ ^[^[:space:]\$]+@[^[:space:]\$]+$ ]] || die 'Use the login shown in the Tailscale admin console.'
+people_list "$people"
 pinned "$app"; pinned "$pg"
 [[ $recipient =~ ^age1[a-z0-9]+$ ]] || die 'Use the age PUBLIC key, which starts with age1.'
 [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9@._-]+)?$ ]] || die 'Use the SSH public key printed on the Mac.'
@@ -27,7 +27,7 @@ echo "$recipient" > "$BW_HOME/recipient.txt"
 BW_PROJECT=boardwalker
 BW_PORT=3000
 BOARDWALKER_ORIGIN=$origin
-BOARDWALKER_OWNER=$owner
+BOARDWALKER_PEOPLE=$people
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 CURSOR_SECRET=$(openssl rand -hex 32)
 ENV

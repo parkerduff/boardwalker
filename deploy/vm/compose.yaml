@@ -30,7 +30,7 @@ services:
       DIRECT_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/boardwalker
       CURSOR_SECRET: ${CURSOR_SECRET:?}
       BOARDWALKER_ORIGIN: ${BOARDWALKER_ORIGIN:?}
-      BOARDWALKER_OWNER: ${BOARDWALKER_OWNER:?}
+      BOARDWALKER_PEOPLE: ${BOARDWALKER_PEOPLE:?}
     # Loopback only. Tailscale Serve is the only way in from another device.
     ports: ["127.0.0.1:${BW_PORT:?}:3000"]
     volumes:

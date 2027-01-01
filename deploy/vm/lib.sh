@@ -10,6 +10,10 @@ set_setting() {
   mv "$BW_HOME/.env.new" "$BW_HOME/.env"
 }
 pinned() { [[ $1 =~ ^[a-z0-9./:_-]+@sha256:[a-f0-9]{64}$ ]] || die "Use an image pinned by digest: $1"; }
+people_list() {
+  [[ $1 =~ ^[^[:space:],\$]+@[^[:space:],\$]+(,[^[:space:],\$]+@[^[:space:],\$]+)*$ ]] ||
+    die 'Use logins from the Tailscale admin console, separated by commas with no spaces.'
+}
 photo='[a-f0-9-]{36}/[a-f0-9-]{36}/(original|thumbnail|display)\.(jpg|gif|png|webp)'
 # List every stored image and its size, from a database in the running Postgres.
 image_list() {

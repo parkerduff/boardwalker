@@ -1,8 +1,8 @@
 # Boardwalker on a private VM
 
-This runs the personal library in a Linux VM with Docker. One person reaches it over Tailscale. It has no login of its own and does not use Supabase.
+This runs the personal library in a Linux VM with Docker. You and the people you choose reach it over Tailscale. It has no login of its own and does not use Supabase.
 
-- **Who gets in:** The app answers only at its Tailscale address, and only for the Tailscale account named at setup. That person can view, change and delete everything. Other programs and administrators on the VM are trusted.
+- **Who gets in:** The app answers only at its Tailscale address, and only for the Tailscale accounts on its list. **Everyone on the list shares one library** and can view, change and delete everything in it. The app does not record who did what. Other programs and administrators on the VM are trusted.
 - **What runs:** `deploy/vm/compose.yaml` runs the app and its own Postgres. The app's port is open only to the VM itself.
 - **Where it lives:** Everything is in `/srv/apps/boardwalker` on the VM, except the database, which is the Docker volume `boardwalker_database`.
 
@@ -26,8 +26,10 @@ Save the contents of `~/boardwalker-age.key` in your password manager, and keep 
 
 ### 2. In Tailscale
 
-- Turn on MagicDNS and HTTPS certificates. HTTPS publishes the VM's full Tailscale name in public certificate logs.
-- Check that your access rules let only you reach port 443 on the VM, and that your Mac can reach port 22.
+- Turn on MagicDNS and HTTPS certificates. HTTPS publishes the app's full Tailscale name in public certificate logs.
+- On the **Services** page, define a service named `boardwalker` on port 443. Its address is `https://boardwalker.TAILNET.ts.net`, separate from other apps on the VM. The VM must have a tag, such as `tag:home-server`.
+- In the access rules, let the people you chose reach `svc:boardwalker` on port 443, and let only your own account reach the VM itself. Your Mac needs port 22 on the VM. Look for an older, broader rule that already allows more than this.
+- Everyone must be a member of this tailnet. Services are not documented as shareable with people on other tailnets.
 
 ### 3. On the VM
 
@@ -39,19 +41,33 @@ PG='postgres@sha256:...'
 id=$(sudo docker create "$APP")
 sudo docker cp "$id:/app/deploy/vm" ./boardwalker-setup
 sudo docker rm "$id"
-sudo ./boardwalker-setup/setup.sh 'https://VM-NAME.TAILNET.ts.net' 'YOU@example.com' \
+sudo ./boardwalker-setup/setup.sh 'https://boardwalker.TAILNET.ts.net' 'YOU@example.com,PARTNER@example.com' \
   "$APP" "$PG" 'age1...' 'ssh-ed25519 ... boardwalker-backup'
 ```
 
-Use the login shown for you in the Tailscale admin console. The script installs `age` if needed, starts the app, makes a first backup and turns on a nightly one at 03:15. It prints the VM's host key for step 4.
+Use the logins shown in the Tailscale admin console, separated by commas with no spaces. Put yourself first. The script installs `age` if needed, starts the app, makes a first backup and turns on a nightly one at 03:15. It prints the VM's host key for step 4.
 
-Then open it to your own devices:
+Then put it on its Tailscale address, and approve the VM as its host on the **Services** page if asked:
 
 ```sh
-sudo tailscale serve --bg --https=443 http://127.0.0.1:3000
+sudo tailscale serve --service=svc:boardwalker --https=443 127.0.0.1:3000
 ```
 
-Do not use `tailscale funnel`, which is public. Open the address on the Mac and on a phone using mobile data. Then check that another Tailscale account, or a device with Tailscale off, cannot open it.
+Do not use `tailscale funnel`, which is public. Open the address on the Mac and on a phone using mobile data. Then check that it does **not** open for:
+
+- a device with Tailscale off
+- a Tailscale account that is not on the list
+
+If everyone gets an empty 403 page, Tailscale is not passing on who is asking. Stop there. Devices with a tag are refused for the same reason, because a tag is not a person.
+
+### Change who can open it
+
+```sh
+sudo /srv/apps/boardwalker/bin/people.sh                         # show the list
+sudo /srv/apps/boardwalker/bin/people.sh 'YOU@example.com,NEW@example.com'
+```
+
+This replaces the whole list. Change the Tailscale access rule to match.
 
 ### 4. Back on the Mac
 
@@ -75,7 +91,7 @@ Do this once before relying on the library. It needs Docker and `age`, and makes
 
 ```sh
 deploy/restore.sh "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Boardwalker Backups" \
-  db/daily/NAME.tar.age /path/to/age.key ./restored 'https://VM-NAME.TAILNET.ts.net' 'YOU@example.com'
+  db/daily/NAME.tar.age /path/to/age.key ./restored 'https://boardwalker.TAILNET.ts.net' 'YOU@example.com'
 ```
 
 It checks that every photo is present and that the database matches the backup, then starts the app on port 3100. Download the folder in Finder first if macOS has moved it to the cloud.
@@ -91,4 +107,4 @@ An update makes a backup, stops the app, applies database changes and starts the
 
 ## Save from an iPhone
 
-With Tailscale on, a Shortcut can use **Get Contents of URL** with `https://VM-NAME.TAILNET.ts.net/api/tiles`, as in the hosted section of [CAPTURE.md](../CAPTURE.md). No API key is needed. The SSH shortcut there is for the macOS install, not this one.
+With Tailscale on, a Shortcut can use **Get Contents of URL** with `https://boardwalker.TAILNET.ts.net/api/tiles`, as in the hosted section of [CAPTURE.md](../CAPTURE.md). No API key is needed. The SSH shortcut there is for the macOS install, not this one.
