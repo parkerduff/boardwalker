@@ -8,17 +8,16 @@ origin=$1 people=$2 app=$3 pg=$4 recipient=$5 key=$6
 [[ $origin =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die 'The address must look like https://name.tailnet.ts.net'
 people_list "$people"
 pinned "$app"; pinned "$pg"
-[[ $recipient =~ ^age1[a-z0-9]+$ ]] || die 'Use the age PUBLIC key, which starts with age1.'
+[[ $recipient =~ ^age1pq1[a-z0-9]+$ ]] || die 'Use the post-quantum age PUBLIC key, which starts with age1pq1.'
 [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9@._-]+)?$ ]] || die 'Use the SSH public key printed on the Mac.'
 [ ! -e "$BW_HOME/.env" ] || die "Already installed in $BW_HOME. Use deploy.sh to update."
 
-command -v age >/dev/null || { apt-get update -q; apt-get install -yq age; }
 id bw-backup >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/bw-backup --shell /bin/sh bw-backup
 
 install -d -m 755 "$(dirname "$BW_HOME")"
 install -d -m 711 "$BW_HOME"
 install -d -m 755 "$BW_HOME/bin"
-install -m 755 "$bin"/*.sh "$BW_HOME/bin/"
+install -m 755 "$bin"/*.sh "$bin/age" "$BW_HOME/bin/"
 install -m 644 "$bin/compose.yaml" "$BW_HOME/bin/"
 install -d -m 700 "$BW_HOME/images"
 own_images

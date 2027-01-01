@@ -2,6 +2,7 @@
 set -euo pipefail
 BW_HOME=${BW_HOME:-/srv/apps/boardwalker}
 bin=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PATH=$bin:$PATH
 # Docker may run as an ordinary user (rootless) instead of system-wide.
 rootless=
 if [ -z "${DOCKER_HOST:-}" ] && [ ! -S /var/run/docker.sock ]; then

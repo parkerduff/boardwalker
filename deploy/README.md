@@ -12,20 +12,21 @@ CI rehearses the install, access checks, backup, restore, update and rollback on
 
 ### 1. On the Mac that is signed in to iCloud
 
-Install [age](https://github.com/FiloSottile/age) with `brew install age`. In a checkout of this repository:
+Install [age](https://github.com/FiloSottile/age) 1.3 or later with `brew install age`. In a checkout of this repository:
 
 ```sh
 umask 077
-age-keygen -o ~/boardwalker-age.key
+age-keygen -pq -o ~/boardwalker-age.key
 sh deploy/mac/setup.sh key
 ```
 
-The first command prints the **public** key, which starts with `age1`. The last prints an SSH public key. Both go to the VM.
+The first command prints the **public** key, which starts with `age1pq1` and is about 2,000 characters long. It is a post-quantum hybrid key. The last prints an SSH public key. Both go to the VM.
 
 Save the contents of `~/boardwalker-age.key` in your password manager, and keep another copy somewhere else. **Without it, no backup can be opened.** Never copy it to the VM or iCloud Drive. Delete the file once you have checked both copies.
 
 ### 2. In Tailscale
 
+- Use Tailscale 1.106 or later on every device, so that connections between them use post-quantum key exchange.
 - Turn on MagicDNS and HTTPS certificates. HTTPS publishes the app's full Tailscale name in public certificate logs.
 - On the **Services** page, define a service named `boardwalker` on port 443. Its address is `https://boardwalker.TAILNET.ts.net`, separate from other apps on the VM. The VM must have a tag, such as `tag:home-server`.
 - In the access rules, let the people you chose reach `svc:boardwalker` on port 443, and let only your own account reach the VM itself. Your Mac needs port 22 on the VM. Look for an older, broader rule that already allows more than this.
@@ -46,10 +47,10 @@ id=$(sudo docker create "$APP")
 sudo docker cp "$id:/app/deploy/vm" ./boardwalker-setup
 sudo docker rm "$id"
 sudo ./boardwalker-setup/setup.sh 'https://boardwalker.TAILNET.ts.net' 'YOU@example.com,PARTNER@example.com' \
-  "$APP" "$PG" 'age1...' 'ssh-ed25519 ... boardwalker-backup'
+  "$APP" "$PG" 'age1pq1...' 'ssh-ed25519 ... boardwalker-backup'
 ```
 
-Use the logins shown in the Tailscale admin console, separated by commas with no spaces. Put yourself first. The script installs `age` if needed, starts the app, makes a first backup and turns on a nightly one at 03:15. It prints the VM's host key for step 4.
+Use the logins shown in the Tailscale admin console, separated by commas with no spaces. Put yourself first. The script starts the app, makes a first backup and turns on a nightly one at 03:15. It prints the VM's host key for step 4.
 
 Then put it on its Tailscale address, and approve the VM as its host on the **Services** page if asked:
 

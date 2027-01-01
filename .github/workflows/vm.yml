@@ -52,12 +52,14 @@ jobs:
       - name: Install as on the VM
         run: |
           set -eu
-          sudo apt-get update -q && sudo apt-get install -yq age openssh-server
+          sudo apt-get update -q && sudo apt-get install -yq openssh-server
           sudo systemctl start ssh
-          age-keygen -o ~/age.key
           sh deploy/mac/setup.sh key > ~/mac.pub
           id=$(docker create "$APP")
           docker cp "$id:/app/deploy/vm" ~/vm
+          sudo install ~/vm/age ~/vm/age-keygen /usr/local/bin/
+          age-keygen -pq -o ~/age.key
+          age-keygen -y ~/age.key | grep '^age1pq1'
           sudo ~/vm/setup.sh "$ORIGIN" "$PEOPLE" "$APP" "$PG" "$(age-keygen -y ~/age.key)" "$(cat ~/mac.pub)"
       - name: Only people on the list get in
         run: |
