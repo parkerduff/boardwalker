@@ -10,6 +10,10 @@ jobs:
   rehearse:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        docker: [system, rootless]
     env:
       ORIGIN: https://home.example.ts.net
       PEOPLE: me@example.com,partner@example.com
@@ -17,6 +21,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Run Docker as an ordinary user
+        if: matrix.docker == 'rootless'
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -yq uidmap dbus-user-session slirp4netns
+          command -v dockerd-rootless-setuptool.sh || sudo apt-get install -yq docker-ce-rootless-extras
+          sudo systemctl mask --now docker.service docker.socket
+          sudo rm -f /run/docker.sock
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          dockerd-rootless-setuptool.sh install --force
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          echo "DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock" >> "$GITHUB_ENV"
+          DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock docker info -f '{{.SecurityOptions}}' | grep rootless
       - name: Build the image and give it a digest
         run: |
           set -eu
@@ -105,7 +125,7 @@ jobs:
         run: |
           set -eu
           has_board() { sh ~/ask.sh 3000 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)' > /dev/null; }
-          sudo systemctl restart docker
+          if [ '${{ matrix.docker }}' = rootless ]; then systemctl --user restart docker; else sudo systemctl restart docker; fi
           for i in $(seq 30); do has_board 2>/dev/null && break; sleep 2; done
           has_board
           printf 'FROM localhost:5000/boardwalker:test\nLABEL next=1\n' | docker build -q -t localhost:5000/boardwalker:next -
@@ -129,10 +149,10 @@ jobs:
         if: failure()
         run: docker ps -a; for c in $(docker ps -aq); do docker logs --tail 40 "$c" 2>&1; done
       - name: Keep the tested image
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && matrix.docker == 'system'
         run: docker save localhost:5000/boardwalker:test | gzip -1 > /tmp/image.tar.gz
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && matrix.docker == 'system'
         with:
           name: image
           path: /tmp/image.tar.gz

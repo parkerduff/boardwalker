@@ -33,7 +33,11 @@ Save the contents of `~/boardwalker-age.key` in your password manager, and keep 
 
 ### 3. On the VM
 
-Take the two image values from the summary of the latest **Private VM rehearsal** run on `implementation`. The first time, the package must be made public in its GitHub settings, or the VM needs a login to download it. It contains only the code in this public repository.
+Take the two image values from the summary of the latest **Private VM rehearsal** run on `implementation`. If the package is private, first run `sudo docker login ghcr.io` with a GitHub token that has only `read:packages`.
+
+The scripts find Docker whether it runs system-wide or as an ordinary user (rootless). With rootless Docker, run `export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock` first, and use `sudo -E docker` in the three commands below.
+
+Lima forwards the VM's local ports to the Mac it runs on. Any account there could then reach the app without Tailscale and claim to be someone on the list. Before installing, turn that off with an `ignore: true` rule for every port in the VM's `portForwards`.
 
 ```sh
 APP='ghcr.io/parkerduff/boardwalker@sha256:...'

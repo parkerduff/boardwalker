@@ -17,7 +17,10 @@ while read -r path _; do
   age -d -i "$identity" -o "$BW_HOME/images/$path" "$backups/photos/$path.age"
 done < "$BW_HOME/restore/images.txt"
 check_images "$BW_HOME/restore/images.txt" "$BW_HOME/images"
-if [ "$(id -u)" = 0 ]; then chown -R 1000:1000 "$BW_HOME/images"; fi
+if [ "$(id -u)" = 0 ]; then
+  chmod 711 "$BW_HOME"
+  own_images
+fi
 
 cat "$BW_HOME/restore/release.txt" - > "$BW_HOME/.env" <<ENV
 BW_PROJECT=boardwalker-restore-$(openssl rand -hex 4)
