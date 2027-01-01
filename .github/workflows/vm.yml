@@ -97,8 +97,9 @@ jobs:
           sh ~/ask.sh 3000 /api/tiles -f -F "board_id=$board" -F file=@/tmp/photo.png | jq -e '.data[0].id'
           sudo systemctl start boardwalker-backup.service
           sudo journalctl -u boardwalker-backup.service --no-pager | tail -5
-          # Nothing readable leaves the VM.
-          sudo find /srv/apps/boardwalker/backups -type f ! -name '*.age' | tee /tmp/plain; test ! -s /tmp/plain
+          # Nothing readable leaves the VM, apart from one word about the last update.
+          sudo find /srv/apps/boardwalker/backups -type f ! -name '*.age' ! -name update-status | tee /tmp/plain; test ! -s /tmp/plain
+          sudo grep -Exq 'ok|waiting|failed|down' /srv/apps/boardwalker/backups/update-status
 
           mac="$HOME/Library/Application Support/Boardwalker Backup"
           cp deploy/mac/pull-backups.sh deploy/vm/prune.sh "$mac/"
