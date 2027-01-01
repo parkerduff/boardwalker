@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // typedRoutes disabled for now - causes friction during development
   // typedRoutes: true,
   allowedDevOrigins: ['127.0.0.1'],
+  // The image optimizer skips middleware, so it would skip the owner check too.
+  images: { unoptimized: process.env.BOARDWALKER_MODE === 'personal' },
   
   // Allow server actions from dev proxies
   experimental: {
