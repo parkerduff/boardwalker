@@ -158,7 +158,7 @@ jobs:
             docker push -q "localhost:5000/boardwalker:$sha"
             mkdir -p ~/api/commits/$sha
             printf %s "$sha" > ~/api/commits/implementation
-            jq -n --arg c "$2" '{check_runs: [("rehearse (system)","rehearse (rootless)","mac","publish") as $n | {name: $n, status: "completed", conclusion: "success"}] + [{name: "release", status: (if $c == "pending" then "in_progress" else "completed" end), conclusion: $c}]}' > ~/api/commits/$sha/check-runs
+            jq -n --arg c "$2" '{check_runs: ([("rehearse (system)","rehearse (rootless)","mac","publish") as $n | {name: $n, status: "completed", conclusion: "success"}] + [{name: "release", status: (if $c == "pending" then "in_progress" else "completed" end), conclusion: $c}])}' > ~/api/commits/$sha/check-runs
           }
           auto() { sudo BW_API=http://127.0.0.1:8099 $bin/auto-update.sh run; }
           mkdir -p ~/ctx/20990101000000_trial
@@ -182,7 +182,7 @@ jobs:
           echo '--- changes the database'
           printf "$base\nCOPY 20990101000000_trial /app/prisma/migrations/20990101000000_trial\n" | offer e success; auto
           test "$(running)" = "$before"; test "$(status)" = waiting
-          image=$(docker inspect -f '{{index .RepoDigests 0}}' "localhost:5000/boardwalker:$sha")
+          image=$(docker inspect -f '{{index .RepoDigests 0}}' "localhost:5000/boardwalker:$(cat ~/api/commits/implementation)")
           sudo $bin/deploy.sh "$image"; test "$(running)" = "$image"; test "$(status)" = ok; has_board
           # The trial leaves nothing behind, and old images are removed.
           test -z "$(docker ps -aq --filter name=boardwalker-trial)"
