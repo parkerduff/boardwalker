@@ -53,6 +53,7 @@ If `IMPLEMENTATION.md` and `PRODUCT_API_DB_DESIGN.md` ever diverge on behavior o
   - Instagram posts save as one tile with all their photos. X posts save from the page open in Safari. Link saves accept `Idempotency-Key` (#40). See `CAPTURE.md`.
   - `npm run internal -- update` installs or updates the Mac library, and stale locks clear themselves (#41). See `INTERNAL.md`.
   - **Not yet tried on real devices**: the iPhone Shortcut, the X page script on a real post, and the macOS LaunchAgent steps
+- **Private VM hosting**: `deploy/` runs the personal library in Docker behind Tailscale, with encrypted backups copied to iCloud by a separate Mac. See `deploy/README.md`. `.github/workflows/vm.yml` rehearses it and publishes the image.
 - **CI**: `.github/workflows/internal.yml` rehearses a Personal release on PRs and pushes to `implementation`
 - **Rate limiting**: In-memory limits cover the three search routes. They do not coordinate across instances. A Redis-backed limiter is still deferred.
 - **Closed without merging, do not revive without new evidence**:

@@ -1,0 +1,169 @@
+name: Private VM rehearsal
+on:
+  pull_request:
+    branches: [implementation]
+  push:
+    branches: [implementation]
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      ORIGIN: https://home.example.ts.net
+      PEOPLE: me@example.com,partner@example.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the image and give it a digest
+        run: |
+          set -eu
+          docker run -d -p 127.0.0.1:5000:5000 --name registry registry:2
+          docker build -q -t localhost:5000/boardwalker:test -f deploy/vm/Dockerfile .
+          docker push -q localhost:5000/boardwalker:test
+          docker pull -q postgres:16-alpine
+          echo "APP=$(docker inspect -f '{{index .RepoDigests 0}}' localhost:5000/boardwalker:test)" >> "$GITHUB_ENV"
+          echo "PG=$(docker inspect -f '{{index .RepoDigests 0}}' postgres:16-alpine)" >> "$GITHUB_ENV"
+      - name: Install as on the VM
+        run: |
+          set -eu
+          sudo apt-get update -q && sudo apt-get install -yq age openssh-server
+          sudo systemctl start ssh
+          age-keygen -o ~/age.key
+          sh deploy/mac/setup.sh key > ~/mac.pub
+          id=$(docker create "$APP")
+          docker cp "$id:/app/deploy/vm" ~/vm
+          sudo ~/vm/setup.sh "$ORIGIN" "$PEOPLE" "$APP" "$PG" "$(age-keygen -y ~/age.key)" "$(cat ~/mac.pub)"
+      - name: Only people on the list get in
+        run: |
+          set -eu
+          cat > ~/ask.sh <<'S'
+          # ask.sh <port> <curl arguments>   Ask as Tailscale Serve would for the first person.
+          port=$1; shift
+          path=$1; shift
+          exec curl -sS -H 'Host: home.example.ts.net' -H 'Tailscale-User-Login: me@example.com' "$@" "http://127.0.0.1:$port$path"
+          S
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          expect() { test "$1" = "$2" || { echo "$3: got $1, expected $2"; exit 1; }; }
+          url=http://127.0.0.1:3000
+          expect "$(sh ~/ask.sh 3000 /dashboard -o /dev/null -w '%{http_code}')" 200 'first person'
+          as() { code -H 'Host: home.example.ts.net' -H "Tailscale-User-Login: $1" $url/api/boards; }
+          expect "$(as partner@example.com)" 200 'second person'
+          sudo /srv/apps/boardwalker/bin/people.sh me@example.com
+          expect "$(as partner@example.com)" 403 'removed person'
+          expect "$(as me@example.com)" 200 'remaining person'
+          expect "$(code $url/dashboard)" 403 'no identity'
+          expect "$(code -H 'Host: home.example.ts.net' $url/api/boards)" 403 'no login header'
+          expect "$(code -H 'Host: home.example.ts.net' -H 'Tailscale-User-Login: other@example.com' $url/api/boards)" 403 'another person'
+          expect "$(code -H 'Tailscale-User-Login: me@example.com' $url/api/boards)" 403 'loopback host'
+          expect "$(code -H 'Host: home.example.ts.net' "$url/_next/image?url=%2Fapi%2Flibrary%3Fimage%3Dx&w=640&q=75")" 404 'image optimizer'
+          # Nothing listens beyond loopback, and the database is not published.
+          docker port boardwalker-app-1 | tee /tmp/ports
+          test "$(cat /tmp/ports)" = '3000/tcp -> 127.0.0.1:3000'
+          test -z "$(docker port boardwalker-postgres-1)"
+      - name: Save a photo, back up and copy it as the Mac would
+        run: |
+          set -eu
+          board=$(sh ~/ask.sh 3000 /api/boards -f -H 'Content-Type: application/json' -d '{"name":"Rehearsal"}' | jq -er .data.id)
+          echo "BOARD=$board" >> "$GITHUB_ENV"
+          docker run --rm --network none "$APP" node -e 'require("sharp")({create:{width:640,height:480,channels:3,background:"teal"}}).png().toBuffer().then((b)=>process.stdout.write(b))' > /tmp/photo.png
+          sh ~/ask.sh 3000 /api/tiles -f -F "board_id=$board" -F file=@/tmp/photo.png | jq -e '.data[0].id'
+          sudo systemctl start boardwalker-backup.service
+          sudo journalctl -u boardwalker-backup.service --no-pager | tail -5
+          # Nothing readable leaves the VM.
+          sudo find /srv/apps/boardwalker/backups -type f ! -name '*.age' | tee /tmp/plain; test ! -s /tmp/plain
+
+          mac="$HOME/Library/Application Support/Boardwalker Backup"
+          cp deploy/mac/pull-backups.sh deploy/vm/prune.sh "$mac/"
+          echo 'BW_VM=localhost' > "$mac/config"
+          echo "localhost $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > "$mac/known_hosts"
+          export BW_DEST="$HOME/icloud copy"
+          sh "$mac/pull-backups.sh"
+          test "$(find "$BW_DEST/photos" -name '*.age' | wc -l)" -ge 2
+          sh "$mac/pull-backups.sh" | grep 'copied 0 new files'
+
+          # The Mac's key can do nothing else.
+          vm() { ssh -i "$mac/key" -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile="\"$mac/known_hosts\"" bw-backup@localhost "$@"; }
+          if vm 'cat /etc/passwd' < /dev/null; then exit 1; fi
+          if echo ../.env | vm fetch > /dev/null; then exit 1; fi
+          if printf 'db/daily/../../../.env\n' | vm fetch > /dev/null; then exit 1; fi
+      - name: Restore the copy into a separate library
+        run: |
+          set -eu
+          cd "$HOME/icloud copy"
+          archive=$(ls db/daily/* | sort | tail -n 1)
+          sudo "$GITHUB_WORKSPACE/deploy/restore.sh" "$PWD" "$archive" ~/age.key ~/restored "$ORIGIN" "$PEOPLE"
+          sh ~/ask.sh 3100 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)'
+          image=$(sudo find ~/restored/images -name 'thumbnail.*' | head -n 1 | sed 's|.*/images/||')
+          sh ~/ask.sh 3100 "/api/library?image=$image" -f -o /dev/null -w '%{content_type}\n' | grep image/
+          # A damaged copy is refused.
+          cp "$archive" /tmp/damaged.age && printf x | dd of=/tmp/damaged.age bs=1 seek=900 conv=notrunc
+          if age -d -i ~/age.key /tmp/damaged.age > /dev/null; then exit 1; fi
+      - name: Restart, update and roll back
+        run: |
+          set -eu
+          has_board() { sh ~/ask.sh 3000 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)' > /dev/null; }
+          sudo systemctl restart docker
+          for i in $(seq 30); do has_board 2>/dev/null && break; sleep 2; done
+          has_board
+          printf 'FROM localhost:5000/boardwalker:test\nLABEL next=1\n' | docker build -q -t localhost:5000/boardwalker:next -
+          docker start registry; sleep 2
+          docker push -q localhost:5000/boardwalker:next
+          next=$(docker inspect -f '{{index .RepoDigests 0}}' localhost:5000/boardwalker:next)
+          test "$next" != "$APP"
+          sudo /srv/apps/boardwalker/bin/deploy.sh "$next" && has_board
+          sudo /srv/apps/boardwalker/bin/deploy.sh --rollback && has_board
+          sudo grep -Fx "APP_IMAGE=$APP" /srv/apps/boardwalker/.env
+      - name: Prune old database copies only
+        run: |
+          set -eu
+          mkdir -p /tmp/p/db/daily /tmp/p/db/weekly /tmp/p/db/monthly
+          for i in 01 02 03 04 05 06 07 08 09; do touch "/tmp/p/db/daily/2026-01-${i}T091500Z.tar.age"; done
+          touch /tmp/p/db/daily/notes.txt
+          sh deploy/vm/prune.sh /tmp/p
+          test "$(ls /tmp/p/db/daily | head -n 1)" = 2026-01-03T091500Z.tar.age
+          test "$(ls /tmp/p/db/daily | wc -l)" = 8
+      - name: Show logs after a failure
+        if: failure()
+        run: docker ps -a; for c in $(docker ps -aq); do docker logs --tail 40 "$c" 2>&1; done
+      - name: Keep the tested image
+        if: github.event_name == 'push'
+        run: docker save localhost:5000/boardwalker:test | gzip -1 > /tmp/image.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: image
+          path: /tmp/image.tar.gz
+          retention-days: 1
+  publish:
+    if: github.event_name == 'push'
+    needs: rehearse
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - name: Publish the tested image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
+          gunzip -c image.tar.gz | docker load
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag localhost:5000/boardwalker:test "$image"
+          docker push -q "$image"
+          docker pull -q postgres:16-alpine
+          {
+            echo 'Values for `setup.sh` or `deploy.sh`:'
+            echo '```'
+            docker inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep '^ghcr.io/'
+            docker inspect -f '{{index .RepoDigests 0}}' postgres:16-alpine
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
