@@ -80,7 +80,7 @@ This replaces the whole list. Change the Tailscale access rule to match.
 sh deploy/mac/setup.sh enable VM-TAILSCALE-IP 'ssh-ed25519 VM-HOST-KEY'
 ```
 
-This copies the first backup to **iCloud Drive > Boardwalker Backups**, then repeats every day at 9:00 or when the Mac next wakes. macOS may ask to allow access to iCloud Drive. If later runs fail in the log, allow it under **Privacy & Security**.
+This copies the first backup to **iCloud Drive > Boardwalker Backups**, then repeats every day at 9:00 or when the Mac next wakes. The daily copy is made by a small app, **Boardwalker Backup**. Allow it to use iCloud Drive when macOS asks. Then check the log that the command names: the last line should say `copied 0 new files`, with no errors above it. If macOS did not ask, add the app under **Privacy & Security > Full Disk Access**.
 
 ## Backups
 

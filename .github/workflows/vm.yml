@@ -162,6 +162,42 @@ jobs:
           name: image
           path: /tmp/image.tar.gz
           retention-days: 1
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The background app runs the copy script
+        run: |
+          set -eu
+          home="$HOME/Library/Application Support/Boardwalker Backup"
+          sh deploy/mac/setup.sh app
+          codesign --verify "$home/Boardwalker Backup.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$home/Boardwalker Backup.app/Contents/Info.plist")" = local.boardwalker.backup
+          echo 'echo "ran from $0"' > "$home/pull-backups.sh"
+          open -g "$home/Boardwalker Backup.app"
+          for i in $(seq 30); do grep -q 'ran from' "$home/log" 2>/dev/null && break; sleep 1; done
+          cat "$home/log"
+          grep 'ran from' "$home/log"
+      - name: The copy and prune scripts work in the macOS shell
+        run: |
+          set -eu
+          mkdir -p t/vm t/out && cp deploy/mac/pull-backups.sh deploy/vm/prune.sh t/
+          echo BW_VM=test > t/config
+          id=00000000-0000-0000-0000-000000000000
+          mkdir -p t/vm/db/daily t/vm/db/weekly t/vm/db/monthly "t/vm/photos/$id/$id" bin
+          echo a > "t/vm/db/daily/$(date -u +%Y-%m-%dT%H%M%SZ).tar.age"
+          echo b > "t/vm/photos/$id/$id/original.jpg.age"
+          printf '#!/bin/sh\nfor last; do :; done\ncd "%s"\nif [ "$last" = list ]; then find db photos -type f; else tar -cf - -T -; fi\n' "$PWD/t/vm" > bin/ssh
+          chmod +x bin/ssh
+          PATH="$PWD/bin:$PATH" BW_DEST="$PWD/t/out" sh t/pull-backups.sh | tee one; grep 'copied 2 new' one
+          PATH="$PWD/bin:$PATH" BW_DEST="$PWD/t/out" sh t/pull-backups.sh | tee two; grep 'copied 0 new' two
+          diff -r t/vm/photos t/out/photos
+          chmod 000 t/out/db/daily
+          if PATH="$PWD/bin:$PATH" BW_DEST="$PWD/t/out" sh t/pull-backups.sh; then exit 1; fi
+          chmod 755 t/out/db/daily
   publish:
     if: github.event_name == 'push'
     needs: rehearse
