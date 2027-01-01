@@ -198,6 +198,7 @@ export async function POST(request: NextRequest) {
       }, { status: 201 })
     } catch (error) {
       if (error instanceof TileServiceError) {
+        console.warn('Link not saved:', { host: URL.parse(url.trim())?.hostname, code: error.code })
         if (error.statusCode === 413) {
           return payloadTooLarge(error.message)
         }

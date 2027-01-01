@@ -124,10 +124,13 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))('saving a post by li
     expect((await save({ url: 'https://www.instagram.com/share/p/abcde/' })).data[0].media_count).toBe(4)
   })
 
-  it('saves every photo of an X post by link, and explains when X refuses', async () => {
+  it('saves every photo of an X post by link, and explains when it cannot be read', async () => {
     vi.mocked(fetchJson).mockResolvedValueOnce(JSON.stringify({
-      __typename: 'Tweet', id_str: '123', user: { screen_name: 'nasa' },
-      mediaDetails: names.map((name) => ({ type: 'photo', media_url_https: `https://pbs.twimg.com/media/${name}.jpg` })),
+      code: 200,
+      status: {
+        type: 'status', id: '123', author: { screen_name: 'nasa' },
+        media: { photos: names.map((name) => ({ type: 'photo', url: `https://pbs.twimg.com/media/${name}.jpg` })) },
+      },
     }))
     const url = 'https://x.com/nasa/status/123?s=46'
     const saved = await save({ url })
@@ -138,7 +141,7 @@ describe.skipIf(!['localhost', '127.0.0.1'].includes(host))('saving a post by li
     vi.mocked(fetchJson).mockRejectedValueOnce(new FetchError('HTTP error: 403', 'HTTP_ERROR'))
     const { status, error } = await save({ url })
     expect(status).toBe(400)
-    expect(error).toMatchObject({ code: 'POST_UNAVAILABLE', message: expect.stringContaining('X did not return') })
+    expect(error).toMatchObject({ code: 'POST_UNAVAILABLE', message: expect.stringContaining('Could not read this X post') })
   })
 
   it('saves the photos a client found on an open X post without fetching the post', async () => {

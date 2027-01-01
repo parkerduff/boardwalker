@@ -2,7 +2,9 @@
  * Photos in an Instagram or X post.
  *
  * A server gets one cropped image from an Instagram post page and none from an
- * X one. Each site's public embed of the same post lists every photo.
+ * X one. Instagram's public embed lists every photo. X's own embed service
+ * refuses other apps since December 2026, so X posts are read through
+ * FxTwitter's public API: https://docs.fxembed.com/api/introduction/
  */
 
 import { Parser } from 'htmlparser2'
@@ -56,15 +58,15 @@ export async function fetchPostMedia(post: PostLink): Promise<PostMedia> {
   if (post.site === 'x') {
     let json: string
     try {
-      json = await fetchJson(xEmbedUrl(post.id))
+      json = await fetchJson(`https://api.fxtwitter.com/2/status/${post.id}`)
     } catch (error) {
-      // X answers this way for missing posts and when it refuses the server.
-      if (error instanceof FetchError && ['HTTP_ERROR', 'INVALID_CONTENT_TYPE'].includes(error.code)) {
-        throw xUnavailable()
-      }
+      if (!(error instanceof FetchError)) throw error
+      // People see one message for all of these. The log keeps the real reason.
+      console.warn('X post not read:', { id: post.id, code: error.code, reason: error.message })
+      if (['HTTP_ERROR', 'INVALID_CONTENT_TYPE'].includes(error.code)) throw xUnavailable()
       throw error
     }
-    return parseXEmbed(json, post.id)
+    return parseXPost(json, post.id)
   }
   const { html } = await fetchHtml(
     `https://www.instagram.com/p/${post.id}/embed/captioned/`
@@ -88,55 +90,58 @@ function isImageUrl(value: unknown): value is string {
   return typeof value === 'string' && /^https:\/\//i.test(value)
 }
 
-// The embed on other sites reads posts from here. X does not document it. The
-// token is the one that embeds derive from the post ID, not a secret.
-function xEmbedUrl(id: string): string {
-  const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '')
-  return 'https://cdn.syndication.twimg.com/tweet-result?' + new URLSearchParams({ id, lang: 'en', token: token || 'a' })
-}
-
 function xUnavailable() {
   return new FetchError(
-    'X did not return this post. It may be private or deleted, or X may be limiting requests. You can still open the post and save its photos from there.',
+    'Could not read this X post. It may be private or deleted, or the service that reads X posts may be busy. Try again in a few minutes, or save the photos and add them here.',
     'POST_UNAVAILABLE'
   )
 }
 
-interface XPost {
-  __typename?: string
-  id_str?: string
+interface XStatus {
+  type?: string
+  id?: string
   text?: string
-  user?: { screen_name?: string }
-  mediaDetails?: { type?: string; media_url_https?: string }[]
+  reason?: string
+  author?: { screen_name?: string }
+  media?: {
+    photos?: { type?: string; url?: string }[]
+    videos?: { thumbnail_url?: string | null }[]
+  }
 }
 
-export function parseXEmbed(json: string, id: string): PostMedia {
-  let post: XPost | null
+export function parseXPost(json: string, id: string): PostMedia {
+  let status: XStatus | undefined
   try {
-    post = JSON.parse(json)
+    status = JSON.parse(json)?.status
   } catch {
+    // Handled with the other unusable answers below.
+  }
+  if (status?.type !== 'status' || status.id !== id) {
+    console.warn('X post not read:', { id, code: 'UNEXPECTED_ANSWER', reason: status?.reason ?? status?.type ?? 'no post' })
     throw xUnavailable()
   }
-  // Private, deleted and restricted posts come back without their content.
-  if (post?.__typename !== 'Tweet' || post.id_str !== id) throw xUnavailable()
 
-  const items = (Array.isArray(post.mediaDetails) ? post.mediaDetails : []).map((media) => {
-    const src = URL.parse(String(media?.media_url_https))
+  // A quoted post's photos are under status.quote and are not part of this one.
+  const photos = (status.media?.photos ?? []).map(({ url }) => ({ url, video: false }))
+  const videos = (status.media?.videos ?? []).map(({ thumbnail_url }) => ({ url: thumbnail_url, video: true }))
+  const items = (photos.length ? photos : videos).map(({ url, video }) => {
+    const src = URL.parse(String(url))
     if (src?.protocol !== 'https:' || src.hostname !== 'pbs.twimg.com') {
       // Never pass off some of the photos as the whole post.
-      throw new FetchError('X did not list every photo in this post. Try again later.', 'POST_INCOMPLETE')
+      console.warn('X post not read:', { id, code: 'POST_INCOMPLETE', reason: `image host ${src?.hostname}` })
+      throw new FetchError('Not every photo in this X post could be read. Try again later.', 'POST_INCOMPLETE')
     }
     src.searchParams.set('name', 'orig')
-    return { src: src.href, video: media.type !== 'photo' }
+    return { src: src.href, video }
   })
   if (!items.length) throw new FetchError('This X post has no photos.', 'NO_IMAGES_FOUND')
 
-  const name = post.user?.screen_name
+  const name = status.author?.screen_name
   const username = name && /^\w{1,20}$/.test(name) ? name : undefined
   return {
     sourceUrl: `https://x.com/${username ?? 'i'}/status/${id}`,
     title: username && `${username} on X`,
-    text: post.text,
+    text: status.text,
     images: chooseImages(items),
   }
 }
