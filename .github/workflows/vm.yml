@@ -190,7 +190,16 @@ jobs:
           sudo test ! -e /srv/apps/boardwalker/.trial
           sudo test "$(sudo ls /srv/apps/boardwalker/backups/db/updates | wc -l)" -le 5
           docker images localhost:5000/boardwalker
-          sudo $bin/auto-update.sh on; systemctl is-active boardwalker-update.timer; sudo $bin/auto-update.sh off
+          sudo $bin/auto-update.sh on; systemctl is-active boardwalker-update.timer
+          echo '--- started by systemd, as on the VM'
+          sudo systemctl stop boardwalker-update.timer
+          printf "$base\nCOPY 20990101000000_trial /app/prisma/migrations/20990101000000_trial\nLABEL v=f\n" | offer f success
+          before=$(running)
+          sudo systemctl set-environment BW_API=http://127.0.0.1:8099
+          sudo systemctl start boardwalker-update.service
+          sudo journalctl -u boardwalker-update.service --no-pager | tail -3
+          test "$(running)" != "$before"; test "$(status)" = ok; has_board
+          sudo $bin/auto-update.sh off
       - name: Prune old database copies only
         run: |
           set -eu

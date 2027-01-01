@@ -49,6 +49,8 @@ Description=Update Boardwalker after its tests pass
 After=network-online.target
 [Service]
 Type=oneshot
+# Docker reads its registry login from here.
+Environment=HOME=/root
 ExecStart=$BW_HOME/bin/auto-update.sh run
 UNIT
     cat > /etc/systemd/system/boardwalker-update.timer <<UNIT
