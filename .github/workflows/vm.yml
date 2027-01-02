@@ -142,8 +142,14 @@ jobs:
           archive=$(ls db/daily/* | sort | tail -n 1)
           sudo "$GITHUB_WORKSPACE/deploy/restore.sh" "$PWD" "$archive" ~/age.key ~/restored "$ORIGIN" "$PEOPLE"
           sh ~/ask.sh 3100 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)'
-          image=$(sudo find ~/restored/images -name 'thumbnail.*' | head -n 1 | sed 's|.*/images/||')
+          # Accounts survive a restore: your own photos open, and other people's do not.
+          me=$(sh ~/ask.sh 3100 /api/boards -f | jq -er '.data[0].owner_id')
+          photos() { sudo find ~/restored/images -name 'thumbnail.*' | sed 's|.*/images/||'; }
+          image=$(photos | grep "^$me/" | head -n 1)
           sh ~/ask.sh 3100 "/api/library?image=$image" -f -o /dev/null -w '%{content_type}\n' | grep image/
+          other=$(photos | grep -v "^$me/" | head -n 1)
+          test -n "$other"
+          test "$(sh ~/ask.sh 3100 "/api/library?image=$other" -o /dev/null -w '%{http_code}')" = 404
           # A damaged copy is refused.
           python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[len(b) // 2] ^= 1; open("/tmp/damaged.age", "wb").write(b)' "$archive"
           if age -d -i ~/age.key /tmp/damaged.age > /dev/null; then exit 1; fi
