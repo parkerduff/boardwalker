@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db/client'
 import { isPersonal } from '@/lib/personal'
+import { personName } from '@/lib/person-name'
 import { createNextCursor, validateCursor } from '@/lib/pagination'
 import { signAssets } from './signed-urls'
 import type { BoardModel } from './board-service'
@@ -15,6 +16,9 @@ export type DashboardSort = 'updated' | 'created' | 'name' | 'tiles'
 
 type DashboardBoard = Omit<BoardModel, 'deleted_at'> & {
   tile_count: bigint
+  can_add: boolean | null
+  username: string | null
+  email: string
   asset_id: string | null
   signed_urls: unknown
   signed_urls_expire_at: Date | null
@@ -26,14 +30,22 @@ function memberships(userId: string, key = Prisma.sql`NULL`) {
   const owned = Prisma.sql`
     SELECT b.id, b.visibility, false AS invited, ${key} AS sort_key FROM "Board" b
     WHERE owner_id = ${userId}::uuid AND deleted_at IS NULL`
-  if (isPersonal) return owned
+  // Everyone on a private list knows each other, so their public boards belong here.
+  // A hosted account would list every stranger's.
+  const listed = isPersonal ? Prisma.sql`
+    UNION ALL
+    SELECT b.id, b.visibility, true AS invited, ${key} AS sort_key FROM "Board" b
+    WHERE b.visibility = 'public' AND b.owner_id <> ${userId}::uuid AND b.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM "BoardViewer" v
+        WHERE v.board_id = b.id AND v.user_id = ${userId}::uuid AND v.can_add)` : Prisma.empty
   return Prisma.sql`
     ${owned}
     UNION ALL
     SELECT b.id, b.visibility, true AS invited, ${key} AS sort_key
     FROM "BoardViewer" v JOIN "Board" b ON b.id = v.board_id
     WHERE v.user_id = ${userId}::uuid AND b.owner_id <> ${userId}::uuid
-      AND b.deleted_at IS NULL AND b.visibility = 'private'`
+      AND b.deleted_at IS NULL AND (v.can_add OR b.visibility = 'private')
+    ${listed}`
 }
 
 export async function dashboardCounts(userId: string) {
@@ -121,8 +133,11 @@ export async function listDashboardBoards(
     )
     SELECT b.id, b.owner_id, b.name, b.description, b.visibility, b.created_at, b.updated_at,
            page.sort_key, coalesce(${count}, 0) AS tile_count,
-           a.id AS asset_id, a.signed_urls, a.signed_urls_expire_at, a.image_sizes
+           a.id AS asset_id, a.signed_urls, a.signed_urls_expire_at, a.image_sizes,
+           v.can_add, u.username, u.email
     FROM page JOIN "Board" b ON b.id = page.id
+    JOIN "User" u ON u.id = b.owner_id
+    LEFT JOIN "BoardViewer" v ON v.board_id = b.id AND v.user_id = ${userId}::uuid
     LEFT JOIN LATERAL (
       SELECT t.cover_media_id, count(*) OVER () AS total
       ${liveTiles}
@@ -173,6 +188,8 @@ export async function dashboardPage(
       description: board.description,
       visibility: board.visibility,
       invited: board.owner_id !== userId,
+      canAdd: board.owner_id === userId || !!board.can_add,
+      sharedBy: board.owner_id === userId ? null : personName(board),
       _count: { board_tiles: Number(board.tile_count) },
       coverUrl: board.asset_id
         ? urls.get(board.asset_id)?.thumbnail

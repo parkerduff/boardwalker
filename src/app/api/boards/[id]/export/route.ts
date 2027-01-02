@@ -97,8 +97,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return notFound('Board not found')
   }
 
-  const isOwner = board.owner_id === user.id
-
   try {
     // For ZIP, check the tile count before loading full data to avoid
     // allocating a large object graph only to reject the request.
@@ -146,7 +144,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       const tileDtosOrNull = await Promise.all(
         boardTiles.map((bt) =>
           toTileDetailDto(bt.tile, {
-            isOwner,
+            isOwner: bt.tile.owner_id === user.id,
             accessibleBoards: [{ id: board.id, name: board.name }],
           })
         )
@@ -306,8 +304,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             height: f.height,
           }))
         }
-        // Only include notes for owner (omit entirely for non-owners per API contract)
-        if (isOwner) {
+        // Notes belong to whoever added the tile (omit entirely for non-owners per API contract)
+        if (bt.tile.owner_id === user.id) {
           tileMetadata.notes = bt.tile.notes
         }
         tileMetadataEntries.push(tileMetadata)

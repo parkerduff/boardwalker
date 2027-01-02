@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { Suspense } from 'react'
-import { isPersonal } from '@/lib/personal'
+import { isPersonal, sharingEnabled } from '@/lib/personal'
 /**
  * App Layout
  *
@@ -8,7 +8,7 @@ import { isPersonal } from '@/lib/personal'
  * Sidebar, header, and search bar stay rendered across navigation.
  */
 
-import { PersonalLibraryProvider } from '@/components/library-mode'
+import { LibraryModeProvider } from '@/components/library-mode'
 import { Sidebar } from '@/components/sidebar'
 import { isTestAuthBypassEnabled } from '@/lib/env'
 import { hasSessionCookieForPrefetch } from '@/lib/supabase/server'
@@ -22,7 +22,7 @@ export default async function AppLayout({
     hasSessionCookieForPrefetch(await cookies())
 
   return (
-    <PersonalLibraryProvider value={isPersonal}>
+    <LibraryModeProvider personal={isPersonal} sharing={sharingEnabled}>
       <div className="min-h-screen bg-bg">
         <Sidebar prefetchAccount={prefetchAccount} />
         <div className="md:ml-14 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
@@ -32,6 +32,6 @@ export default async function AppLayout({
           </main>
         </div>
       </div>
-    </PersonalLibraryProvider>
+    </LibraryModeProvider>
   )
 }

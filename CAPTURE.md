@@ -5,6 +5,7 @@ Send a link to a post and Boardwalker saves it to a board. An Instagram or X pos
 Use Node 22 or 24 and run `npm ci` in the Boardwalker checkout. Choose one destination.
 
 - **Personal Mac Mini** — Start `npm run personal`. Run the capture commands in another terminal on that Mac. They default to `http://127.0.0.1:3000`.
+- **Private VM** — With Tailscale on, set `BOARDWALKER_URL` to the library's `https://….ts.net` address and `BOARDWALKER_API_KEY` to any text, such as `unused`. Saves belong to the Tailscale account on that device.
 - **Hosted account** — Create a dedicated API key in Settings. Supply `BOARDWALKER_URL` (the HTTPS site origin) and `BOARDWALKER_API_KEY` through your client’s environment. Board lookup requires `boards:read` and saving requires `tiles:write`. A fixed board UUID skips lookup. Keep the key in your client’s secret settings.
 
 ## Try one save
@@ -63,7 +64,7 @@ The client starts the server. For a standalone stdio launch from the checkout, u
 
 Try **“Save this post to Field notes”** with a link, or **“Save this image to Field notes and give me the tile link.”** For an image, the client must provide the attachment as bytes, an accessible file or a URL.
 
-- `list_boards` accepts an optional `query` and lists owned destinations with names, IDs and visibility.
+- `list_boards` accepts an optional `query` and lists boards you can add to with names, IDs and visibility.
 - `save_post` accepts `board` (exact name or ID), the `url` of a post or page, and an optional `caption`. It returns the number of photos saved.
 - `save_image` accepts `board` (exact name or ID) and exactly one of `url`, `base64` (raw encoded bytes) or `file`. File access is available only inside the configured image directory. Omit that environment variable to disable file input. Add a description with `caption`. For uploads you can add `title` and `source_url`. Pass `product_url` with any input to link to a retailer while preserving the original source. The CLI accepts the product URL after the image argument. For example, `npm run --silent capture -- save "Wardrobe" loafers.jpg https://example.com/loafers`.
 - When names collide, use `list_boards` and select the intended ID. The agent should return the saved tile link. A public destination makes the image public.

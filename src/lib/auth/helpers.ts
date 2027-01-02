@@ -1,4 +1,5 @@
-import { isPersonal, libraryOwnerId } from '@/lib/personal'
+import { isPersonal } from '@/lib/personal'
+import { personalUser } from './personal-user'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
@@ -50,13 +51,9 @@ export type ApiKeyAuthContext = {
  */
 const getSessionUserCached = cache(async (): Promise<User> => {
   if (isPersonal) {
-    const owner = await db.user.findUnique({ where: { id: libraryOwnerId } })
-    if (owner) return owner
-    return db.user.upsert({
-      where: { id: libraryOwnerId },
-      create: { id: libraryOwnerId, email: 'library@localhost.invalid' },
-      update: { email: 'library@localhost.invalid' },
-    })
+    const user = await personalUser()
+    if (!user) throw new AuthenticationError('Not authenticated')
+    return user
   }
   // Check for test auth bypass first
   if (isTestAuthBypassEnabled()) {
@@ -250,7 +247,8 @@ export async function requireAuth(
   const { scope, sessionOnly } = options ?? {}
 
   const authHeader = request.headers.get('authorization')
-  const hasApiKeyHeader = authHeader?.startsWith('Bearer ')
+  // A private library has no API keys. Tailscale already says who is asking.
+  const hasApiKeyHeader = !isPersonal && authHeader?.startsWith('Bearer ')
 
   // sessionOnly routes: reject API keys, require session auth (cookies)
   if (sessionOnly) {
@@ -294,7 +292,7 @@ export async function getOptionalAuth(
   const authHeader = request.headers.get('authorization')
 
   // No Authorization header → try session auth (browser clients), fall through to null if not logged in
-  if (!authHeader) {
+  if (!authHeader || isPersonal) {
     const sessionUser = await getOptionalSessionUser()
     return sessionUser ? { user: sessionUser } : null
   }
@@ -367,13 +365,11 @@ async function checkBoardAccess(
     return board
   }
 
-  if (isPersonal) throw new NotFoundError()
-
   if (board.visibility === 'public') {
     return board
   }
 
-  if (board.visibility === 'private' && userId) {
+  if (userId) {
     const viewer = await db.boardViewer.findUnique({
       where: {
         board_id_user_id: {
@@ -382,7 +378,7 @@ async function checkBoardAccess(
         },
       },
     })
-    if (viewer) {
+    if (viewer && (viewer.can_add || board.visibility === 'private')) {
       return board
     }
   }
@@ -458,34 +454,31 @@ async function filterAccessibleBoardsForNonOwner(
   userId?: string
 ): Promise<BoardWithVisibility[]> {
   const accessibleBoards: BoardWithVisibility[] = []
-  const privateBoardIds: string[] = []
+  const unresolved = new Map<string, BoardWithVisibility>()
 
   for (const bt of boardTiles) {
     const board = bt.board
     if (board.deleted_at) continue
 
-    if (board.visibility === 'public') {
+    // The board's owner can open tiles that other people added to it.
+    if (board.visibility === 'public' || (userId && board.owner_id === userId)) {
       accessibleBoards.push(board)
-    } else if (board.visibility === 'private' && userId) {
-      privateBoardIds.push(board.id)
+    } else {
+      unresolved.set(board.id, board)
     }
   }
 
-  if (privateBoardIds.length > 0 && userId) {
+  if (unresolved.size > 0 && userId) {
     const viewerRecords = await db.boardViewer.findMany({
       where: {
         user_id: userId,
-        board_id: { in: privateBoardIds },
+        board_id: { in: [...unresolved.keys()] },
       },
-      select: { board_id: true },
+      select: { board_id: true, can_add: true },
     })
-    const viewableBoardIds = new Set(viewerRecords.map(v => v.board_id))
-
-    for (const bt of boardTiles) {
-      const board = bt.board
-      if (!board.deleted_at && viewableBoardIds.has(board.id)) {
-        accessibleBoards.push(board)
-      }
+    for (const { board_id, can_add } of viewerRecords) {
+      const board = unresolved.get(board_id)
+      if (board && (can_add || board.visibility === 'private')) accessibleBoards.push(board)
     }
   }
 
@@ -519,8 +512,6 @@ export async function requireTileAccess(
       .filter((b: BoardWithVisibility) => !b.deleted_at)
     return { tile, accessibleBoards }
   }
-
-  if (isPersonal) throw new NotFoundError()
 
   // Check tile-level visibility first (only 'public' grants anonymous access)
   if (tile.visibility === 'public') {

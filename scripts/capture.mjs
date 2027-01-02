@@ -38,7 +38,7 @@ async function request(path, body) {
 }
 
 async function listBoards(query = '') {
-  const params = new URLSearchParams({ filter: 'owned', pageSize: '100' })
+  const params = new URLSearchParams({ filter: 'writable', pageSize: '100' })
   const boards = []
   do {
     const page = await request('/api/boards?' + params)
@@ -130,12 +130,12 @@ async function startServer() {
   const caption = z.string().optional().describe('Description to keep with the tile, in the user\'s words')
   const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
   server.registerTool('save_post', {
-    description: 'Save a post or web page to an existing owned board by its link. An Instagram or X post becomes one tile holding all of its photos. Other pages save their main image. Returns links to the saved tile and board, the photo count and any warnings to pass on. Check the board before retrying a failed save.',
+    description: 'Save a post or web page to an existing board you can add to by its link. An Instagram or X post becomes one tile holding all of its photos. Other pages save their main image. Returns links to the saved tile and board, the photo count and any warnings to pass on. Check the board before retrying a failed save.',
     inputSchema: { board, url: webUrl.describe('Link to the post or page'), caption, product_url },
     annotations,
   }, tool(save))
   server.registerTool('save_image', {
-    description: 'Save one image to an existing owned board. Supply exactly one image input. Use the exact board name or ID. Returns links to the saved tile and board. Check before retrying a failed write.',
+    description: 'Save one image to an existing board you can add to. Supply exactly one image input. Use the exact board name or ID. Returns links to the saved tile and board. Check before retrying a failed write.',
     inputSchema: {
       board,
       url: webUrl.optional().describe('Public image URL for Boardwalker to import. Use save_post for a post or page link'),

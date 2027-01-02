@@ -1,5 +1,7 @@
 // Browser components receive the server's deployment choice from the app layout.
 export const isPersonal = process.env.BOARDWALKER_MODE === 'personal'
+// Alone on one computer there is nobody to share with. Behind Tailscale there is.
+export const sharingEnabled = !isPersonal || process.env.BOARDWALKER_CONTAINER === 'true'
 export const libraryOwnerId = '90b4db30-c809-4a80-b704-716b67955ebd'
 
 if (isPersonal) {

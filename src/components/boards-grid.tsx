@@ -1,7 +1,7 @@
 'use client'
 
 import type { dashboardCounts, dashboardPage, DashboardFilter, DashboardSort } from '@/lib/services/dashboard-boards'
-import { usePersonalLibrary } from './library-mode'
+import { usePersonalLibrary, useSharing } from './library-mode'
 
 import { useState, useRef, useTransition, useCallback, useEffect, type MouseEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -25,6 +25,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
   const filter = imageFilter(params.get('filter'))
   const sort = imageSort(params.get('sort'))
   const personal = usePersonalLibrary()
+  const sharing = useSharing()
   const picker = useTilePicker()
   const toolbar = useRef<HTMLDivElement>(null)
   const pagerTap = useRef<{ x: number; y: number; time: number } | null>(null)
@@ -46,7 +47,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
   const history = view?.history ?? []
   const expanding = loading && view?.page === initial && initial.next
   const placeholders = expanding ? Math.min(counts.all, 24) - boards.length : 0
-  const wizardBoards = boards.filter(b => !b.invited).map(b => ({ id: b.id, name: b.name }))
+  const wizardBoards = boards.filter(b => b.canAdd).map(b => ({ id: b.id, name: b.name }))
 
   const browse = useCallback(async (order: DashboardSort, visibility: DashboardFilter, pages: (string | undefined)[] = [undefined]) => {
     active.current?.abort()
@@ -170,7 +171,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
         </button>
         {counts.all > 0 && (
           <div className={`flex flex-wrap gap-2 order-last w-full ${expanded ? '' : 'hidden'}`}>
-            {!personal && (
+            {sharing && (
               <select disabled={loading} aria-label="Filter boards" value={request?.filter ?? visibilityFilter}
                 className="action action-secondary max-w-full"
                 onChange={event => browse(sortBy, event.target.value as DashboardFilter)}>
@@ -243,12 +244,12 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
                   {board._count.board_tiles} {board._count.board_tiles === 1 ? 'tile' : 'tiles'}
                 </span>
                 <p className={expanded ? 'text-[13px] text-stone-600 truncate' : 'sr-only'}>
-                  {!personal && (board.invited ? 'Shared with me' : board.visibility === 'link_shared' ? 'Link only' : board.visibility === 'public' ? 'Public' : 'Private')}
-                  <span className="hidden md:inline">{board.description && (personal ? board.description : ' · ' + board.description)}</span>
+                  {sharing && (board.invited ? (personal && board.sharedBy ? 'From ' + board.sharedBy : 'Shared with me') : board.visibility === 'link_shared' ? 'Link only' : board.visibility === 'public' ? 'Public' : 'Private')}
+                  <span className="hidden md:inline">{board.description && (!sharing ? board.description : ' · ' + board.description)}</span>
                 </p>
               </div>
             </Link>
-            {expanded && !board.invited && !board.coverUrl && (
+            {expanded && board.canAdd && !board.coverUrl && (
               <div className="absolute top-0 w-full aspect-square grid place-items-center pointer-events-none">
                 <button
                   className="pointer-events-auto min-h-11 text-sm font-medium rounded-full bg-white px-4 py-2 hover:text-teal-700"
@@ -265,7 +266,7 @@ export function BoardsGrid({ initial, counts }: BoardsGridProps) {
           <div key={index} aria-hidden="true">
             <div className="aspect-square rounded-xl bg-gray-100" />
             <div className="mt-2 h-5 w-2/3 rounded bg-gray-100" />
-            <div className="text-[13px] invisible">Tiles<br />{!personal && 'Visibility'}</div>
+            <div className="text-[13px] invisible">Tiles<br />{sharing && 'Visibility'}</div>
           </div>
         ))}
       </div>

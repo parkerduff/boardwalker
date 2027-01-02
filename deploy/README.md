@@ -2,7 +2,7 @@
 
 This runs the personal library in a Linux VM with Docker. You and the people you choose reach it over Tailscale. It has no login of its own and does not use Supabase.
 
-- **Who gets in:** The app answers only at its Tailscale address, and only for the Tailscale accounts on its list. **Everyone on the list shares one library** and can view, change and delete everything in it. The app does not record who did what. Other programs and administrators on the VM are trusted.
+- **Who gets in:** The app answers only at its Tailscale address, and only for the Tailscale accounts on its list. Each person has their own boards, found by their Tailscale login. Boards are private until their owner shares them. Other programs and administrators on the VM are trusted, and can see everything.
 - **What runs:** `deploy/vm/compose.yaml` runs the app and its own Postgres. The app's port is open only to the VM itself.
 - **Where it lives:** Everything is in `/srv/apps/boardwalker` on the VM, except the database, which is the Docker volume `boardwalker_database`.
 
@@ -74,6 +74,20 @@ sudo /srv/apps/boardwalker/bin/people.sh 'YOU@example.com,NEW@example.com'
 
 This replaces the whole list. Change the Tailscale access rule to match.
 
+- **A library from before people had their own accounts goes to the first person on the list**, the first time the updated app starts. Changing the order later does not move it.
+- Someone taken off the list cannot open anything. What they shared stays shared, and their boards return if you add them again.
+- An account belongs to one Tailscale login. Someone who changes their login starts with an empty library.
+
+### Sharing a board
+
+| | Who can open it |
+|---|---|
+| **Private** | You and the people you invite |
+| **Public** | Everyone on the list |
+| **Link only** | Anyone on the list who has the link |
+
+Nothing here is open to people outside the list. In a board's **Share** menu, the owner can also let chosen people add tiles. They can edit and take back only their own tiles. The owner can remove any tile from the board, but cannot edit other people's. Private notes stay private to whoever wrote them.
+
 ### 4. Back on the Mac
 
 ```sh
@@ -108,7 +122,7 @@ sudo /srv/apps/boardwalker/bin/deploy.sh 'ghcr.io/parkerduff/boardwalker@sha256:
 sudo /srv/apps/boardwalker/bin/deploy.sh --rollback
 ```
 
-An update first runs the new version on a temporary copy of the library. If that works, it makes a backup, stops the app, applies database changes and starts the new version. A rollback changes only the app, so use it only when the database changes in between just added things. Otherwise restore the backup made before the update. Only the current and previous images are kept. The VM keeps the last 5 backups made before an update, apart from the daily ones. Never run `docker compose down -v`, which deletes the library.
+An update first runs the new version on a temporary copy of the library. If that works, it makes a backup, stops the app, applies database changes and starts the new version. A rollback changes only the app, so use it only when the database changes in between just added things. Otherwise restore the backup made before the update. **Versions from before accounts show one shared library to everyone on the list**, so before rolling back that far, set the list to yourself. Only the current and previous images are kept. The VM keeps the last 5 backups made before an update, apart from the daily ones. Never run `docker compose down -v`, which deletes the library.
 
 ### Automatic updates
 

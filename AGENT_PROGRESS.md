@@ -54,6 +54,7 @@ If `IMPLEMENTATION.md` and `PRODUCT_API_DB_DESIGN.md` ever diverge on behavior o
   - `npm run internal -- update` installs or updates the Mac library, and stale locks clear themselves (#41). See `INTERNAL.md`.
   - **Not yet tried on real devices**: the iPhone Shortcut, the X page script on a real post, and the macOS LaunchAgent steps
 - **Private VM hosting**: `deploy/` runs the personal library in Docker behind Tailscale, with encrypted backups copied to iCloud by a separate Mac. See `deploy/README.md`. `.github/workflows/vm.yml` rehearses it and publishes the image.
+- **People on the private VM**: each Tailscale login has its own account (`src/lib/auth/personal-user.ts`). Private, public and link-only boards work there. `BoardViewer.can_add` lets an owner choose who adds tiles. Access rules are in `src/lib/auth/board-access.ts`, and `deploy/check-sharing.mjs` checks them as several people. The macOS-only Personal app still has one user and no sharing.
 - **CI**: `.github/workflows/internal.yml` rehearses a Personal release on PRs and pushes to `implementation`
 - **Rate limiting**: In-memory limits cover the three search routes. They do not coordinate across instances. A Redis-backed limiter is still deferred.
 - **Closed without merging, do not revive without new evidence**:

@@ -39,6 +39,8 @@ interface Tile {
   sourceUrl: string | null
   productUrl?: string | null
   notes?: string | null
+  mine: boolean
+  addedBy: string | null
   thumbnailUrl: string | null
   displayUrl?: string | null
   image_width: number
@@ -272,6 +274,7 @@ export function TileLightbox({
     }
   }
   const tile = withEdits(current)
+  const canEdit = tile.mine
   const [showDetails, setShowDetails] = useState(false)
   const [pendingEntry, setPendingEntry] = useState(!!entry)
   const [prepareSwipe, setPrepareSwipe] = useState(!entry)
@@ -541,15 +544,19 @@ export function TileLightbox({
             <div className="viewer-heading flex items-center gap-2">
               <div className="viewer-label min-w-0 flex-1">
                 <h2 className="text-center truncate text-base font-semibold">{tile.title}</h2>
+                {tile.addedBy && <p className="text-center truncate text-xs text-stone-300">Added by {tile.addedBy}</p>}
               </div>
               <div data-tile-menu>
-                {isOwner ? (
+                {canEdit ? (
                   <TileMenu photoSize={activeMedia} fullPageUrl={fullPageUrl} onRemove={onRemove} imageUrl={imageUrl} onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
                 ) : (
-                  <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath} />
+                  <TileViewerMenu onDetails={() => setShowDetails(true)} key={tile.id} tileId={tile.id} imageUrl={imageUrl} boardPath={effectiveBasePath}
+                    boardId={isOwner ? boardId : undefined} onRemove={onRemove} />
                 )}
               </div>
             </div>
+            {/* On touch screens the heading is hidden, and an album uses this space for its photos. */}
+            {tile.addedBy && !showCarouselUI && <p className="viewer-added truncate text-sm text-stone-300">Added by {tile.addedBy}</p>}
             <span className="sr-only">Swipe sideways for photos, up for the next tile, down for the previous tile.</span>
             <span className="sr-only" role="status">
               {tile.title} Tile {currentIndex + 1} of {tiles.length}. Photo {mediaIndex + 1} of {totalMedia}.
@@ -593,18 +600,18 @@ export function TileLightbox({
           <div
             id="tile-details"
             key={tile.id}
-            aria-label={isOwner ? 'Edit details' : 'Photo details'}
+            aria-label={canEdit ? 'Edit details' : 'Photo details'}
             role="region"
             className={`${showDetails ? 'flex' : 'hidden'} viewer-details flex-col overflow-y-auto overscroll-contain`}
           >
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold">{isOwner ? 'Edit details' : 'Photo details'}</h2>
+              <h2 className="font-semibold">{canEdit ? 'Edit details' : 'Photo details'}</h2>
               <button ref={backToPhoto} className="min-h-11 self-start text-sm font-medium" onClick={() => {
               setShowDetails(false)
               done.current?.focus()
               }}>Back to photo</button>
             </div>
-            {isOwner && (
+            {canEdit && (
               <ProductEditor tileId={tile.id} url={tile.productUrl}
                 onSave={value => setProducts(previous => ({ ...previous, [tile.id]: value }))} />
             )}
@@ -616,7 +623,7 @@ export function TileLightbox({
             {/* Header with menu */}
             <div className="flex items-start gap-2 mb-4">
               <div className="flex-1 min-w-0">
-                {isOwner ? (
+                {canEdit ? (
                   <InlineEditable
                     tileId={tile.id}
                     field="title"
@@ -633,8 +640,10 @@ export function TileLightbox({
               </div>
             </div>
 
+            {tile.addedBy && <p className="mb-4 text-sm text-stone-600">Added by {tile.addedBy}</p>}
+
             {/* Caption */}
-            {isOwner ? (
+            {canEdit ? (
               <div className="mb-4">
                 <InlineEditable
                   tileId={tile.id}
@@ -653,7 +662,7 @@ export function TileLightbox({
             ) : null}
 
             {/* Notes (owner only) */}
-            {isOwner && (
+            {canEdit && (
               <div className="mb-4 pt-4 border-t border-[--color-border]">
                 <p className="text-xs font-medium text-[--color-text-muted] mb-1">Private notes</p>
                 <InlineEditable
@@ -671,7 +680,7 @@ export function TileLightbox({
             {isOwner && boardId && <BoardCoverButton boardId={boardId} tileId={tile.id} />}
 
             {/* View full page link - only show for owners (shared board visitors can't access tile pages) */}
-            {isOwner && (
+            {canEdit && (
               <a
                 href={fullPageUrl}
                 className="mt-4 text-sm text-[--color-accent] hover:text-[--color-accent-hover] transition-colors"

@@ -1,6 +1,6 @@
 'use client'
 
-import { usePersonalLibrary } from './library-mode'
+import { useSharing } from './library-mode'
 
 /**
  * Tile Menu Component
@@ -33,7 +33,7 @@ interface TileMenuProps {
 }
 
 export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRemove, onDetails, imageUrl, photoSize }: TileMenuProps) {
-  const personal = usePersonalLibrary()
+  const sharing = useSharing()
   const router = useRouter()
   const { toast } = useToast()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -43,7 +43,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
   const [showDetails, setShowDetails] = useState(false)
   const [removing, setRemoving] = useState<(Board & { isLastBoard: boolean }) | null>(null)
   const [showSharePanel, setShowSharePanel] = useState(false)
-  const [tileBoards, setTileBoards] = useState<Array<Board & { owned: boolean }>>([])
+  const [tileBoards, setTileBoards] = useState<Array<Board & { removable: boolean }>>([])
   const [tileVisibility, setTileVisibility] = useState<'private' | 'public' | null>(null)
   const [tileDetails, setTileDetails] = useState<{
     title: string | null
@@ -237,7 +237,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
     }
   }
 
-  // The board page already verified ownership. Metadata should never shift the main menu.
+  // This menu is only for tiles the person added, which they can always take back. Metadata should never shift the main menu.
   const currentBoard = currentBoardId && boardName ? { id: currentBoardId, name: boardName } : null
   function confirmRemoval(board: Board) {
     // Late metadata must not move Delete under a pending Remove tap.
@@ -374,7 +374,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                   Edit details
                 </button>
               )}
-              {!personal && (
+              {sharing && (
                 <button
                   onClick={(e) => {
                     e.preventDefault()
@@ -549,7 +549,7 @@ export function TileMenu({ tileId, boardName, currentBoardId, fullPageUrl, onRem
                             className="min-w-0 flex-1 py-3 break-words hover:underline">
                             {board.name}
                           </a>
-                          {board.owned && (
+                          {board.removable && (
                             <button type="button" aria-label={`Remove from board: ${board.name}`}
                               disabled={isLoading} onClick={() => confirmRemoval(board)}
                               className="min-h-11 px-2 text-red-600 rounded-lg hover:bg-red-50">

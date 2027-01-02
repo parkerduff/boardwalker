@@ -1,6 +1,6 @@
 'use client'
 
-import { usePersonalLibrary } from './library-mode'
+import { usePersonalLibrary, useSharing } from './library-mode'
 
 type Visibility = 'private' | 'public' | 'link_shared'
 
@@ -17,6 +17,7 @@ export function BoardFields({
   name, setName, description, setDescription, visibility, setVisibility,
 }: BoardFieldsProps) {
   const personal = usePersonalLibrary()
+  const sharing = useSharing()
   return (
     <>
       <div className="rounded-2xl bg-stone-100 divide-y divide-stone-200">
@@ -46,7 +47,8 @@ export function BoardFields({
           />
         </label>
       </div>
-      {!personal && (
+      {sharing && (
+        <>
         <label className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-100 pl-4 pr-3 text-sm font-medium text-stone-700">
           Visibility
           <select
@@ -60,6 +62,12 @@ export function BoardFields({
             <option value="link_shared">Link only</option>
           </select>
         </label>
+        {personal && (
+          <p className="mt-2 px-4 text-xs text-stone-600">
+            Private is only you and people you invite. Public is everyone who can open this Boardwalker. Link only is anyone among them with the link.
+          </p>
+        )}
+        </>
       )}
     </>
   )

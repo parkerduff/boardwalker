@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { BoardListItemDto } from '@/lib/dto/types'
-import { useOwnedBoards } from './use-owned-boards'
+import { useWritableBoards } from './use-writable-boards'
 import { useToast } from './toast'
 
 interface BoardPickerProps {
@@ -19,7 +19,7 @@ export function BoardPicker({ tileId, memberIds = [], loadingMemberships, copy, 
   const dialog = useRef<HTMLDialogElement>(null)
   const router = useRouter()
   const { toast } = useToast()
-  const { boards, query, search, loading, failed, next, more } = useOwnedBoards()
+  const { boards, query, search, loading, failed, next, more } = useWritableBoards()
   const [saving, setSaving] = useState('')
   const [error, setError] = useState('')
   const title = copy ? 'Save a copy to your board' : 'Add to board'

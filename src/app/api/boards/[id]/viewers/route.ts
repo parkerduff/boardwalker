@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
+import { personalPeople } from '@/lib/auth/personal-user'
 import {
   listBoardViewers,
   inviteViewer,
@@ -37,9 +38,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       email: v.viewer.email,
       username: v.viewer.username,
       invited_at: v.invited_at.toISOString(),
+      can_add: v.can_add,
     }))
 
-    return NextResponse.json({ data: dtos })
+    // On a private list, offer everyone who could be invited.
+    const people = personalPeople()?.filter((login) => login !== user.email)
+    return NextResponse.json({ data: dtos, people })
   } catch (error) {
     if (error instanceof SharingServiceError) {
       if (error.statusCode === 404) {
@@ -74,14 +78,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return badRequest('Request body must be an object')
   }
 
-  const { identifier } = body as { identifier?: unknown }
+  const { identifier, can_add = false } = body as { identifier?: unknown; can_add?: unknown }
+
+  if (typeof can_add !== 'boolean') return badRequest('can_add must be true or false')
 
   if (typeof identifier !== 'string' || !identifier.trim()) {
     return badRequest('identifier is required and must be a non-empty string')
   }
 
   try {
-    const viewer = await inviteViewer(boardId, user.id, identifier.trim())
+    const viewer = await inviteViewer(boardId, user.id, identifier.trim(), can_add)
 
     return NextResponse.json({
       data: {
@@ -89,6 +95,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         email: viewer.viewer.email,
         username: viewer.viewer.username,
         invited_at: viewer.invited_at.toISOString(),
+        can_add: viewer.can_add,
       },
     }, { status: 201 })
   } catch (error) {

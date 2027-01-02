@@ -88,6 +88,26 @@ jobs:
           docker port boardwalker-app-1 | tee /tmp/ports
           test "$(cat /tmp/ports)" = '3000/tcp -> 127.0.0.1:3000'
           test -z "$(docker port boardwalker-postgres-1)"
+      - name: Give the old shared library to the first person, then check who sees what
+        run: |
+          set -eu
+          sql() { docker exec boardwalker-postgres-1 psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d boardwalker -c "$1"; }
+          ask() { curl -fsS -H 'Host: home.example.ts.net' -H "Tailscale-User-Login: $1" "http://127.0.0.1:3000$2"; }
+          # As an update from a version without accounts finds it.
+          sql "UPDATE \"User\" SET email = 'library@localhost.invalid' WHERE email = 'me@example.com'"
+          sql "INSERT INTO \"Board\" (id, owner_id, name, updated_at) SELECT gen_random_uuid(), id, 'Before accounts', now() FROM \"User\" WHERE email = 'library@localhost.invalid'"
+          sudo /srv/apps/boardwalker/bin/people.sh me@example.com,partner@example.com,kid@example.com
+          ask partner@example.com /api/boards | jq -e '.data == []'
+          ask me@example.com /api/boards | jq -e '.data[0].name == "Before accounts"'
+          for color in teal orange; do
+            docker run --rm --network none "$APP" node -e 'require("sharp")({create:{width:640,height:480,channels:3,background:process.argv[1]}}).png().toBuffer().then((b)=>process.stdout.write(b))' $color > /tmp/$color.png
+          done
+          node deploy/check-sharing.mjs 3000 "$ORIGIN" me@example.com partner@example.com kid@example.com /tmp/teal.png /tmp/orange.png
+          # Changing the order of the list does not move the library.
+          sudo /srv/apps/boardwalker/bin/people.sh partner@example.com,me@example.com
+          ask partner@example.com /api/boards | jq -e '.data == []'
+          ask me@example.com /api/boards | jq -e '[.data[].name] | index("Before accounts") != null'
+          sudo /srv/apps/boardwalker/bin/people.sh me@example.com
       - name: Save a photo, back up and copy it as the Mac would
         run: |
           set -eu
