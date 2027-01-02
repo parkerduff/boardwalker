@@ -52,7 +52,10 @@ get() {
 }
 get /dashboard
 get '/api/boards?pageSize=1'
-photo_path=$(query "SELECT image_sizes->>'thumbnail' FROM \"MediaAsset\" WHERE NOT purge_pending LIMIT 1")
+# Other people's photos are private, so ask for one of this person's own.
+quote="'"
+photo_path=$(query "SELECT image_sizes->>'thumbnail' FROM \"MediaAsset\" WHERE NOT purge_pending
+  AND owner_id = (SELECT id FROM \"User\" WHERE email = lower('${person//$quote/$quote$quote}')) LIMIT 1")
 if [ -n "$photo_path" ]; then get "/api/library?image=$photo_path"; fi
 [ "$(query "$totals")" = "$before" ] || die 'The new version changed the number of boards, tiles or photos.'
 [ "$(query 'SELECT count(*) FROM _prisma_migrations')" = "$migrations" ] || exit 3

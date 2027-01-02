@@ -1,7 +1,7 @@
 import { detectProductLink } from '@/lib/ingest/product-link'
 import { cachedUrls, signAssets, type SignableAsset, type SignedUrls } from './signed-urls'
 export type { SignedUrls } from './signed-urls'
-import { isPersonal } from '@/lib/personal'
+import { boardsOpenTo, boardsWritableBy } from '@/lib/auth/board-access'
 /**
  * Tile Service
  *
@@ -23,15 +23,8 @@ const STORAGE_BUCKET = 'tiles'
 const MIN_IMAGE_DIMENSION = 100 // Minimum 100x100 for qualifying images
 export const MAX_MULTI_IMAGES = 20 // Cap images fetched per multi-tile ingest
 
-async function verifyBoardOwnership(boardId: string, userId: string): Promise<void> {
-  const board = await db.board.findUnique({
-    where: { id: boardId },
-    select: { owner_id: true, deleted_at: true },
-  })
-  if (!board || board.deleted_at) {
-    throw new TileServiceError('Board not found', 'BOARD_NOT_FOUND', 404)
-  }
-  if (board.owner_id !== userId) {
+async function verifyBoardWritable(boardId: string, userId: string): Promise<void> {
+  if (!await db.board.count({ where: { id: boardId, ...boardsWritableBy(userId) } })) {
     throw new TileServiceError('Board not found', 'BOARD_NOT_FOUND', 404)
   }
 }
@@ -169,13 +162,14 @@ async function fuzzyMatchBoard(userId: string, hint: string): Promise<{ id: stri
   const normalizedHint = hint.toLowerCase().trim()
   if (!normalizedHint) return null
 
-  const boards = await db.board.findMany({
-    where: {
-      owner_id: userId,
-      deleted_at: null,
-    },
-    select: { id: true, name: true },
+  const writable = await db.board.findMany({
+    where: boardsWritableBy(userId),
+    select: { id: true, name: true, owner_id: true },
   })
+  // Prefer the person's own board when someone else's has a similar name.
+  const boards = writable
+    .sort((a, b) => Number(b.owner_id === userId) - Number(a.owner_id === userId))
+    .map(({ id, name }) => ({ id, name }))
 
   // Exact match first
   const exactMatch = boards.find((b) => b.name.toLowerCase() === normalizedHint)
@@ -194,10 +188,7 @@ async function fuzzyMatchBoard(userId: string, hint: string): Promise<{ id: stri
 
 async function getUserBoards(userId: string): Promise<BoardSuggestion[]> {
   const boards = await db.board.findMany({
-    where: {
-      owner_id: userId,
-      deleted_at: null,
-    },
+    where: boardsWritableBy(userId),
     select: { id: true, name: true },
     orderBy: { updated_at: 'desc' },
     take: 10,
@@ -1061,9 +1052,9 @@ export async function createTileFromUrl(options: CreateTileFromUrlOptions): Prom
   let matchedBoard: { id: string; name: string } | undefined
   let suggestions: { boards: BoardSuggestion[] } | undefined
 
-  // Verify board ownership if explicit boardId provided
+  // Verify access if explicit boardId provided
   if (boardId) {
-    await verifyBoardOwnership(boardId, userId)
+    await verifyBoardWritable(boardId, userId)
   }
 
   // Resolve target board
@@ -1309,8 +1300,8 @@ export async function checkForDuplicate(buffer: Buffer, userId: string): Promise
 }
 
 export async function reuseExistingTile(tileId: string, boardId: string, userId: string): Promise<TileModel> {
-  // Verify user owns the target board
-  await verifyBoardOwnership(boardId, userId)
+  // Verify the user can add to the target board
+  await verifyBoardWritable(boardId, userId)
 
   const tile = await db.tile.findUnique({ where: { id: tileId } })
   if (!tile || tile.deleted_at) {
@@ -1373,7 +1364,7 @@ export async function copyAccessibleTile(
   userId: string,
   shareToken?: string
 ): Promise<TileModel> {
-  await verifyBoardOwnership(targetBoardId, userId)
+  await verifyBoardWritable(targetBoardId, userId)
 
   const sourceTile = await db.tile.findUnique({
     where: { id: sourceTileId },
@@ -1400,23 +1391,9 @@ export async function copyAccessibleTile(
     return reuseExistingTile(sourceTileId, targetBoardId, userId)
   }
 
-  if (isPersonal) throw new TileServiceError('Tile not found', 'TILE_NOT_FOUND', 404)
-
-  // Check public access first
-  let hasAccess = sourceTile.visibility === 'public' || sourceTile.board_tiles.some(
-    (bt) => bt.board.visibility === 'public' && !bt.board.deleted_at
-  )
-
-  if (!hasAccess) {
-    const privateBoards = sourceTile.board_tiles
-      .filter(({ board }) => board.visibility === 'private' && !board.deleted_at)
-      .map(({ board }) => board.id)
-    if (privateBoards.length) {
-      hasAccess = !!await db.boardViewer.findFirst({
-        where: { user_id: userId, board_id: { in: privateBoards } },
-      })
-    }
-  }
+  let hasAccess = sourceTile.visibility === 'public' || !!await db.boardTile.findFirst({
+    where: { tile_id: sourceTileId, board: boardsOpenTo(userId) },
+  })
 
   // If not publicly accessible, check share token for link_shared boards
   if (!hasAccess && shareToken) {
@@ -1622,8 +1599,8 @@ export async function createTileFromUpload(options: CreateTileFromUploadOptions 
   // Get the target board - use provided boardId or get/create Unsorted board
   let targetBoardId = boardId
   if (targetBoardId) {
-    // Verify user owns the target board
-    await verifyBoardOwnership(targetBoardId, userId)
+    // Verify the user can add to the target board
+    await verifyBoardWritable(targetBoardId, userId)
   } else {
     const { getOrCreateUnsortedBoard } = await import('./board-service')
     const unsortedBoard = await getOrCreateUnsortedBoard(userId)

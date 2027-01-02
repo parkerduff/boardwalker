@@ -1,5 +1,5 @@
 import { imageFilter, imagePage, imageSort, libraryUrl } from '@/lib/library-filter'
-import { isPersonal } from '@/lib/personal'
+import { sharingEnabled } from '@/lib/personal'
 /**
  * Tile View Page
  *
@@ -13,6 +13,7 @@ import { notFound } from 'next/navigation'
 import Link from '@/components/pending-link'
 import type { Metadata } from 'next'
 import { db } from '@/lib/db/client'
+import { personName } from '@/lib/person-name'
 import { getOptionalSessionUser, NotFoundError, requireTileAccess } from '@/lib/auth'
 import { getTileMediaItems } from '@/lib/dto/tile-serializers'
 import { ProductEditor, ProductLink } from '@/components/product-link'
@@ -34,9 +35,9 @@ const getTileForPage = cache(async (id: string) => {
   const isOwner = user?.id === tile.owner_id
   const owner = isOwner
     ? user
-    : await db.user.findUnique({ where: { id: tile.owner_id }, select: { username: true } })
+    : await db.user.findUnique({ where: { id: tile.owner_id }, select: { username: true, email: true } })
 
-  return { user, tile, isOwner, visibleBoards: accessibleBoards, username: owner?.username }
+  return { user, tile, isOwner, visibleBoards: accessibleBoards, username: personName(owner) }
 })
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -46,7 +47,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const { tile, username } = result
   const title = tile.title || 'Untitled Tile'
-  const description = tile.caption || `By @${username || 'unknown'}`
+  const description = tile.caption || `By ${username ?? '@unknown'}`
 
   return {
     title: `${title} | Boardwalker`,
@@ -120,7 +121,7 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
           />
 
           {/* Share toggle (owner only) */}
-          {isOwner && !isPersonal && (
+          {isOwner && sharingEnabled && (
             <TileShareToggle
               tileId={tile.id}
               initialVisibility={tile.visibility === 'public' ? 'public' : 'private'}
@@ -161,7 +162,7 @@ export default async function TileViewPage({ params, searchParams }: PageProps) 
           <dl className="border-t pt-4 grid grid-cols-[auto_1fr] gap-2 text-sm text-stone-600">
             <dt>Added</dt>
             <dd className="text-right">{tile.created_at.toLocaleDateString(undefined, { dateStyle: 'medium' })}</dd>
-            {username && <><dt>Owner</dt><dd className="text-right break-all">@{username}</dd></>}
+            {username && sharingEnabled && <><dt>Added by</dt><dd className="text-right break-all">{isOwner ? 'You' : username}</dd></>}
           </dl>
 
           {/* Delete button (owner only) */}

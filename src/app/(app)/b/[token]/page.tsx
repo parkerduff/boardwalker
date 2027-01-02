@@ -8,6 +8,7 @@ import { GallerySkeleton as GalleryPlaceholder } from '@/components/gallery-skel
 
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
+import { personName } from '@/lib/person-name'
 import { BoardHeader, BoardPagination } from '@/components/board-header'
 import type { Metadata } from 'next'
 import { getBoardByShareToken } from '@/lib/services/sharing-service'
@@ -58,7 +59,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   return {
     title: `${board.name} | Boardwalker`,
-    description: board.description || `A shared board by @${board.owner.username || 'unknown'}`,
+    description: board.description || `A shared board by ${personName(board.owner) ?? '@unknown'}`,
     openGraph: {
       title: board.name,
       description: board.description || 'A shared board on Boardwalker',
@@ -104,7 +105,7 @@ export default async function SharedBoardPage({ params, searchParams }: PageProp
 
   return (
     <>
-      <BoardHeader board={board} visibility="link_shared" owner={board.owner.username || 'unknown'} />
+      <BoardHeader board={board} visibility="link_shared" owner={personName(board.owner) ?? '@unknown'} />
 
       {/* Tiles stream in via Suspense */}
       <Suspense fallback={<GallerySkeleton />}>

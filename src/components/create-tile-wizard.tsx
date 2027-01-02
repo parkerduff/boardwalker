@@ -11,7 +11,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react
 import { useRouter } from 'next/navigation'
 import { acceptedImageTypes } from './use-tile-picker'
 import { Sheet } from './ui/sheet'
-import { useOwnedBoards } from './use-owned-boards'
+import { useWritableBoards } from './use-writable-boards'
 import { useToast } from './toast'
 import { uploadTile, type UploadStatus } from './upload-tile'
 import { readLink, saveLink } from './save-link'
@@ -54,7 +54,7 @@ export function CreateTileWizard({ boards, preselectedBoardId, initialFile, onCl
   const [description, setDescription] = useState('')
   const [productUrl, setProductUrl] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
-  const choices = useOwnedBoards()
+  const choices = useWritableBoards()
   const [selected, setSelected] = useState<Board | undefined>(() =>
     preselectedBoardId ? boards.find(board => board.id === preselectedBoardId)
       ?? { id: preselectedBoardId, name: 'Current board' } : undefined)

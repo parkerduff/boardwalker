@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { SubmitButton } from '@/components/submit-button'
-import { isPersonal } from '@/lib/personal'
+import { isPersonal, sharingEnabled } from '@/lib/personal'
 /**
  * Settings Page
  *
@@ -49,7 +49,11 @@ export default async function SettingsPage() {
         {isPersonal ? (
           <section className="mb-6">
             <h2 className="text-xl font-semibold">Personal library</h2>
+            {sharingEnabled ? (
+              <p className="mt-2 text-sm text-stone-600">Signed in through Tailscale as <strong className="break-all">{user.email}</strong>. Your boards are private until you share them.</p>
+            ) : (
             <p className="mt-2 text-sm text-stone-600">Images live in ~/.boardwalker/images on this computer. Local PostgreSQL stores your boards and edits.</p>
+            )}
           </section>
         ) : (
         <section className="content-card mb-6">

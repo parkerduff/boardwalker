@@ -28,6 +28,15 @@ describe('a library on a private address', () => {
     expect(ask(headers)).toBeNull()
   })
 
+  const tapped = { ...mine, 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  it('opens a link tapped on another site, and nothing else from there', () => {
+    expect(ask(tapped)).toBe(origin)
+    expect(ask({ ...tapped, 'sec-fetch-dest': 'iframe' })).toBeNull()
+    expect(ask({ ...tapped, 'sec-fetch-mode': 'no-cors' })).toBeNull()
+    expect(ask({ ...tapped, 'tailscale-user-login': 'other@example.com' })).toBeNull()
+    expect(personalOrigin(new Headers(tapped), origin, people, 'POST')).toBeNull()
+  })
+
   it('refuses everyone when the list is empty', () => {
     expect(ask(mine, origin, '')).toBeNull()
     expect(ask({ ...mine, 'tailscale-user-login': '' }, origin, '')).toBeNull()

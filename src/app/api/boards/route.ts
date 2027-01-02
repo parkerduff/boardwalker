@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
     return badRequest(`sort must be one of: ${validSorts.join(', ')}`)
   }
 
-  const validFilters: BoardFilter[] = ['owned', 'shared', 'all']
+  const validFilters: BoardFilter[] = ['owned', 'shared', 'all', 'writable']
   if (filterParam && !validFilters.includes(filterParam as BoardFilter)) {
     return badRequest(`filter must be one of: ${validFilters.join(', ')}`)
   }

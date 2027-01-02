@@ -88,7 +88,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     )
 
     // Build the share URL
-    const appOrigin = env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+    const appOrigin = process.env.BOARDWALKER_ORIGIN || env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
     const shareUrl = `${appOrigin}/b/${result.raw_token}`
 
     return NextResponse.json({

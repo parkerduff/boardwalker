@@ -6,7 +6,7 @@ const events = vi.hoisted(() => [] as string[])
 vi.mock('@/lib/adapters', () => ({ getStorageAdapter: () => ({ verifyFiles: vi.fn() }) }))
 vi.mock('@/lib/db/client', () => ({
   db: {
-    board: { findUnique: async () => ({ owner_id: 'owner' }) },
+    board: { count: async () => 1 },
     mediaAsset: {
       findFirst: async () => {
         events.push('asset')

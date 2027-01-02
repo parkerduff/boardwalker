@@ -8,7 +8,7 @@
 import Link from '@/components/pending-link'
 import { SearchPhotos } from '@/components/search-photos'
 import { db } from '@/lib/db/client'
-import { isPersonal } from '@/lib/personal'
+import { boardsInvitedTo } from '@/lib/auth/board-access'
 import { signAssets } from '@/lib/services/signed-urls'
 import type { Metadata } from 'next'
 import { getOptionalSessionUser } from '@/lib/auth'
@@ -121,7 +121,7 @@ async function SearchStart({ userId }: { userId: string }) {
         deleted_at: null,
         OR: [
           { owner_id: userId },
-          ...(!isPersonal ? [{ visibility: 'private', board_viewers: { some: { user_id: userId } } }] : []),
+          boardsInvitedTo(userId),
         ],
       },
       orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],

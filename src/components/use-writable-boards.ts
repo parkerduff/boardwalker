@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { BoardListItemDto } from '@/lib/dto/types'
 
-export function useOwnedBoards() {
+export function useWritableBoards() {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState<string>()
@@ -18,7 +18,7 @@ export function useOwnedBoards() {
       setFailed(false)
       setLoading(true)
       const params = new URLSearchParams({
-        filter: 'owned',
+        filter: 'writable',
         pageSize: '30',
         q: query.trim(),
       })

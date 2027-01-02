@@ -88,6 +88,26 @@ jobs:
           docker port boardwalker-app-1 | tee /tmp/ports
           test "$(cat /tmp/ports)" = '3000/tcp -> 127.0.0.1:3000'
           test -z "$(docker port boardwalker-postgres-1)"
+      - name: Give the old shared library to the first person, then check who sees what
+        run: |
+          set -eu
+          sql() { docker exec boardwalker-postgres-1 psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d boardwalker -c "$1"; }
+          ask() { curl -fsS -H 'Host: home.example.ts.net' -H "Tailscale-User-Login: $1" "http://127.0.0.1:3000$2"; }
+          # As an update from a version without accounts finds it.
+          sql "UPDATE \"User\" SET email = 'library@localhost.invalid' WHERE email = 'me@example.com'"
+          sql "INSERT INTO \"Board\" (id, owner_id, name, updated_at) SELECT gen_random_uuid(), id, 'Before accounts', now() FROM \"User\" WHERE email = 'library@localhost.invalid'"
+          sudo /srv/apps/boardwalker/bin/people.sh me@example.com,partner@example.com,kid@example.com
+          ask partner@example.com /api/boards | jq -e '.data == []'
+          ask me@example.com /api/boards | jq -e '.data[0].name == "Before accounts"'
+          for color in teal orange; do
+            docker run --rm --network none "$APP" node -e 'require("sharp")({create:{width:640,height:480,channels:3,background:process.argv[1]}}).png().toBuffer().then((b)=>process.stdout.write(b))' $color > /tmp/$color.png
+          done
+          node deploy/check-sharing.mjs 3000 "$ORIGIN" me@example.com partner@example.com kid@example.com /tmp/teal.png /tmp/orange.png
+          # Changing the order of the list does not move the library.
+          sudo /srv/apps/boardwalker/bin/people.sh partner@example.com,me@example.com
+          ask partner@example.com /api/boards | jq -e '.data == []'
+          ask me@example.com /api/boards | jq -e '[.data[].name] | index("Before accounts") != null'
+          sudo /srv/apps/boardwalker/bin/people.sh me@example.com
       - name: Save a photo, back up and copy it as the Mac would
         run: |
           set -eu
@@ -122,8 +142,14 @@ jobs:
           archive=$(ls db/daily/* | sort | tail -n 1)
           sudo "$GITHUB_WORKSPACE/deploy/restore.sh" "$PWD" "$archive" ~/age.key ~/restored "$ORIGIN" "$PEOPLE"
           sh ~/ask.sh 3100 /api/boards -f | jq -e --arg id "$BOARD" '.data[] | select(.id == $id and .tile_count == 1)'
-          image=$(sudo find ~/restored/images -name 'thumbnail.*' | head -n 1 | sed 's|.*/images/||')
+          # Accounts survive a restore: your own photos open, and other people's do not.
+          me=$(sh ~/ask.sh 3100 /api/boards -f | jq -er '.data[0].owner_id')
+          photos() { sudo find ~/restored/images -name 'thumbnail.*' | sed 's|.*/images/||'; }
+          image=$(photos | grep "^$me/" | head -n 1)
           sh ~/ask.sh 3100 "/api/library?image=$image" -f -o /dev/null -w '%{content_type}\n' | grep image/
+          other=$(photos | grep -v "^$me/" | head -n 1)
+          test -n "$other"
+          test "$(sh ~/ask.sh 3100 "/api/library?image=$other" -o /dev/null -w '%{http_code}')" = 404
           # A damaged copy is refused.
           python3 -c 'import sys; b = bytearray(open(sys.argv[1], "rb").read()); b[len(b) // 2] ^= 1; open("/tmp/damaged.age", "wb").write(b)' "$archive"
           if age -d -i ~/age.key /tmp/damaged.age > /dev/null; then exit 1; fi

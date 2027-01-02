@@ -163,6 +163,7 @@ model BoardViewer {
   user_id    String   @db.Uuid
   invited_by String   @db.Uuid
   invited_at DateTime @default(now())
+  can_add    Boolean  @default(false)
   board      Board    @relation(fields: [board_id], references: [id], onDelete: Cascade)
   inviter    User     @relation("InvitedBy", fields: [invited_by], references: [id], onDelete: Cascade)
   viewer     User     @relation("Viewer", fields: [user_id], references: [id], onDelete: Cascade)

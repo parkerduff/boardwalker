@@ -3,7 +3,7 @@ import Link from '@/components/pending-link'
 interface BoardHeaderProps {
   board: { name: string; description: string | null; tile_count: number }
   visibility?: string
-  owner?: string
+  owner?: string | null
   children?: React.ReactNode
 }
 
@@ -27,7 +27,7 @@ export function BoardHeader({ board, visibility, owner, children }: BoardHeaderP
           <span className="shrink-0">{board.tile_count} {board.tile_count === 1 ? 'tile' : 'tiles'}</span>
         </div>
         {board.description && <p className="mt-1 text-sm text-stone-600">{board.description}</p>}
-        {owner && <p className="mt-1 text-xs text-stone-600">by @{owner}</p>}
+        {owner && <p className="mt-1 text-xs text-stone-600">by {owner}</p>}
       </div>
       {children}
     </header>

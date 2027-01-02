@@ -16,15 +16,30 @@ interface TileViewerMenuProps {
   onDetails?: () => void
   tileId: string
   imageUrl?: string | null
+  /** Set for the board's owner, who can take anyone's tile off the board. */
+  boardId?: string
+  onRemove?: () => void
   boardPath?: string // If provided and starts with /b/, copy board URL with ?tile= instead of /tiles/
 }
 
-export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileViewerMenuProps) {
+export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails, boardId, onRemove }: TileViewerMenuProps) {
   const { toast } = useToast()
   const menuRef = useRef<HTMLDivElement>(null)
   
   const [isOpen, setIsOpen] = useState(false)
   const [showAddToBoard, setShowAddToBoard] = useState(false)
+  const [removing, setRemoving] = useState(false)
+
+  async function removeFromBoard() {
+    setRemoving(true)
+    const response = await fetch(`/api/boards/${boardId}/tiles/${tileId}`, { method: 'DELETE' }).catch(() => null)
+    setRemoving(false)
+    if (!response?.ok) return toast({ message: 'Could not remove the tile', type: 'error' })
+    toast({ message: 'Removed from board', type: 'success' })
+    setIsOpen(false)
+    onRemove?.()
+  }
+
   useEffect(() => {
     if (!isOpen) return
     const handleClickOutside = (e: MouseEvent) => {
@@ -132,8 +147,20 @@ export function TileViewerMenu({ tileId, imageUrl, boardPath, onDetails }: TileV
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
-            Save to my board
+            Save a copy
           </button>
+          {boardId && (
+            <button type="button" disabled={removing} onClick={event => {
+              event.preventDefault()
+              event.stopPropagation()
+              removeFromBoard()
+            }} className="w-full flex items-center px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 disabled:opacity-50">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <circle cx="12" cy="12" r="9" /><path d="M8 12h8" />
+              </svg>
+              {removing ? 'Removing…' : 'Remove from board'}
+            </button>
+          )}
         </div>
       )}
     </div>

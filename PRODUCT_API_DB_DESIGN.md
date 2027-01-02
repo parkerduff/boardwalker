@@ -101,7 +101,8 @@ Core product objects:
 - Boards may have multiple active share links, each with an optional owner-defined name.
 - Link-shared URLs do not expire automatically; each tokenized URL remains valid until the owner deletes/revokes that specific link.
 - Anonymous viewing of `link_shared` boards requires the tokenized URL; the plain `/boards/[id]` route is not sufficient unless the board is also `public`.
-- Viewer grants via `BoardViewer` apply only to `private` boards and do not bypass token-only access for `link_shared` boards.
+- Viewer grants via `BoardViewer` apply only to `private` boards and do not bypass token-only access for `link_shared` boards, unless the grant has `can_add`.
+- A grant with `can_add` opens the board at any visibility and lets that person add their own tiles and take them back. They cannot edit the board, its sharing or other people's tiles. The board owner can remove any tile from the board but not edit it. `notes` stay with the tile's owner.
 - Owners can list active share links and delete individual links without affecting the board's other links.
 - Private-board viewer invites for existing users only.
 - Viewer invites resolve to an existing user by canonicalized email or username; there is no pending/pre-invite-by-email record in MVP.
@@ -516,7 +517,7 @@ Preview contract:
 
 #### Boards
 
-- `GET /api/boards` (query params: `cursor?`, `pageSize?`, `sort?`, `filter?`). `filter` values: `owned` (boards the requester owns), `shared` (boards the requester can access via `BoardViewer` on `private` boards only; excludes `link_shared` token-based access), `all` (`owned` + `shared`, default). `sort` values: `updated_at_desc` (default), `created_at_desc`, `name_asc`, `name_desc`
+- `GET /api/boards` (query params: `cursor?`, `pageSize?`, `sort?`, `filter?`). `filter` values: `owned` (boards the requester owns), `shared` (boards the requester can access via `BoardViewer` on `private` boards, or any board with `can_add`; excludes `link_shared` token-based access), `writable` (boards the requester owns or has `can_add` on), `all` (`owned` + `shared`, default). `sort` values: `updated_at_desc` (default), `created_at_desc`, `name_asc`, `name_desc`
 - `GET /api/boards/:id` for owner/viewer reads when anonymous public-read conditions do not apply
 - `POST /api/boards`
 - `PATCH /api/boards/:id`
@@ -532,7 +533,8 @@ Preview contract:
 - `POST /api/boards/:id/share-links` (owner-only; returns `data: ShareLinkCreatedDto`, including the one-time `share_token` and canonical `share_url`)
 - `DELETE /api/boards/:id/share-links/:linkId` (owner-only; sets `revoked_at`, row retained for audit; returns `data: SuccessDto`)
 - `GET /api/boards/:id/viewers` (owner-only; returns `data: ViewerListItemDto[]`)
-- `POST /api/boards/:id/viewers` (owner-only) for `private` boards only, resolving to an existing user by canonicalized email or username from body `{ identifier: string }`, returning a validation error if no user matches, and returning `data: ViewerListItemDto`
+- `POST /api/boards/:id/viewers` (owner-only) for `private` boards, or any board with `can_add: true`, resolving to an existing user by canonicalized email or username from body `{ identifier: string, can_add?: boolean }`, returning a validation error if no user matches, and returning `data: ViewerListItemDto`
+- `PATCH /api/boards/:id/viewers/:userId` (owner-only; body `{ can_add: boolean }`; returns `data: SuccessDto`)
 - `DELETE /api/boards/:id/viewers/:userId` (owner-only; returns `data: SuccessDto`)
 
 #### Bookmarks

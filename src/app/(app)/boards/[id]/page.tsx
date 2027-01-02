@@ -1,5 +1,7 @@
 import { GallerySkeleton } from '@/components/gallery-skeleton'
-import { isPersonal } from '@/lib/personal'
+import { isPersonal, sharingEnabled } from '@/lib/personal'
+import { personName } from '@/lib/person-name'
+import { canAddToBoard } from '@/lib/auth/board-access'
 /**
  * Board View Page
  *
@@ -33,11 +35,16 @@ const getBoardForPage = cache(async (id: string, cursor: string | undefined) => 
   const board = await getBoardDetail(id, { cursor, pageSize: PAGE_SIZE })
   if (!board || board.deleted_at) throw new NotFoundError()
   // Owner controls for public boards resolve separately inside Suspense.
-  if (!isPersonal && board.visibility === 'public') return { ...board, isOwner: undefined }
+  if (!isPersonal && board.visibility === 'public') return { ...board, isOwner: undefined, canAdd: false, viewerId: undefined }
 
   const user = await getOptionalSessionUser()
   await requireBoardAccess(id, { userId: user?.id, preFetchedBoard: board })
-  return { ...board, isOwner: user?.id === board.owner_id }
+  return {
+    ...board,
+    isOwner: user?.id === board.owner_id,
+    canAdd: !!user && await canAddToBoard(id, user.id),
+    viewerId: user?.id ?? null,
+  }
 })
 
 // Async owner controls - streams in via Suspense (only used for public boards)
@@ -53,8 +60,8 @@ async function PublicBoardOwnerControlsAsync({
   boardDescription: string | null
 }) {
   const user = await getOptionalSessionUser().catch(() => null)
-  if (user?.id !== ownerId) return null
-  
+  if (!user || !await canAddToBoard(boardId, user.id)) return null
+
   return (
     <div className="mobile-toolbar flex items-center gap-2 shrink-0">
       <CreateTileButton preselectedBoardId={boardId} />
@@ -64,6 +71,7 @@ async function PublicBoardOwnerControlsAsync({
         initialName={boardName}
         initialDescription={boardDescription}
         initialVisibility="public"
+        canManage={user.id === ownerId}
       />
     </div>
   )
@@ -78,6 +86,7 @@ async function BoardTilesAsync({
   boardId,
   ownerId,
   knownIsOwner,
+  viewerId,
 }: {
   boardName: string
   boardTiles: BoardTileModel[]
@@ -93,9 +102,11 @@ async function BoardTilesAsync({
    * without blocking the initial render for anonymous viewers.
    */
   knownIsOwner?: boolean
+  viewerId?: string | null
 }) {
-  const owner = knownIsOwner ?? getOptionalSessionUser().then(user => user?.id === ownerId).catch(() => false)
-  const { tiles, isOwner } = await galleryTiles(boardTiles.map(bt => bt.tile), owner, selected)
+  const viewer = viewerId !== undefined ? viewerId : getOptionalSessionUser().then(user => user?.id ?? null).catch(() => null)
+  const owner = knownIsOwner ?? Promise.resolve(viewer).then(id => id === ownerId)
+  const { tiles, isOwner } = await galleryTiles(boardTiles.map(bt => bt.tile), owner, selected, viewer)
 
   const entry = await boardEntry(boardTiles, selected, photo)
   return (
@@ -122,8 +133,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   }
 
   const title = `${board.name} | Boardwalker`
-  const ownerUsername = board.owner?.username
-  const description = board.description || `A board by @${ownerUsername || 'unknown'}`
+  const description = board.description || `A board by ${personName(board.owner) ?? '@unknown'}`
 
   return {
     title,
@@ -159,8 +169,9 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
 
   return (
     <>
-      <BoardHeader board={board} visibility={isPersonal ? undefined : board.visibility}>
-        {board.isOwner && (
+      <BoardHeader board={board} visibility={sharingEnabled ? board.visibility : undefined}
+        owner={board.isOwner === false ? personName(board.owner) : null}>
+        {board.canAdd && (
           <div className="mobile-toolbar flex items-center gap-2 shrink-0">
             <CreateTileButton preselectedBoardId={board.id} />
             <BoardMenu
@@ -169,6 +180,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
               initialName={board.name}
               initialDescription={board.description}
               initialVisibility={board.visibility as 'private' | 'public' | 'link_shared'}
+              canManage={!!board.isOwner}
             />
           </div>
         )}
@@ -196,6 +208,7 @@ export default async function BoardViewPage({ params, searchParams }: PageProps)
           boardId={board.id}
           ownerId={board.owner_id}
           knownIsOwner={board.isOwner}
+          viewerId={board.viewerId}
         />
         <BoardPagination path={`/boards/${board.id}`} cursor={cursor} nextCursor={board.nextCursor} />
       </Suspense>

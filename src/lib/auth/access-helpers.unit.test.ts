@@ -89,10 +89,23 @@ describe('requireBoardAccess', () => {
       user_id: 'viewer-1',
       invited_by: 'user-1',
       invited_at: new Date(),
+      can_add: false,
     })
 
     const result = await requireBoardAccess(mockBoard.id, { userId: 'viewer-1' })
     expect(result).toEqual(mockBoard)
+  })
+
+  it.each([[true, 'allows'], [false, 'denies']])('with can_add %s, %s an invited person on a link_shared board', async (can_add) => {
+    const linkShared = { ...mockBoard, visibility: 'link_shared' }
+    vi.mocked(db.board.findUnique).mockResolvedValue(linkShared)
+    vi.mocked(db.boardViewer.findUnique).mockResolvedValue({
+      board_id: mockBoard.id, user_id: 'viewer-1', invited_by: 'user-1', invited_at: new Date(), can_add,
+    })
+
+    const access = requireBoardAccess(mockBoard.id, { userId: 'viewer-1' })
+    if (can_add) await expect(access).resolves.toEqual(linkShared)
+    else await expect(access).rejects.toThrow(NotFoundError)
   })
 
   it('denies non-viewer access to private board', async () => {

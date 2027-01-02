@@ -1,4 +1,4 @@
-import { isPersonal } from '@/lib/personal'
+import { sharingEnabled } from '@/lib/personal'
 /**
  * Board Service
  *
@@ -10,6 +10,7 @@ import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { coverFromRow, type CoverRow } from './cover-row'
 import { db } from '@/lib/db/client'
+import { boardsInvitedTo, boardsWritableBy } from '@/lib/auth/board-access'
 import type { Visibility } from '@/lib/dto/types'
 import { validateCursor, createNextCursor, CursorError } from '@/lib/pagination'
 
@@ -45,6 +46,7 @@ export interface BoardWithOwner extends BoardModel {
   owner: {
     id: string
     username: string | null
+    email?: string
   }
 }
 
@@ -54,6 +56,8 @@ export interface BoardTileModel {
   tile: {
     id: string
     owner_id: string
+    /** Who added the tile, for naming them on a shared board. */
+    owner?: { username: string | null; email: string }
     source_url: string | null
     product_url?: string | null
     title: string | null
@@ -113,7 +117,7 @@ export interface UpdateBoardOptions {
 }
 
 export type BoardSortOrder = 'updated_at_desc' | 'created_at_desc' | 'name_asc' | 'name_desc'
-export type BoardFilter = 'owned' | 'shared' | 'all'
+export type BoardFilter = 'owned' | 'shared' | 'all' | 'writable'
 
 export interface ListBoardsOptions {
   cursor?: string
@@ -155,7 +159,7 @@ function validateDescription(description?: string | null): string | null {
 }
 
 function validateVisibility(visibility?: string): Visibility {
-  if (isPersonal && visibility && visibility !== 'private') {
+  if (!sharingEnabled && visibility && visibility !== 'private') {
     throw new BoardServiceError('Sharing is unavailable', 'INVALID_VISIBILITY')
   }
   if (!visibility) return 'private'
@@ -286,6 +290,8 @@ export async function getBoardDetail(
   type BoardTileRow = Omit<BoardTileModel['tile'], 'cover_media' | '_count'> & CoverRow & {
     placed_at: Date
     media_count: number
+    username: string | null
+    email: string
   }
 
   // Limit placements before loading assets and counting media. Prisma's nested
@@ -294,13 +300,13 @@ export async function getBoardDetail(
     db.board.findUnique({
       where: { id: boardId },
       include: {
-        owner: { select: { id: true, username: true } },
+        owner: { select: { id: true, username: true, email: true } },
         _count: { select: { board_tiles: { where: { tile: { deleted_at: null } } } } },
       },
     }),
     db.$queryRaw<BoardTileRow[]>`
       SELECT page.*, a.id AS asset_id, a.width, a.height, a.bytes_display,
-             a.image_sizes, a.signed_urls, a.signed_urls_expire_at,
+             a.image_sizes, a.signed_urls, a.signed_urls_expire_at, u.username, u.email,
              (SELECT count(*)::int FROM "TileMedia" WHERE tile_id = page.id) AS media_count
       FROM (
         SELECT bt.created_at AS placed_at, t.id, t.owner_id, t.source_url, t.product_url, t.title,
@@ -311,6 +317,7 @@ export async function getBoardDetail(
         ORDER BY bt.created_at DESC, bt.tile_id DESC
         LIMIT ${pageSize + 1}
       ) page
+      JOIN "User" u ON u.id = page.owner_id
       LEFT JOIN "TileMedia" m ON m.id = page.cover_media_id
       LEFT JOIN "MediaAsset" a ON a.id = m.asset_id
       ORDER BY page.placed_at DESC, page.id DESC
@@ -323,7 +330,12 @@ export async function getBoardDetail(
   const tiles = rows.slice(0, pageSize).map((row) => ({
     tile_id: row.id,
     created_at: row.placed_at,
-    tile: { ...row, cover_media: coverFromRow(row), _count: { media: row.media_count } },
+    tile: {
+      ...row,
+      owner: { username: row.username, email: row.email },
+      cover_media: coverFromRow(row),
+      _count: { media: row.media_count },
+    },
   }))
 
   // Generate signed next cursor
@@ -479,8 +491,7 @@ export async function listUserBoards(
 ): Promise<{ boards: BoardWithTileCount[]; nextCursor: string | null }> {
   const pageSize = Math.min(options?.pageSize ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
   const sort = options?.sort ?? 'updated_at_desc'
-  if (isPersonal && options?.filter === 'shared') return { boards: [], nextCursor: null }
-  const filter = isPersonal ? 'owned' : options?.filter ?? 'owned'
+  const filter = options?.filter ?? 'owned'
 
   // Cursor is scoped to userId + sort + filter to prevent replay across different list modes
   const query = options?.query?.trim()
@@ -510,14 +521,10 @@ export async function listUserBoards(
     filter === 'owned'
       ? { deleted_at: null, owner_id: userId }
       : filter === 'shared'
-        ? { deleted_at: null, visibility: 'private', board_viewers: { some: { user_id: userId } } }
-        : {
-            deleted_at: null,
-            OR: [
-              { owner_id: userId },
-              { visibility: 'private', board_viewers: { some: { user_id: userId } } },
-            ],
-          }
+        ? boardsInvitedTo(userId)
+        : filter === 'writable'
+          ? boardsWritableBy(userId)
+          : { deleted_at: null, OR: [{ owner_id: userId }, boardsInvitedTo(userId)] }
 
   if (query) {
     // Prisma contains uses LIKE. Treat wildcard characters in board names literally.
@@ -708,9 +715,9 @@ export async function addTileToBoard(
   tileId: string,
   userId: string
 ): Promise<BoardTilePlacement> {
-  // Verify board exists, not deleted, and owned by user
-  const board = await db.board.findUnique({
-    where: { id: boardId },
+  // The owner, or someone the owner lets add tiles
+  const board = await db.board.findFirst({
+    where: { id: boardId, ...boardsWritableBy(userId) },
     include: {
       _count: {
         select: { board_tiles: true },
@@ -718,11 +725,7 @@ export async function addTileToBoard(
     },
   })
 
-  if (!board || board.deleted_at) {
-    throw new BoardServiceError('Board not found', 'NOT_FOUND', 404)
-  }
-
-  if (board.owner_id !== userId) {
+  if (!board) {
     throw new BoardServiceError('Board not found', 'NOT_FOUND', 404)
   }
 
@@ -791,16 +794,16 @@ export async function removeTileFromBoard(
   tileId: string,
   userId: string
 ): Promise<void> {
-  // Verify board exists, not deleted, and owned by user
-  const board = await db.board.findUnique({
-    where: { id: boardId },
+  // The board's owner can remove any tile. Everyone else can take back their own.
+  const board = await db.board.findFirst({
+    where: {
+      id: boardId,
+      deleted_at: null,
+      OR: [{ owner_id: userId }, { board_tiles: { some: { tile_id: tileId, tile: { owner_id: userId } } } }],
+    },
   })
 
-  if (!board || board.deleted_at) {
-    throw new BoardServiceError('Board not found', 'NOT_FOUND', 404)
-  }
-
-  if (board.owner_id !== userId) {
+  if (!board) {
     throw new BoardServiceError('Board not found', 'NOT_FOUND', 404)
   }
 
@@ -856,9 +859,16 @@ export async function moveTileBetweenBoards(
     throw new BoardServiceError('Source board not found', 'NOT_FOUND', 404)
   }
 
-  // Verify destination board exists, not deleted, and owned by user
-  const destBoard = await db.board.findUnique({
-    where: { id: destinationBoardId },
+  // Only the person who added a tile can put it on someone else's board.
+  const destBoard = await db.board.findFirst({
+    where: {
+      id: destinationBoardId,
+      deleted_at: null,
+      OR: [
+        { owner_id: userId },
+        ...(await db.tile.count({ where: { id: tileId, owner_id: userId } }) ? [boardsWritableBy(userId)] : []),
+      ],
+    },
     include: {
       _count: {
         select: { board_tiles: true },
@@ -866,11 +876,7 @@ export async function moveTileBetweenBoards(
     },
   })
 
-  if (!destBoard || destBoard.deleted_at) {
-    throw new BoardServiceError('Destination board not found', 'DEST_NOT_FOUND', 404)
-  }
-
-  if (destBoard.owner_id !== userId) {
+  if (!destBoard) {
     throw new BoardServiceError('Destination board not found', 'DEST_NOT_FOUND', 404)
   }
 

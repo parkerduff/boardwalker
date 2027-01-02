@@ -1,4 +1,4 @@
-import { isPersonal } from '@/lib/personal'
+import { isPersonal, sharingEnabled } from '@/lib/personal'
 /**
  * Help Page
  *
@@ -48,24 +48,25 @@ export default function HelpPage() {
             <div className="space-y-3 text-gray-700">
               <p><strong>Create a board:</strong> In Library, open the … menu on your phone or Add on desktop, then choose New board.</p>
               <p><strong>Add tiles:</strong> Open a board and choose Add, or use Add to board from a tile’s menu.</p>
-              {!isPersonal && (
+              {sharingEnabled && (
                 <ul className="list-disc list-inside ml-4 space-y-1">
-                  <li><strong>Private:</strong> You and invited viewers can see this board</li>
-                  <li><strong>Public:</strong> Anyone can view this board</li>
-                  <li><strong>Link only:</strong> Only people with the link can view</li>
+                  <li><strong>Private:</strong> You and people you invite can see this board</li>
+                  <li><strong>Public:</strong> {isPersonal ? 'Everyone who can open this Boardwalker' : 'Anyone'} can view this board</li>
+                  <li><strong>Link only:</strong> Only people with the link can view{isPersonal && '. They must also be able to open this Boardwalker'}</li>
                 </ul>
               )}
             </div>
           </section>
 
           {/* Sharing */}
-          {!isPersonal && (
+          {sharingEnabled && (
             <section className="content-card">
               <h2 className="text-xl font-semibold text-gray-900 mb-4">Sharing Boards</h2>
               <div className="space-y-3 text-gray-700">
                 <p><strong>Public boards:</strong> Set visibility to &quot;Public&quot; and share the board URL.</p>
-                <p>For a private board, choose Share and enter an existing user’s email or username. They can find the board under Shared with me and view it after signing in.</p>
-                <p>For Link only, create a link in Share. Anyone with that link can view the board. Revoke each link separately or switch to Private to revoke them all. Saved viewers regain access when you return to Private.</p>
+                <p>For a private board, choose Share and pick who to invite. They find the board under Shared with me.</p>
+                <p>Invited people can look. Choose Can add to let someone add tiles, on any kind of board. They can edit and take back only their own tiles. You can remove any tile from your board.</p>
+                <p>For Link only, create a link in Share. Anyone with that link can view the board. Revoke each link separately or switch to Private to revoke them all. People you invited can open it again when you return to Private.</p>
                 <p>Public tiles have their own public URL. Turning this off restores board access rules. A tile on any public board remains public.</p>
               </div>
             </section>

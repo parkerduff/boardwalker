@@ -2,7 +2,7 @@
 
 import { TitlePreference } from './gallery-preferences'
 import { BoardFields } from './board-fields'
-import { usePersonalLibrary } from './library-mode'
+import { usePersonalLibrary, useSharing } from './library-mode'
 
 /**
  * Board Menu Component
@@ -27,6 +27,8 @@ interface BoardMenuProps {
   initialName: string
   initialDescription: string | null
   initialVisibility: Visibility
+  /** False for people who can add tiles to someone else's board. */
+  canManage?: boolean
 }
 
 export function BoardMenu({
@@ -35,8 +37,10 @@ export function BoardMenu({
   initialName,
   initialDescription,
   initialVisibility,
+  canManage = true,
 }: BoardMenuProps) {
   const personal = usePersonalLibrary()
+  const sharing = useSharing()
   const router = useRouter()
   const { toast } = useToast()
   const picker = useTilePicker()
@@ -102,7 +106,7 @@ export function BoardMenu({
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || null,
-          visibility: personal ? undefined : visibility,
+          visibility: sharing ? visibility : undefined,
         }),
       })
       if (!res.ok) throw new Error('Failed to update')
@@ -220,6 +224,7 @@ export function BoardMenu({
             Save from link
           </button>
           <TitlePreference onSelect={closeAll} />
+          {canManage && <>
           <button
             onClick={() => {
               setVisibility(initialVisibility)
@@ -231,7 +236,7 @@ export function BoardMenu({
           >
             Edit board
           </button>
-          {!personal && (
+          {sharing && (
             <button
               onClick={() => {
                 setShowShare(true)
@@ -251,6 +256,7 @@ export function BoardMenu({
           >
             Delete
           </button>
+          </>}
         </div>
       )}
 
@@ -290,13 +296,13 @@ export function BoardMenu({
               visibility={visibility}
               setVisibility={setVisibility}
             />
-            {!personal && visibility !== initialVisibility && (
+            {sharing && visibility !== initialVisibility && (
               <p className="mt-3 text-sm text-stone-600">
                 {visibility === 'private'
-                  ? 'All share links will be revoked. Previously invited viewers will regain access.'
+                  ? 'All share links will be revoked. People you invited can open it again.'
                   : visibility === 'public'
-                    ? 'Anyone can view this board. Saved links will work again if you return to Link only.'
-                    : 'Everyone except you needs a share link, including previously invited viewers. Existing active links work again.'}
+                    ? (personal ? 'Everyone who can open this Boardwalker' : 'Anyone') + ' can view this board. Saved links will work again if you return to Link only.'
+                    : 'People need a share link, except you and anyone you let add tiles. Existing active links work again.'}
               </p>
             )}
           </form>
@@ -319,11 +325,11 @@ export function BoardMenu({
             <div className="p-4 sm:p-6 overflow-y-auto flex-1">
               <div className="text-sm text-stone-700 mb-4">
                 {initialVisibility === 'public' ? (
-                  <p>Anyone can view this board without signing in. Saved share links resume if you return to Link only.</p>
+                  <p>{personal ? 'Everyone who can open this Boardwalker can view this board.' : 'Anyone can view this board without signing in.'} Saved share links resume if you return to Link only.</p>
                 ) : initialVisibility === 'private' ? (
-                  <p>Only you and invited viewers can open this board. Viewers sign in and find it under Shared with me.</p>
+                  <p>Only you and people you invite can open this board.{personal ? ' They find it with their own boards.' : ' They sign in and find it under Shared with me.'}</p>
                 ) : (
-                  <p>Anyone with an active link can view this board. Each link works until revoked or you switch to Private.</p>
+                  <p>{personal ? 'Anyone who can open this Boardwalker and has an active link' : 'Anyone with an active link'} can view this board. Each link works until revoked or you switch to Private.</p>
                 )}
                 {initialVisibility !== 'link_shared' && (
                   <button onClick={() => handleCopyLink(window.location.origin + '/boards/' + boardId)}
@@ -407,7 +413,7 @@ export function BoardMenu({
                   ))}
                 </div>
               )}
-              <BoardViewers disabled={isSubmitting} onSaving={setIsSubmitting} boardId={boardId} active={initialVisibility === 'private'} />
+              <BoardViewers disabled={isSubmitting} onSaving={setIsSubmitting} boardId={boardId} isPrivate={initialVisibility === 'private'} />
             </div>
           </div>
         </Sheet>

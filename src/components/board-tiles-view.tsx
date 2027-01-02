@@ -23,6 +23,9 @@ interface Tile {
   sourceUrl: string | null
   productUrl?: string | null
   notes?: string | null
+  /** Added by the person looking. Only they can edit it. */
+  mine: boolean
+  addedBy: string | null
   pending?: Promise<{ thumbnailUrl: string | null; displayUrl: string | null }>
   thumbnailUrl: string | null
   displayUrl?: string | null
@@ -251,7 +254,7 @@ export function BoardTilesView({ tiles, boardName, boardId, isOwner, basePath }:
                       </span>
                       <span className="gallery-title block truncate text-left px-1 text-xs leading-6">{name}</span>
                     </button>
-                    {isOwner && !home && (
+                    {tile.mine && !home && (
                       <div className="hidden md:block absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                         <TileMenu tileId={tile.id} boardName={boardName} currentBoardId={boardId} />
                       </div>

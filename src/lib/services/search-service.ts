@@ -1,4 +1,3 @@
-import { isPersonal } from '@/lib/personal'
 /**
  * Search Service
  *
@@ -153,9 +152,7 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
 
   // Build visibility condition
   let visibilityCondition: Prisma.Sql
-  if (isPersonal) {
-    visibilityCondition = userId ? Prisma.sql`t.owner_id = ${userId}::uuid` : Prisma.sql`FALSE`
-  } else if (userId) {
+  if (userId) {
     // Authenticated: owned tiles OR public tiles OR tiles on public boards OR tiles on boards where user is viewer
     visibilityCondition = Prisma.sql`
       (t.owner_id = ${userId}::uuid OR t.visibility = 'public' OR EXISTS (
@@ -166,9 +163,10 @@ export async function searchTiles(options: SearchOptions): Promise<SearchTilesRe
         AND (
           b.visibility = 'public'
           OR b.owner_id = ${userId}::uuid
-          OR (b.visibility = 'private' AND EXISTS (
+          OR EXISTS (
             SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = b.id AND bv.user_id = ${userId}::uuid
-          ))
+              AND (bv.can_add OR b.visibility = 'private')
+          )
         )
       ))
     `
@@ -210,13 +208,12 @@ export async function searchBoards(options: SearchOptions): Promise<SearchBoards
   const { pageSize, offset } = pagination
 
   let visibility = Prisma.sql`t.visibility = 'public'`
-  if (isPersonal) {
-    visibility = userId ? Prisma.sql`t.owner_id = ${userId}::uuid` : Prisma.sql`FALSE`
-  } else if (userId) {
+  if (userId) {
     visibility = Prisma.sql`(t.owner_id = ${userId}::uuid OR t.visibility = 'public'
-      OR (t.visibility = 'private' AND EXISTS (
+      OR EXISTS (
         SELECT 1 FROM "BoardViewer" bv WHERE bv.board_id = t.id AND bv.user_id = ${userId}::uuid
-      )))`
+          AND (bv.can_add OR t.visibility = 'private')
+      ))`
   }
 
   // Apply pagination before counting live placements.
